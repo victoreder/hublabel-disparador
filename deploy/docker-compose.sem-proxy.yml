@@ -1,0 +1,35 @@
+## HubLabel Disparador — docker compose SEM proxy (modo tudo em um).
+## Para VPS que já tem um proxy/painel com HTTPS (Coolify, Dokploy, nginx, Caddy...).
+## O sistema escuta na porta 3090; aponte o seu domínio (HTTPS) para ela.
+##
+## Uso: crie um arquivo .env ao lado deste (modelo: deploy/env.example) e rode
+##   docker compose -f docker-compose.sem-proxy.yml up -d
+name: hublabel
+
+services:
+  hublabel:
+    image: ghcr.io/victoreder/hublabel-disparador:latest
+    command: ["node", "src/all.js"]
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+    ports:
+      ## Só localhost: o proxy da própria VPS acessa. Troque por "3090:3090" se o proxy estiver em outra máquina.
+      - "127.0.0.1:3090:3090"
+    restart: unless-stopped
+    depends_on: [redis]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3090/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes: [redis_data:/data]
+    restart: unless-stopped
+
+volumes:
+  redis_data:

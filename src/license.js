@@ -147,9 +147,16 @@ let lastValidUntil = 0;
  * - Licença recusada (inválida, revogada, outra instalação): encerra o processo.
  * - Servidor de licenças fora do ar: usa a última validação assinada (cache) ou tenta de novo.
  */
-export async function ensureLicense(service) {
-  if (!isLicenseEnforced()) return;
+let licensePromise = null;
 
+export function ensureLicense(service) {
+  if (!isLicenseEnforced()) return Promise.resolve();
+  // Modo tudo em um: os três serviços compartilham a mesma validação e revalidação.
+  licensePromise ??= validateUntilLicensed(service);
+  return licensePromise;
+}
+
+async function validateUntilLicensed(service) {
   for (;;) {
     try {
       const result = await requestValidation(service);

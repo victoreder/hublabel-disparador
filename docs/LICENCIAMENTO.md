@@ -80,6 +80,9 @@ Deploy. Teste: `https://licenca.SEUDOMINIO.com.br/health` → `{"ok":true,...}`.
 Se o Portainer não conseguir baixar a imagem: GitHub → **Packages → hublabel-licenca → Package settings →
 Change visibility → Public** (não há segredo nela; os segredos ficam nas variáveis da stack).
 
+O mesmo servidor também distribui o **instalador para VPS zerada**:
+`curl -fsSL https://licenca.SEUDOMINIO.com.br/install.sh | bash` (arquivo `license-server/public/install.sh`).
+
 ### 6. Liberar as SUAS instalações
 
 1. Supabase de licenças → **Table Editor → licencas → Insert row** → `email`: o seu e-mail → Save.

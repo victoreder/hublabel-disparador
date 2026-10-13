@@ -15,7 +15,9 @@
     "dev:inbound": "node --watch src/inbound.js",
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js",
-    "extrair-telas": "node scripts/extract-n8n-pages.mjs"
+    "extrair-telas": "node scripts/extract-n8n-pages.mjs",
+    "start:all": "node src/all.js",
+    "dev:all": "node --watch src/all.js"
   },
   "engines": {
     "node": ">=22"
