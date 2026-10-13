@@ -193,7 +193,7 @@
                 <div class="mb-10 text-center">
                     <img src="__HUB_LOGO_URL__" alt="__HUB_NOME__" class="h-12 sm:h-14 w-auto max-w-[min(100%,320px)] object-contain object-center mx-auto" width="320" height="112" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div class="flex items-center justify-center gap-3" style="display: none;">
-                        <div class="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center text-xl font-bold shadow-[0_4px_14px_rgba(37,211,102,0.35)] shrink-0">D</div>
+                        <div class="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center text-xl font-bold shadow-[0_4px_14px_rgba(37,211,102,0.35)] shrink-0">__HUB_INICIAL__</div>
                         <span class="font-extrabold text-2xl tracking-tight text-slate-900">__HUB_NOME__</span>
                     </div>
                 </div>
@@ -320,6 +320,41 @@
                     </button>
                     <button type="submit" id="submitForgotPasswordBtn" class="px-4 py-2.5 rounded-lg bg-[#__HUB_COR__] text-white text-sm font-extrabold transition-colors">
                         Redefinir senha
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="trocarSenhaModal" class="fixed inset-0 z-[10002] hidden items-center justify-center bg-slate-900/60 p-4" role="dialog" aria-modal="true" aria-labelledby="trocarSenhaTitulo">
+        <div class="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 p-6">
+            <div class="mb-4">
+                <div class="w-11 h-11 rounded-xl bg-[#__HUB_COR__]/10 text-[#__HUB_COR__] flex items-center justify-center mb-3">
+                    <i class="fa-solid fa-key text-lg"></i>
+                </div>
+                <h3 id="trocarSenhaTitulo" class="text-xl font-extrabold text-slate-900">Crie uma nova senha</h3>
+                <p class="text-sm text-slate-500 mt-1">Este é o seu primeiro acesso e você entrou com a senha padrão. Por segurança, defina uma senha só sua para continuar.</p>
+            </div>
+
+            <form id="trocarSenhaForm" class="space-y-4" novalidate>
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2" for="novaSenha">Nova senha</label>
+                    <input type="password" id="novaSenha" placeholder="Mínimo de 8 caracteres" required minlength="8" autocomplete="new-password"
+                        class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition-all shadow-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2" for="confirmarNovaSenha">Confirme a nova senha</label>
+                    <input type="password" id="confirmarNovaSenha" placeholder="Repita a nova senha" required minlength="8" autocomplete="new-password"
+                        class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition-all shadow-sm">
+                </div>
+                <p id="trocarSenhaErro" class="hidden text-sm font-semibold text-red-600"></p>
+
+                <div class="flex items-center justify-end gap-3 pt-1">
+                    <button type="button" id="cancelarTrocaSenhaBtn" class="px-4 py-2.5 rounded-lg border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50 transition-colors">
+                        Sair
+                    </button>
+                    <button type="submit" id="salvarNovaSenhaBtn" class="px-4 py-2.5 rounded-lg bg-[#__HUB_COR__] text-white text-sm font-extrabold transition-colors">
+                        Salvar e entrar
                     </button>
                 </div>
             </form>
@@ -524,6 +559,9 @@
                 return { data: null, error: { message: 'Não foi possível conectar. Verifique sua internet.', doServidor: true } };
             }
             const body = await resp.json().catch(() => ({}));
+            if (resp.ok && body.trocarSenha) {
+                return { data: null, error: null, trocarSenha: true };
+            }
             if (!resp.ok || !body.session) {
                 return { data: null, error: { message: body.error || 'Erro ao fazer login.', doServidor: true } };
             }
@@ -533,6 +571,191 @@
             });
             return { data: data, error: error };
         }
+
+        // Depois que a sessão está gravada: confere o usuário/conta, salva o cookie e redireciona.
+        async function finalizarLogin(primeiroAcesso) {
+            console.log('✅ Login realizado com sucesso!');
+            console.log('✅ Sessão salva automaticamente no localStorage');
+
+            // Verificar se a sessão foi salva
+            const { data: { session: verifySession } } = await supabase.auth.getSession();
+            if (verifySession && verifySession.access_token) {
+                console.log('✅ Sessão verificada e access_token presente:', verifySession.access_token.substring(0, 20) + '...');
+            } else {
+                console.warn('⚠️ Sessão nao encontrada após login');
+            }
+
+            // Buscar o usuário do Supabase Auth para pegar o auth_user_id
+            const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+            if (userError || !user) {
+                console.error('Erro ao buscar usuário:', userError);
+                showErrorMessage('❌ Erro ao buscar informacoes do usuário. Tente novamente.');
+                return;
+            }
+
+            console.log('🔍 Buscando usuário na tabela SAAS_Usuarios com auth_user_id:', user.id);
+
+            // Consultar a tabela SAAS_Usuarios usando auth_user_id (id e status)
+            const { data: usuarioData, error: usuarioError } = await supabase
+                .from('SAAS_Usuarios')
+                .select('contaId, super_admin, SAAS_Contas(status)')
+                .eq('auth_user_id', user.id)
+                .single();
+
+            if (usuarioError) {
+                console.error('Erro ao buscar usuário na tabela SAAS_Usuarios:', usuarioError);
+                showErrorMessage('❌ Erro ao buscar informacoes do usuário. Tente novamente.');
+                return;
+            }
+
+            if (!usuarioData || !usuarioData.contaId) {
+                console.error('Usuário nao encontrado na tabela SAAS_Usuarios');
+                showErrorMessage('❌ Usuário nao encontrado. Entre em contato com o suporte.');
+                return;
+            }
+
+            // Se status for false, fazer logout e redirecionar para acesso-bloqueado
+            const status = usuarioData?.SAAS_Contas?.status;
+            if (status === false) {
+                console.warn('⚠️ Usuário com status inativo. Redirecionando para acesso-bloqueado.');
+
+                // Fazer logout do Supabase
+                try {
+                    await supabase.auth.signOut();
+                } catch (e) {
+                    console.warn('Erro ao fazer signOut:', e);
+                }
+
+                // Limpar todos os cookies
+                document.cookie = 'userId=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+                document.cookie = 'idLista=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+                document.cookie = 'idConexao=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+                document.cookie = 'idDisparo=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+
+                // Limpar storage
+                sessionStorage.clear();
+                localStorage.clear();
+
+                // Redirecionar para pagina de acesso bloqueado
+                window.location.replace('__HUB_BACK_URL__/acesso-bloqueado');
+                return;
+            }
+
+            console.log('✅ Usuário encontrado na tabela SAAS_Usuarios. contaId:', usuarioData.contaId);
+
+            // Salvar o contaId nos cookies como userId (compatibilidade)
+            setCookie('userId', usuarioData.contaId, 7); // 7 dias de duração
+            console.log('✅ contaId salvo nos cookies:', usuarioData.contaId);
+
+            // Primeiro acesso do super admin: direto para Admin → Personalização (cores, logo, nome).
+            if (primeiroAcesso && usuarioData.super_admin === true) {
+                window.location.href = '__HUB_BACK_URL__/adminpannel#personalizacao';
+                return;
+            }
+
+            // Redirecionar para o dashboard
+            window.location.href = '__HUB_BACK_URL__/dashboard';
+        }
+
+        // ===== TROCA OBRIGATÓRIA DA SENHA PADRÃO (primeiro acesso) =====
+        const trocarSenhaModal = document.getElementById('trocarSenhaModal');
+        const trocarSenhaForm = document.getElementById('trocarSenhaForm');
+        const novaSenhaInput = document.getElementById('novaSenha');
+        const confirmarNovaSenhaInput = document.getElementById('confirmarNovaSenha');
+        const trocarSenhaErro = document.getElementById('trocarSenhaErro');
+        const salvarNovaSenhaBtn = document.getElementById('salvarNovaSenhaBtn');
+        let credenciaisTroca = null;
+
+        function erroTrocaSenha(msg) {
+            trocarSenhaErro.textContent = msg || '';
+            trocarSenhaErro.classList.toggle('hidden', !msg);
+        }
+
+        function abrirTrocaSenha(email, senhaAtual) {
+            credenciaisTroca = { email: email, password: senhaAtual };
+            trocarSenhaForm.reset();
+            erroTrocaSenha('');
+            trocarSenhaModal.classList.remove('hidden');
+            trocarSenhaModal.classList.add('flex');
+            setTimeout(function() { novaSenhaInput.focus(); }, 50);
+        }
+
+        function fecharTrocaSenha() {
+            credenciaisTroca = null;
+            trocarSenhaForm.reset();
+            trocarSenhaModal.classList.add('hidden');
+            trocarSenhaModal.classList.remove('flex');
+            passwordInput.value = '';
+            passwordInput.focus();
+        }
+
+        document.getElementById('cancelarTrocaSenhaBtn').addEventListener('click', fecharTrocaSenha);
+
+        trocarSenhaForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            if (!credenciaisTroca) return;
+            const novaSenha = novaSenhaInput.value;
+            const confirmacao = confirmarNovaSenhaInput.value;
+            if (novaSenha.length < 8) {
+                erroTrocaSenha('A nova senha precisa ter pelo menos 8 caracteres.');
+                novaSenhaInput.focus();
+                return;
+            }
+            if (novaSenha !== confirmacao) {
+                erroTrocaSenha('As senhas não conferem.');
+                confirmarNovaSenhaInput.focus();
+                return;
+            }
+            if (novaSenha === credenciaisTroca.password) {
+                erroTrocaSenha('A nova senha precisa ser diferente da senha padrão.');
+                novaSenhaInput.focus();
+                return;
+            }
+
+            erroTrocaSenha('');
+            salvarNovaSenhaBtn.disabled = true;
+            salvarNovaSenhaBtn.textContent = 'Salvando...';
+            try {
+                let resp;
+                try {
+                    resp = await fetch('__HUB_BACK_URL__/auth/trocar-senha-inicial', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            email: credenciaisTroca.email,
+                            password: credenciaisTroca.password,
+                            novaSenha: novaSenha
+                        })
+                    });
+                } catch (err) {
+                    erroTrocaSenha('Não foi possível conectar. Verifique sua internet.');
+                    return;
+                }
+                const body = await resp.json().catch(() => ({}));
+                if (!resp.ok || !body.session) {
+                    erroTrocaSenha(body.error || 'Não foi possível trocar a senha. Tente novamente.');
+                    return;
+                }
+                const { error } = await supabase.auth.setSession({
+                    access_token: body.session.access_token,
+                    refresh_token: body.session.refresh_token
+                });
+                if (error) {
+                    erroTrocaSenha('Senha trocada, mas não foi possível entrar. Faça login com a nova senha.');
+                    return;
+                }
+                credenciaisTroca = null;
+                showToastSuccess('Senha alterada com sucesso!');
+                await finalizarLogin(true);
+            } catch (err) {
+                console.error('Erro ao trocar a senha padrão:', err);
+                erroTrocaSenha('Erro ao trocar a senha. Tente novamente.');
+            } finally {
+                salvarNovaSenhaBtn.disabled = false;
+                salvarNovaSenhaBtn.textContent = 'Salvar e entrar';
+            }
+        });
 
         // Submissão do formulário
         loginForm.addEventListener('submit', async function(e) {
@@ -562,8 +785,14 @@
                 
                 // Login pelo servidor (conta tentativas erradas e bloqueia após o limite);
                 // a sessão devolvida é gravada no supabase-js como antes.
-                const { data, error } = await loginPeloServidor(email, password);
+                const { data, error, trocarSenha } = await loginPeloServidor(email, password);
                 
+                if (trocarSenha) {
+                    // Senha padrão: o servidor só libera a sessão depois da troca.
+                    abrirTrocaSenha(email, password);
+                    return;
+                }
+
                 if (error) {
                     console.error('Erro no login:', error);
                     
@@ -584,82 +813,7 @@
                 }
                 
                 if (data && data.session) {
-                    console.log('✅ Login realizado com sucesso!', data.session);
-                    console.log('✅ Sessão salva automaticamente no localStorage');
-                    
-                    // Verificar se a sessão foi salva
-                    const { data: { session: verifySession } } = await supabase.auth.getSession();
-                    if (verifySession && verifySession.access_token) {
-                        console.log('✅ Sessão verificada e access_token presente:', verifySession.access_token.substring(0, 20) + '...');
-                    } else {
-                        console.warn('⚠️ Sessão nao encontrada após login');
-                    }
-                    
-                    // Buscar o usuário do Supabase Auth para pegar o auth_user_id
-                    const { data: { user }, error: userError } = await supabase.auth.getUser();
-                    
-                    if (userError || !user) {
-                        console.error('Erro ao buscar usuário:', userError);
-                        showErrorMessage('❌ Erro ao buscar informacoes do usuário. Tente novamente.');
-                        return;
-                    }
-                    
-                    console.log('🔍 Buscando usuário na tabela SAAS_Usuarios com auth_user_id:', user.id);
-                    
-                    // Consultar a tabela SAAS_Usuarios usando auth_user_id (id e status)
-                    const { data: usuarioData, error: usuarioError } = await supabase
-                        .from('SAAS_Usuarios')
-                        .select('contaId, SAAS_Contas(status)')
-                        .eq('auth_user_id', user.id)
-                        .single();
-                    
-                    if (usuarioError) {
-                        console.error('Erro ao buscar usuário na tabela SAAS_Usuarios:', usuarioError);
-                        showErrorMessage('❌ Erro ao buscar informacoes do usuário. Tente novamente.');
-                        return;
-                    }
-                    
-                    if (!usuarioData || !usuarioData.contaId) {
-                        console.error('Usuário nao encontrado na tabela SAAS_Usuarios');
-                        showErrorMessage('❌ Usuário nao encontrado. Entre em contato com o suporte.');
-                        return;
-                    }
-                    
-                    // Se status for false, fazer logout e redirecionar para acesso-bloqueado
-                    const status = usuarioData?.SAAS_Contas?.status;
-                    if (status === false) {
-                        console.warn('⚠️ Usuário com status inativo. Redirecionando para acesso-bloqueado.');
-                        
-                        // Fazer logout do Supabase
-                        try {
-                            await supabase.auth.signOut();
-                        } catch (e) {
-                            console.warn('Erro ao fazer signOut:', e);
-                        }
-                        
-                        // Limpar todos os cookies
-                        document.cookie = 'userId=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-                        document.cookie = 'idLista=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-                        document.cookie = 'idConexao=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-                        document.cookie = 'idDisparo=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-                        
-                        // Limpar storage
-                        sessionStorage.clear();
-                        localStorage.clear();
-                        
-                        // Redirecionar para pagina de acesso bloqueado
-                        window.location.replace('__HUB_BACK_URL__/acesso-bloqueado');
-                        return;
-                    }
-                    
-                    console.log('✅ Usuário encontrado na tabela SAAS_Usuarios. contaId:', usuarioData.contaId);
-                    
-                    // Salvar o contaId nos cookies como userId (compatibilidade)
-                    setCookie('userId', usuarioData.contaId, 7); // 7 dias de duração
-                    console.log('✅ contaId salvo nos cookies:', usuarioData.contaId);
-                    
-                    // Redirecionar para o dashboard
-                    window.location.href = '__HUB_BACK_URL__/dashboard';
+                    await finalizarLogin(false);
                 } else {
                     showErrorMessage('❌ Erro: Sessão nao criada. Tente novamente.');
                 }

@@ -18,7 +18,7 @@ import { protegida } from '../auth/autenticar.js';
 import { envInt, ipDoCliente, limitarTaxa } from '../auth/rateLimit.js';
 import { HttpError } from '../meta/httpError.js';
 import { PESO, registrarInfracao } from '../seguranca/jail.js';
-import { login } from '../seguranca/login.js';
+import { login, trocarSenhaInicial } from '../seguranca/login.js';
 import { limitarConcorrencia } from '../seguranca/sobrecarga.js';
 import { buildPublicS3Url, createS3Client, sanitizeS3FileName, uploadBuffer } from '../storage/s3.js';
 import { allowCors, postJson, responder } from './responder.js';
@@ -150,6 +150,13 @@ export function registerAcoesRoutes(app, { inboundConfig }) {
   postJson(app, '/auth/login', (req) => login(req), {
     middlewares: [
       limitarTaxa({ nome: 'auth-login', max: envInt('LOGIN_LIMITE_IP_MINUTO', 10), janelaMs: 60_000 }),
+    ],
+  });
+
+  // Primeiro acesso com a senha padrão: troca obrigatória antes de receber a sessão.
+  postJson(app, '/auth/trocar-senha-inicial', (req) => trocarSenhaInicial(req), {
+    middlewares: [
+      limitarTaxa({ nome: 'auth-trocar-senha', max: envInt('LOGIN_LIMITE_IP_MINUTO', 10), janelaMs: 60_000 }),
     ],
   });
 

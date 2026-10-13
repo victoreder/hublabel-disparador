@@ -10189,7 +10189,7 @@
             <div class="sidebar-header">
                 <a href="#" class="sidebar-logo-link" onclick="return false;">
                     <img class="sidebar-logo-img sidebar-logo-favicon" src="__HUB_FAVICON_URL__" alt="__HUB_NOME__">
-                    <img class="sidebar-logo-img sidebar-logo-full" src="__HUB_LOGO_URL__" alt="__HUB_NOME__" onerror="this.src='__HUB_FAVICON_URL__'">
+                    <img class="sidebar-logo-img sidebar-logo-full" src="__HUB_LOGO_URL__" alt="__HUB_NOME__" onerror="this.onerror=null;this.src='__HUB_FAVICON_URL__'">
                 </a>
             </div>
             <nav class="sidebar-menu">
@@ -15436,6 +15436,10 @@
         }
 
         const EMAIL_LOGO_URL = '__HUB_LOGO_URL__';
+        // Sem logo cadastrada a URL é uma imagem gerada (data:), que e-mail não mostra: vai o nome em texto.
+        const EMAIL_LOGO_HTML = /^https?:\/\//i.test(EMAIL_LOGO_URL)
+            ? `<img src="${EMAIL_LOGO_URL}" alt="__HUB_NOME__">`
+            : '<span style="font-size:26px;font-weight:800;color:#__HUB_COR__;">__HUB_NOME__</span>';
         const EMAIL_BOASVINDAS_LOGIN_URL = '__HUB_BACK_URL__/login';
         const EMAIL_PREVIEW_STYLES = '<meta charset="utf-8"><style>body{margin:0;padding:24px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;background:#0f0f0f;color:#e5e5e5;line-height:1.6;} .email-wrap{max-width:520px;margin:0 auto;} .logo{text-align:center;margin-bottom:28px;} .logo img{max-height:52px;width:auto;display:block;margin:0 auto;} .logo span{font-size:1.5rem;font-weight:700;color:#__HUB_COR__;display:block;margin-top:8px;} .card{background:#1a1a1a;border-radius:12px;padding:28px;border:1px solid rgba(37,211,102,0.25);} h1{color:#__HUB_COR__;font-size:1.35rem;margin:0 0 16px 0;} p{margin:0 0 12px 0;color:#ccc;} a.btn{display:inline-block;background:#__HUB_COR__;color:#0f0f0f !important;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;margin-top:16px;} a.btn:hover{opacity:0.9;} .footer{text-align:center;margin-top:24px;font-size:0.8rem;color:#666;}</style>';
 
@@ -15549,7 +15553,7 @@
                     <table class="main-container" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px;">
                         <tr>
                             <td class="header">
-                                <div class="logo-container"><img src="${EMAIL_LOGO_URL}" alt="__HUB_NOME__"></div>
+                                <div class="logo-container">${EMAIL_LOGO_HTML}</div>
                             </td>
                         </tr>
                         <tr>
@@ -15677,7 +15681,7 @@
                     <table class="main-container" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px;">
                         <tr>
                             <td class="header">
-                                <div class="logo-container"><img src="${EMAIL_LOGO_URL}" alt="__HUB_NOME__"></div>
+                                <div class="logo-container">${EMAIL_LOGO_HTML}</div>
                             </td>
                         </tr>
                         <tr>
@@ -16063,6 +16067,9 @@
 
         let personalizacaoBaseline = null;
         let personalizacaoPreviewOriginal = null;
+        // Logo/favicon sempre sobem para o mesmo caminho (mesmo link): o envio marca a troca
+        // para o salvar gravar mesmo assim e as telas pegarem a imagem nova.
+        let personalizacaoMidiaAlterada = false;
 
         const PERSONALIZACAO_STORAGE_BUCKET = 'arquivos';
         const PERSONALIZACAO_STORAGE_PATHS = {
@@ -16455,7 +16462,9 @@
             if (link) {
                 link.dataset.originalUrl = urlLimpa;
                 link.href = cacheBuster;
+                link.style.display = '';
             }
+            personalizacaoMidiaAlterada = true;
             if (preview) preview.src = cacheBuster;
             if (isLogo) {
                 aplicarPreviewPersonalizacaoSidebar({ updateLogo: true });
@@ -16553,7 +16562,7 @@
                     videos
                 };
 
-                const outrosCamposAlterados = ['cor', 'logo', 'favicone', 'nome', 'telefoneSuporte']
+                const outrosCamposAlterados = personalizacaoMidiaAlterada || ['cor', 'logo', 'favicone', 'nome', 'telefoneSuporte']
                     .some((campo) => (atual[campo] || '') !== (nova[campo] || ''));
                 if (outrosCamposAlterados) {
                     const res = await fetch(WEBHOOK_PERSONALIZAR_SAAS_URL, {
@@ -16570,6 +16579,7 @@
                 await salvarVideosAjudaNoSupabase(nova.videos, atual.videos);
 
                 personalizacaoBaseline = { ...nova, videos: [...nova.videos] };
+                personalizacaoMidiaAlterada = false;
                 showSuccess('Personalização salva com sucesso.');
             } catch (e) {
                 showError(e.message || 'Erro ao salvar personalização.');
@@ -20468,6 +20478,11 @@
             initPersonalizacaoVideosUrls();
             await carregarVideosPersonalizacao();
             personalizacaoBaseline = getPersonalizacaoState();
+            // Sem logo/favicon cadastrados a prévia é a imagem padrão (gerada): não há link para abrir.
+            ['personalizacao-logo-link', 'personalizacao-favicon-link'].forEach((id) => {
+                const link = document.getElementById(id);
+                if (link && !isValidPersonalizacaoMediaUrl(link.getAttribute('href'))) link.style.display = 'none';
+            });
 
             const personalizacaoRoot = document.getElementById('personalizacao-content');
             const logoLink = personalizacaoRoot?.querySelector('.personalizacao-link-discreto');
@@ -21098,7 +21113,13 @@
             await fetchContas();
             await loadEmailsData();
             carregarVersao();
-            switchTab('dashboard');
+            // #personalizacao: primeiro acesso do super admin (vem do login) abre direto na Personalização.
+            const abaInicial = location.hash === '#personalizacao' ? 'personalizacao' : 'dashboard';
+            switchTab(abaInicial);
+            if (abaInicial === 'personalizacao') {
+                try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+                showToast('Bem-vindo! Comece personalizando o nome, a cor, a logo e o favicon do seu sistema.', 'info');
+            }
             verificarConfigOpenAIAoCarregar();
 
             // Sidebar: expandir/recolher no hover (igual agente-ia)
