@@ -8,7 +8,7 @@ version: "3.7"
 ## DNS: registro tipo A  app.SEUDOMINIO.com.br → IP da VPS.
 ## Telas:    https://app.SEUDOMINIO.com.br/webhook/login
 ## Webhooks: .../webhook/eventsmeta (Meta) e .../webhook/agente-no-whatsapp (Evolution)
-## Não rode junto com a stack de serviços separados na mesma instalação (disparos em dobro).
+## Rode só uma instalação por Supabase (duas ligadas ao mesmo banco disparam em dobro).
 ## ============================================================================
 
 services:
