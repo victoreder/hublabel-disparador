@@ -2398,7 +2398,7 @@
             <div class="sidebar-header">
                 <a href="#" class="sidebar-logo-link" onclick="return false;">
                     <img class="sidebar-logo-img sidebar-logo-favicon" src="__HUB_FAVICON_URL__" alt="__HUB_NOME__">
-                    <img class="sidebar-logo-img sidebar-logo-full" src="__HUB_LOGO_URL__" alt="__HUB_NOME__" onerror="this.src='__HUB_FAVICON_URL__'">
+                    <img class="sidebar-logo-img sidebar-logo-full" src="__HUB_LOGO_URL__" alt="__HUB_NOME__" onerror="this.onerror=null;this.src='__HUB_FAVICON_URL__'">
                 </a>
             </div>
             <nav class="sidebar-menu">
@@ -4690,24 +4690,68 @@
             if (!onlyGroupsErr) totalGroupsOnlyCount = Number(onlyGroupsCount || 0);
             if (!new7dErr) totalNew7dCount = Number(new7dCount || 0);
             if (!previous7dErr) totalPrevious7dCount = Number(previous7dCount || 0);
+            etiquetaTotalCounts = await contarContatosPorEtiqueta(contaId);
+        }
+
+        /** Roda `fn` sobre a lista com no máximo `limite` requisições ao mesmo tempo. */
+        async function emLotes(lista, limite, fn) {
+            const out = new Array(lista.length);
+            let i = 0;
+            async function trabalhador() {
+                while (i < lista.length) {
+                    const k = i++;
+                    out[k] = await fn(lista[k], k);
+                }
+            }
+            await Promise.all(Array.from({ length: Math.min(limite, lista.length) }, trabalhador));
+            return out;
+        }
+
+        /**
+         * Quantos contatos cada etiqueta tem (números da lateral). Antes lia TODOS os vínculos
+         * contato↔etiqueta de 1000 em 1000, um pedido depois do outro, antes de mostrar a lista.
+         * Agora: com poucos vínculos, as páginas saem juntas; com muitos, conta direto no banco
+         * por etiqueta (uma contagem por etiqueta, várias ao mesmo tempo).
+         */
+        async function contarContatosPorEtiqueta(contaId) {
+            const counts = {};
+            const etiquetaIds = Object.keys(allEtiquetas);
+            if (!etiquetaIds.length) return counts;
+            const { count, error } = await window.supabase
+                .from('SAAS_Contatos_Etiquetas')
+                .select('etiquetaId', { count: 'exact', head: true })
+                .eq('contaId', contaId);
+            if (error) return counts;
             const CHUNK = 1000;
-            let from = 0;
-            while (true) {
-                const { data, error } = await window.supabase
+            const paginas = Math.ceil(Number(count || 0) / CHUNK);
+            if (paginas === 0) return counts;
+            if (paginas <= etiquetaIds.length) {
+                const resultados = await emLotes(Array.from({ length: paginas }, (_, k) => k), 6, k => window.supabase
                     .from('SAAS_Contatos_Etiquetas')
                     .select('etiquetaId')
                     .eq('contaId', contaId)
-                    .range(from, from + CHUNK - 1);
-                if (error) break;
-                const rows = Array.isArray(data) ? data : [];
-                rows.forEach(r => {
-                    const id = String(r.etiquetaId || '');
-                    if (!id) return;
-                    etiquetaTotalCounts[id] = (etiquetaTotalCounts[id] || 0) + 1;
-                });
-                if (rows.length < CHUNK) break;
-                from += CHUNK;
+                    .order('etiquetaId', { ascending: true })
+                    .order('contatoId', { ascending: true })
+                    .range(k * CHUNK, (k + 1) * CHUNK - 1));
+                for (const { data, error: e } of resultados) {
+                    if (e) break;
+                    (Array.isArray(data) ? data : []).forEach(r => {
+                        const id = String(r.etiquetaId || '');
+                        if (!id) return;
+                        counts[id] = (counts[id] || 0) + 1;
+                    });
+                }
+                return counts;
             }
+            const porEtiqueta = await emLotes(etiquetaIds, 8, id => window.supabase
+                .from('SAAS_Contatos_Etiquetas')
+                .select('etiquetaId', { count: 'exact', head: true })
+                .eq('contaId', contaId)
+                .eq('etiquetaId', id));
+            porEtiqueta.forEach((r, k) => {
+                if (!r.error && Number(r.count) > 0) counts[String(etiquetaIds[k])] = Number(r.count);
+            });
+            return counts;
         }
 
         async function goToContactsPage(page) {
@@ -4839,26 +4883,28 @@
 
         async function fetchAllBaseContactRowsForFilter(contaId, f, restrictToIds) {
             const PAGE = 1000;
-            const allRows = [];
             if (restrictToIds && restrictToIds.size > 0) {
                 const idList = Array.from(restrictToIds);
                 const CHUNK = 200;
-                for (let i = 0; i < idList.length; i += CHUNK) {
-                    const chunk = idList.slice(i, i + CHUNK);
+                const blocos = [];
+                for (let i = 0; i < idList.length; i += CHUNK) blocos.push(idList.slice(i, i + CHUNK));
+                // Blocos de ids em paralelo (antes, um depois do outro).
+                const resultados = await emLotes(blocos, 6, chunk => {
                     let qry = window.supabase
                         .from('SAAS_Contatos')
                         .select('id, created_at, tipo')
                         .eq('contaId', contaId)
                         .in('id', chunk);
-                    qry = applyContatosFilterToSupabaseQuery(qry, f);
-                    const { data, error } = await qry;
+                    return applyContatosFilterToSupabaseQuery(qry, f);
+                });
+                const allRows = [];
+                for (const { data, error } of resultados) {
                     if (error) throw error;
                     if (data && data.length) allRows.push(...data);
                 }
                 return sortContactBaseRowsDesc(allRows);
             }
-            let from = 0;
-            while (true) {
+            const pagina = (from) => {
                 let qry = window.supabase
                     .from('SAAS_Contatos')
                     .select('id, created_at, tipo')
@@ -4866,8 +4912,29 @@
                     .order('created_at', { ascending: false, nullsFirst: false })
                     .order('id', { ascending: false })
                     .range(from, from + PAGE - 1);
-                qry = applyContatosFilterToSupabaseQuery(qry, f);
-                const { data, error } = await qry;
+                return applyContatosFilterToSupabaseQuery(qry, f);
+            };
+            // Conta antes e busca as páginas em paralelo (antes: uma página de 1000 por vez).
+            let contagem = window.supabase
+                .from('SAAS_Contatos')
+                .select('id', { count: 'exact', head: true })
+                .eq('contaId', contaId);
+            contagem = applyContatosFilterToSupabaseQuery(contagem, f);
+            const { count, error: countError } = await contagem;
+            const allRows = [];
+            if (!countError && count != null) {
+                const paginas = Math.ceil(Number(count) / PAGE);
+                const resultados = await emLotes(Array.from({ length: paginas }, (_, k) => k), 6, k => pagina(k * PAGE));
+                for (const { data, error } of resultados) {
+                    if (error) throw error;
+                    allRows.push(...(data || []));
+                }
+                // Se entrou contato entre a contagem e as páginas, completa do jeito antigo.
+                if (allRows.length < paginas * PAGE) return allRows;
+            }
+            let from = allRows.length;
+            while (true) {
+                const { data, error } = await pagina(from);
                 if (error) throw error;
                 const rows = data || [];
                 allRows.push(...rows);
@@ -4978,8 +5045,11 @@
             currentContaIdForContacts = contaId;
             contactsLastLoadedPage = 0;
             contactsFullyLoaded = false;
-            await refreshGlobalCounts(contaId);
-            const { data: contatosData, error } = await fetchContatosPageByConta(contaId, 1);
+            // Contagens e a 1ª página de contatos saem juntas (antes, uma depois da outra).
+            const [, { data: contatosData, error }] = await Promise.all([
+                refreshGlobalCounts(contaId),
+                fetchContatosPageByConta(contaId, 1)
+            ]);
 
             if (error) {
                 tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#ff4444;">Erro ao carregar: ' + error.message + '</td></tr>';
@@ -4988,13 +5058,15 @@
                 populateCrmFilterSelect([], '');
                 void syncCrmEtapaFilterForSelection('');
             } else {
-                const { mapped, contatoIds } = await enrichContactsFromRows(contaId, contatosData || []);
+                const [{ mapped, contatoIds }, { data: quadrosCrm }] = await Promise.all([
+                    enrichContactsFromRows(contaId, contatosData || []),
+                    window.supabase.from('SAAS_Quadros').select('id, nome').eq('contaId', contaId).order('nome', { ascending: true })
+                ]);
                 allContacts = mapped;
                 contactsLastLoadedPage = 1;
                 contactsFullyLoaded = allContacts.length >= totalContactsCount;
                 const prevCrm = (document.getElementById('crmQuadroFilter')?.value || '').trim();
                 const prevEtapa = (document.getElementById('crmEtapaFilter')?.value || '').trim();
-                const { data: quadrosCrm } = await window.supabase.from('SAAS_Quadros').select('id, nome').eq('contaId', contaId).order('nome', { ascending: true });
                 await refreshContactCrmQuadroMap(contaId, contatoIds);
                 populateCrmFilterSelect(quadrosCrm || [], prevCrm);
                 await syncCrmEtapaFilterForSelection(prevEtapa);

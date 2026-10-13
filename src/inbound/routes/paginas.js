@@ -2,7 +2,15 @@ import { logger } from '../../logger.js';
 import { personalizarPaginaIa } from '../acoes/ia.js';
 import { buscarPaginaVendas, criarPaginaVendas, salvarPaginaVendas } from '../paginas/paginaVendas.js';
 import { salvarPersonalizacao } from '../paginas/personalizacao.js';
-import { loadPageTemplates, renderPage, sendHtml, warnIfAnonKeyMissing } from '../paginas/render.js';
+import {
+  getAsset,
+  getVendor,
+  loadPageTemplates,
+  renderPage,
+  sendHtml,
+  sendImutavel,
+  warnIfAnonKeyMissing,
+} from '../paginas/render.js';
 import { protegida } from '../auth/autenticar.js';
 import { protecaoIa } from './acoes.js';
 import { postJson, responder } from './responder.js';
@@ -27,6 +35,36 @@ export function registerPaginasRoutes(app, { inboundConfig }) {
       }
     });
   }
+
+  // JS/CSS extraídos das telas (nome = hash do conteúdo) e bibliotecas que vinham de CDN.
+  app.get('/assets/:nome', (req, res) => {
+    const entry = getAsset(req.params.nome);
+    if (!entry) return res.status(404).type('text/plain').send('Arquivo não encontrado.');
+    return sendImutavel(req, res, entry);
+  });
+
+  app.get('/vendor/:nome', async (req, res, next) => {
+    try {
+      const entry = await getVendor(req.params.nome);
+      if (!entry) return res.status(404).type('text/plain').send('Arquivo não encontrado.');
+      return sendImutavel(req, res, entry);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // Monta todas as telas em segundo plano ao subir: o primeiro acesso já sai do cache.
+  setTimeout(() => {
+    (async () => {
+      const inicio = Date.now();
+      for (const slug of slugs) {
+        await renderPage(slug, inboundConfig).catch((error) =>
+          logger.warn('[paginas] falha ao pré-montar tela', { slug, message: error?.message }),
+        );
+      }
+      logger.info('[paginas] telas pré-montadas', { total: slugs.length, ms: Date.now() - inicio });
+    })();
+  }, 1000).unref();
 
   app.get('/pv', async (_req, res, next) => {
     try {

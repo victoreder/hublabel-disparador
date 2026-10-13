@@ -188,6 +188,21 @@ O serviço `disparador-inbound` (`node src/inbound.js`) serve **todas as telas**
 - **White-label** (nome, cor, telefone de suporte, logo, favicon) vem da tabela `SAAS_Personalizacao` e é aplicado no servidor — a tela já chega personalizada, sem piscar. A aba *Personalização* do admin grava nela (`POST /personalizar-saas`). Vídeos continuam em `SAAS_VideosAjuda`.
 - Para reextrair as telas de um export do n8n: `npm run extrair-telas -- caminho/do/workflow.json`.
 
+### Desempenho das telas
+
+O HTML em `public/pages` fica como está; a otimização acontece ao servir (`src/inbound/paginas/otimizar.js`):
+
+- `<script>`/`<style>` grandes viram arquivos `BACK_URL/assets/<hash>.js|css`, minificados e com cache de 1 ano no navegador. Na troca de tela o código já está baixado e compilado; o HTML (que sempre revalida) fica pequeno. Respostas em brotli/gzip.
+- Bibliotecas que vinham de CDN são servidas daqui, nas mesmas versões (`public/vendor`, gerado por `npm run build:telas`): supabase-js 2.95.0 (num arquivo só, em vez de vários módulos em cascata do jsdelivr) e Chart.js 3.9.1. Alpine.js e marked, carregados e nunca usados, saem.
+- `cdn.tailwindcss.com` (compilava o CSS no navegador a cada carregamento e a cada mudança de classe) vira CSS compilado no servidor com a mesma config da tela e a cor da personalização.
+- `auth.getUser()` (ida ao servidor de Auth) fica guardado por 60 s por token: as telas chamavam de 3 a 8 vezes ao abrir.
+- Passar o mouse num item do menu já pré-carrega a próxima tela.
+- `TELAS_OTIMIZAR=0` na stack desliga tudo isso e serve as telas exatamente como estão no repositório.
+
+**Teste A/B das telas** (`npm run test:telas`): abre cada tela no Chromium com um Supabase simulado (banco + Realtime), servida do jeito antigo e do jeito otimizado, e compara erros de JavaScript, texto, screenshot e chamadas ao banco. `npm run test:telas -- --base=HEAD chat` compara com as telas de um commit (útil ao mexer no HTML). Inclui cenários: rajada de mensagens no chat pelo Realtime e troca de aba do admin durante o carregamento.
+
+**Opcional no banco:** `scripts/otimizacao-telas-funcoes.sql` (cria `get_chat_latest_messages` se não existir) e `scripts/otimizacao-telas-indices.sql` (índices para lista de conversas, prévias, busca e contatos). As telas funcionam sem eles.
+
 ### Ações
 
 | Rota (POST) | O que faz |

@@ -1,0 +1,548 @@
+// Teste A/B das telas: abre cada tela no Chromium servida do jeito antigo (TELAS_OTIMIZAR=0)
+// e do jeito otimizado, com o mesmo Supabase simulado, e compara:
+//   - erros de JavaScript (pageerror) e erros no console;
+//   - chamadas feitas ao Supabase;
+//   - texto visível da tela e URL final;
+//   - screenshot (diferença de pixels).
+//
+// Uso: npm run test:telas [-- chat dashboard ...]   (sem argumentos = todas as telas)
+//      npm run test:telas -- --base=HEAD chat         (original = telas do commit HEAD, sem otimizar;
+//                                                     otimizado = telas atuais, otimizadas)
+// Saída: test/telas/.saida/ (screenshots, diffs e relatorio.json)
+
+import { execFileSync, fork } from 'node:child_process';
+import http from 'node:http';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pixelmatch from 'pixelmatch';
+import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
+import { criarRealtimeFalso } from './realtime-falso.mjs';
+import { CONTA_ID, criarSupabaseFalso, fakeSession } from './supabase-falso.mjs';
+
+const require = createRequire(import.meta.url);
+const aqui = dirname(fileURLToPath(import.meta.url));
+const raiz = join(aqui, '../..');
+const saida = join(aqui, '.saida');
+mkdirSync(saida, { recursive: true });
+for (const f of readdirSync(saida)) {
+  if (/\.(png|txt|json)$/.test(f)) rmSync(join(saida, f));
+}
+
+const AGORA = new Date('2026-10-13T15:00:00.000Z');
+const PORTA_SUPA = 4300 + Math.floor(Math.random() * 300);
+const SUPABASE_URL = `http://127.0.0.1:${PORTA_SUPA}`;
+const STORAGE_KEY = 'sb-127-auth-token';
+
+/** Telas abertas sem sessão (são as de login/cadastro/textos públicos). */
+const SEM_SESSAO = new Set(['login', 'cadastrar', 'redefinir-senha', 'termos-de-uso', 'politica-de-privacidade']);
+
+const todas = readdirSync(join(raiz, 'public/pages'))
+  .filter((f) => f.endsWith('.html') && f !== 'pv.html')
+  .map((f) => f.slice(0, -5))
+  .sort();
+const args = process.argv.slice(2);
+const baseRef = args.find((a) => a.startsWith('--base='))?.slice('--base='.length) ?? null;
+const nomes = args.filter((a) => !a.startsWith('--'));
+const telas = nomes.length ? nomes : todas;
+
+/** Telas do commit `ref` numa pasta (para servir como "original"). */
+function extrairTelasDoCommit(ref) {
+  const destino = join(saida, `base-${ref.replace(/[^\w.-]/g, '_')}`);
+  mkdirSync(destino, { recursive: true });
+  const arquivos = execFileSync('git', ['ls-tree', '--name-only', `${ref}:public/pages`], { cwd: raiz, encoding: 'utf8' })
+    .split('\n')
+    .filter((f) => f.endsWith('.html'));
+  for (const f of arquivos) {
+    writeFileSync(join(destino, f), execFileSync('git', ['show', `${ref}:public/pages/${f}`], { cwd: raiz, maxBuffer: 64 << 20 }));
+  }
+  return destino;
+}
+const pastaBase = baseRef ? extrairTelasDoCommit(baseRef) : null;
+
+// Supabase do lado do servidor (personalização): erro → personalização padrão.
+const supaServidor = http
+  .createServer((_req, res) => {
+    res.writeHead(404, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ code: '42P01', message: 'tabela ausente (teste)' }));
+  })
+  .listen(PORTA_SUPA, '127.0.0.1');
+
+function subirServidor(otimizar, porta, pastaTelas = null) {
+  return new Promise((resolve, reject) => {
+    const env = { ...process.env, PORT: String(porta), SUPABASE_URL, TELAS_OTIMIZAR: otimizar ? '1' : '0', LOG_LEVEL: 'error' };
+    if (pastaTelas) env.TELAS_PAGES_DIR = pastaTelas;
+    // TELAS_SERVIDOR_OTIMIZADO: outro servidor para a variante otimizada (ex.: o bundle de produção).
+    const script = otimizar && process.env.TELAS_SERVIDOR_OTIMIZADO ? process.env.TELAS_SERVIDOR_OTIMIZADO : join(aqui, 'servidor.mjs');
+    const filho = fork(script, [], {
+      env,
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    });
+    filho.on('message', (m) => m?.pronto && resolve({ filho, backUrl: m.backUrl }));
+    filho.on('exit', (code) => reject(new Error(`servidor saiu (${code})`)));
+  });
+}
+
+const CDN = {
+  'https://cdn.tailwindcss.com/': {
+    arquivo: join(dirname(require.resolve('tailwindcss-cdn/package.json')), '3.4.10/tailwindcss.js'),
+    tipo: 'text/javascript',
+  },
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm': {
+    arquivo: join(raiz, 'public/vendor/supabase-js-2.95.0.mjs'),
+    tipo: 'text/javascript',
+  },
+  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js': {
+    arquivo: join(raiz, 'public/vendor/chart-3.9.1.min.js'),
+    tipo: 'text/javascript',
+  },
+  // Alpine e marked eram carregados e não usados: no original vira um script vazio.
+  'https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js': { corpo: '', tipo: 'text/javascript' },
+  'https://cdn.jsdelivr.net/npm/marked/marked.min.js': { corpo: '', tipo: 'text/javascript' },
+};
+
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Só as colunas da tabela (o Realtime não manda os relacionamentos embutidos). */
+function colunas(row) {
+  return Object.fromEntries(Object.entries(row).filter(([, v]) => v === null || typeof v !== 'object'));
+}
+
+/**
+ * Interações depois que a tela carregou. Recebem { page, supa, realtime } e rodam igual nas duas
+ * variantes; o estado final (texto + screenshot) é comparado.
+ */
+const CENARIOS = {
+  // Bug relatado: clicar numa aba do admin enquanto carrega fazia voltar para o Dashboard no fim.
+  adminpannel: {
+    mudaComportamento: true,
+    async aoAbrir({ page, supa }) {
+      supa.opcoes.latenciaMs = 600;
+      await page.waitForURL(/\/adminpannel/, { waitUntil: 'domcontentloaded' });
+      // Usuário clica em "Clientes" enquanto os dados ainda estão chegando.
+      await dormir(300);
+      await page.click('#clientes-tab');
+    },
+    async verificar({ page }) {
+      const ativa = await page.evaluate(() => document.querySelector('.nav-tab.active')?.id);
+      return { ok: ativa === 'clientes-tab', detalhe: `aba ativa no fim: ${ativa}` };
+    },
+  },
+  async chat({ page, supa, realtime, etapa }) {
+    const fx = supa.fixtures;
+    etapa('abrir conversa');
+    await page.click('#conversationsScroll .conversation-item[data-conversation-id="104"]');
+    await page.waitForSelector('#chatMessages .message', { timeout: 20_000 });
+    await esperarQuieto(supa, Date.now());
+    etapa('rajada Realtime');
+    // 6 mensagens em ~1,2 s, em conversas da 1ª página e de fora dela (125), como num atendimento movimentado.
+    const sequencia = [125, 103, 103, 110, 125, 104];
+    for (const [k, id] of sequencia.entries()) {
+      const conv = fx.SAAS_Conversas_Agentes.find((c) => c.id === id);
+      const antes = colunas(conv);
+      conv.ultimaMensagem = new Date(AGORA.getTime() + (k + 1) * 1000).toISOString();
+      conv.lida = false;
+      const msg = {
+        id: 20_000 + k,
+        conversaId: id,
+        contaId: CONTA_ID,
+        mensagem: `Mensagem nova ${k + 1}`,
+        fromMe: false,
+        tipoMensagem: 'conversation',
+        created_at: conv.ultimaMensagem,
+        apagada: false,
+        enviada: true,
+      };
+      fx.SAAS_Mensagens.unshift(msg);
+      realtime.postgres('SAAS_Mensagens', 'INSERT', msg);
+      realtime.postgres('SAAS_Conversas_Agentes', 'UPDATE', colunas(conv), antes);
+      await dormir(200);
+    }
+    await esperarQuieto(supa, Date.now());
+    etapa('trocar de aba (Aguardando → Aberto)');
+    await page.click('.conversations-status-filters .status-filter-btn[data-status="aguardando"]');
+    await esperarQuieto(supa, Date.now());
+    await page.click('.conversations-status-filters .status-filter-btn[data-status="aberto"]');
+    await esperarQuieto(supa, Date.now());
+    etapa('buscar conversa');
+    await page.fill('#searchInput', 'Contato 1');
+    await esperarQuieto(supa, Date.now());
+  },
+};
+
+async function esperarQuieto(supa, inicio, { quietoMs = 1500, maxMs = 20_000 } = {}) {
+  let ultimo = supa.chamadas.length;
+  let quieto = Date.now();
+  while (Date.now() - quieto < quietoMs && Date.now() - inicio < maxMs) {
+    await dormir(250);
+    if (supa.chamadas.length !== ultimo) {
+      ultimo = supa.chamadas.length;
+      quieto = Date.now();
+    }
+  }
+}
+
+async function abrir(browser, backUrl, slug) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    locale: 'pt-BR',
+    timezoneId: 'America/Sao_Paulo',
+    reducedMotion: 'reduce',
+    serviceWorkers: 'block',
+  });
+  const supa = criarSupabaseFalso({ now: AGORA.getTime() });
+  const realtime = criarRealtimeFalso();
+  const erros = [];
+  const consoleErros = [];
+  const servidor = { requisicoes: 0, bytes: 0, assets: 0 };
+
+  await context.addInitScript(
+    ({ key, session, comSessao, debug }) => {
+      try {
+        if (comSessao) localStorage.setItem(key, JSON.stringify(session));
+      } catch {}
+      if (window.location.pathname.endsWith('/adminpannel') && debug) {
+        const add = DOMTokenList.prototype.add;
+        DOMTokenList.prototype.add = function (...c) {
+          try {
+            if (c.includes('active') && this === document.getElementById('dashboard-tab')?.classList) {
+              console.log('DEBUG dashboard-tab active <- ' + new Error().stack.split('\n').slice(2, 6).join(' | '));
+            }
+          } catch {}
+          return add.apply(this, c);
+        };
+      }
+      let s = 42;
+      Math.random = () => {
+        s = (s * 1664525 + 1013904223) % 4294967296;
+        return s / 4294967296;
+      };
+    },
+    { key: STORAGE_KEY, session: fakeSession(AGORA.getTime()), comSessao: !SEM_SESSAO.has(slug), debug: !!process.env.DEBUG_TELAS },
+  );
+
+  await context.route(`${SUPABASE_URL}/**`, supa.handler);
+  await context.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
+  await context.route(/^https?:\/\//, async (route) => {
+    const url = route.request().url();
+    if (url.startsWith(backUrl.replace(/\/webhook$/, '')) || url.startsWith(SUPABASE_URL)) return route.fallback();
+    const cdn = CDN[url];
+    if (cdn) {
+      return route.fulfill({
+        status: 200,
+        contentType: cdn.tipo,
+        headers: { 'access-control-allow-origin': '*' },
+        body: cdn.arquivo ? readFileSync(cdn.arquivo) : cdn.corpo,
+      });
+    }
+    if (/fonts\.googleapis\.com|font-awesome/.test(url)) {
+      return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+    }
+    if (/connect\.facebook\.net/.test(url)) {
+      return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+    }
+    return route.abort();
+  });
+
+  const page = await context.newPage();
+  await page.clock.setFixedTime(AGORA);
+  page.on('pageerror', (e) => erros.push(String(e.message).split('\n')[0]));
+  page.on('console', (m) => {
+    if (process.env.DEBUG_TELAS) console.log(`  [console:${m.type()}] ${m.text().slice(0, 300)}`);
+    if (m.type() === 'error') consoleErros.push(m.text().split('\n')[0].slice(0, 200));
+  });
+  const pendentes = new Map();
+  if (process.env.DEBUG_TELAS) {
+    page.on('request', (r) => pendentes.set(r, Date.now()));
+    page.on('requestfinished', (r) => pendentes.delete(r));
+    page.on('requestfailed', (r) => pendentes.delete(r));
+    setTimeout(() => {
+      for (const [r, t] of pendentes) console.log(`  [pendente] ${r.method()} ${r.url().slice(0, 160)} desde ${Date.now() - t} ms`);
+    }, 15000).unref();
+  }
+  page.on('requestfailed', (r) => process.env.DEBUG_TELAS && console.log(`  [falhou] ${r.url().slice(0, 150)} ${r.failure()?.errorText}`));
+  page.on('response', async (resp) => {
+    if (!resp.url().startsWith(backUrl)) return;
+    servidor.requisicoes += 1;
+    if (resp.url().includes('/assets/') || resp.url().includes('/vendor/')) servidor.assets += 1;
+    const len = Number(resp.headers()['content-length'] || 0);
+    servidor.bytes += len;
+  });
+
+  const def = process.env.SEM_CENARIOS ? null : CENARIOS[slug];
+  const cen = typeof def === 'function' ? { depois: def } : def ? { depois: def.depois, ...def } : null;
+  const inicio = Date.now();
+  const nav = page.goto(`${backUrl}/${slug}`, { waitUntil: 'load', timeout: 60_000 }).catch((e) => erros.push(`goto: ${e.message}`));
+  if (cen?.aoAbrir) await cen.aoAbrir({ page, supa, realtime }).catch((e) => erros.push(`cenário: ${e.message}`));
+  await nav;
+  const tLoad = Date.now() - inicio;
+  if (process.env.DEBUG_TELAS) console.log(`  [tempo] load ${tLoad} ms`);
+
+  // Espera o Supabase ficar quieto (1,5 s sem chamadas novas, no máximo 20 s).
+  await esperarQuieto(supa, inicio);
+  let cenario = null;
+  if (cen?.depois) {
+    const antes = supa.chamadas.length;
+    const t0 = Date.now();
+    const etapas = [];
+    const etapa = (nome) => etapas.push({ nome, desde: supa.chamadas.length - antes, t: Date.now() });
+    await cen.depois({ page, supa, realtime, etapa });
+    await esperarQuieto(supa, Date.now());
+    cenario = { chamadas: supa.chamadas.slice(antes), ms: Date.now() - t0, etapas };
+  }
+  const verificacao = cen?.verificar ? await cen.verificar({ page }).catch((e) => ({ ok: false, detalhe: e.message })) : null;
+  if (process.env.DEBUG_TELAS) console.log(`  [tempo] quieto ${Date.now() - inicio} ms (${supa.chamadas.length} chamadas)`);
+  await page.waitForTimeout(300);
+
+  const texto = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+  const png = await page.screenshot({ animations: 'disabled', caret: 'hide' }).catch(() => null);
+  const urlFinal = page.url().replace(backUrl, '');
+  const timing = await page
+    .evaluate(() => {
+      const n = performance.getEntriesByType('navigation')[0];
+      return n ? { domContentLoaded: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null;
+    })
+    .catch(() => null);
+  await context.close();
+  return {
+    erros,
+    consoleErros,
+    chamadas: supa.chamadas,
+    texto,
+    png,
+    urlFinal,
+    servidor,
+    tLoad,
+    timing,
+    cenario,
+    verificacao,
+    mudaComportamento: cen?.mudaComportamento === true,
+  };
+}
+
+function multiset(lista) {
+  const m = new Map();
+  for (const x of lista) m.set(x, (m.get(x) || 0) + 1);
+  return m;
+}
+
+function diferenca(a, b) {
+  const ma = multiset(a);
+  const mb = multiset(b);
+  const soA = [];
+  const soB = [];
+  for (const [k, n] of ma) for (let i = 0; i < n - (mb.get(k) || 0); i++) soA.push(k);
+  for (const [k, n] of mb) for (let i = 0; i < n - (ma.get(k) || 0); i++) soB.push(k);
+  return { soA, soB };
+}
+
+function compararPng(a, b, nome) {
+  if (!a || !b) return { razao: 1 };
+  const ia = PNG.sync.read(a);
+  const ib = PNG.sync.read(b);
+  if (ia.width !== ib.width || ia.height !== ib.height) return { razao: 1 };
+  const diff = new PNG({ width: ia.width, height: ia.height });
+  const n = pixelmatch(ia.data, ib.data, diff.data, ia.width, ia.height, { threshold: 0.1 });
+  if (n > 0) {
+    writeFileSync(join(saida, `${nome}.original.png`), a);
+    writeFileSync(join(saida, `${nome}.otimizado.png`), b);
+    writeFileSync(join(saida, `${nome}.diff.png`), PNG.sync.write(diff));
+  }
+  return { razao: n / (ia.width * ia.height), pixels: n };
+}
+
+const chamadaStr = (c) => `${c.method} ${c.path}${c.query ? `?${c.query}` : ''}`;
+
+/**
+ * --medir: tempo de abertura de cada tela, 1ª visita (sem cache) e retorno (com cache), com
+ * rede simulada (60 ms até o servidor/Supabase/CDN, 20 Mbps) e CPU 4x mais lenta.
+ * "dados" = quando chegou a última resposta do Supabase (tela montada com os dados).
+ */
+const LATENCIA_MS = 60;
+async function medir(browser, backUrl, slug) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR', serviceWorkers: 'block' });
+  const supa = criarSupabaseFalso({ now: AGORA.getTime() });
+  supa.opcoes.latenciaMs = LATENCIA_MS;
+  const realtime = criarRealtimeFalso();
+  await context.addInitScript(
+    ({ key, session, comSessao }) => {
+      try {
+        if (comSessao) localStorage.setItem(key, JSON.stringify(session));
+      } catch {}
+    },
+    { key: STORAGE_KEY, session: fakeSession(AGORA.getTime()), comSessao: !SEM_SESSAO.has(slug) },
+  );
+  let ultimaResposta = 0;
+  await context.route(`${SUPABASE_URL}/**`, async (route) => {
+    if (!route.request().url().includes('/rest/v1/')) await dormir(LATENCIA_MS);
+    await supa.handler(route);
+    ultimaResposta = Date.now();
+  });
+  await context.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
+  await context.route(/^https?:\/\//, async (route) => {
+    const url = route.request().url();
+    if (url.startsWith(backUrl.replace(/\/webhook$/, '')) || url.startsWith(SUPABASE_URL)) return route.fallback();
+    await dormir(LATENCIA_MS);
+    const cdn = CDN[url];
+    if (cdn) {
+      return route.fulfill({
+        status: 200,
+        contentType: cdn.tipo,
+        headers: { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=31536000' },
+        body: cdn.arquivo ? readFileSync(cdn.arquivo) : cdn.corpo,
+      });
+    }
+    if (/fonts\.googleapis\.com|font-awesome/.test(url)) return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+    if (/connect\.facebook\.net/.test(url)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+    return route.abort();
+  });
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: LATENCIA_MS,
+    downloadThroughput: (20 * 1024 * 1024) / 8,
+    uploadThroughput: (5 * 1024 * 1024) / 8,
+  });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+
+  const visitar = async () => {
+    const inicio = Date.now();
+    ultimaResposta = inicio;
+    await page.goto(`${backUrl}/${slug}`, { waitUntil: 'load', timeout: 90_000 });
+    const nav = await page.evaluate(() => {
+      const n = performance.getEntriesByType('navigation')[0];
+      return { dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) };
+    });
+    await esperarQuieto(supa, inicio, { maxMs: 40_000 });
+    return { ...nav, dados: Math.max(nav.load, ultimaResposta - inicio) };
+  };
+  const vazio = { dcl: NaN, load: NaN, dados: NaN };
+  // Tela que redireciona sozinha (ex.: crm-etapas sem quadro → crm) não tem medição.
+  const primeira = await visitar().catch(() => vazio);
+  const retorno = await visitar().catch(() => vazio);
+  await context.close();
+  return { primeira, retorno };
+}
+
+const [orig, otim] = await Promise.all([
+  subirServidor(false, PORTA_SUPA + 1, pastaBase),
+  subirServidor(true, PORTA_SUPA + 2),
+]);
+const browser = await chromium.launch();
+const relatorio = [];
+let falhas = 0;
+
+if (args.includes('--medir')) {
+  const linhas = [];
+  const fmt = (v) => `${String(v).padStart(5)} ms`;
+  console.log('tela                         visita     | original: DOM pronto / load / dados   | otimizado: DOM pronto / load / dados');
+  for (const slug of telas) {
+    const a = await medir(browser, orig.backUrl, slug);
+    const b = await medir(browser, otim.backUrl, slug);
+    for (const v of ['primeira', 'retorno']) {
+      console.log(
+        `${slug.padEnd(28)} ${v.padEnd(10)} | ${fmt(a[v].dcl)} ${fmt(a[v].load)} ${fmt(a[v].dados)} | ${fmt(b[v].dcl)} ${fmt(b[v].load)} ${fmt(b[v].dados)}`,
+      );
+    }
+    linhas.push({ slug, original: a, otimizado: b });
+  }
+  writeFileSync(join(saida, 'medicao.json'), JSON.stringify(linhas, null, 2));
+  await browser.close();
+  orig.filho.kill();
+  otim.filho.kill();
+  supaServidor.close();
+  process.exit(0);
+}
+
+try {
+  for (const slug of telas) {
+    const a = await abrir(browser, orig.backUrl, slug);
+    const b = await abrir(browser, otim.backUrl, slug);
+    const erros = diferenca(a.erros, b.erros);
+    const chamadas = diferenca(a.chamadas.map(chamadaStr), b.chamadas.map(chamadaStr));
+    const png = compararPng(a.png, b.png, slug);
+    const textoIgual = a.texto === b.texto;
+    // Com --base as telas mudaram de propósito (ex.: menos consultas): chamadas só são relatadas.
+    // Cenário que corrige um bug muda a tela de propósito: vale a verificação da versão nova.
+    const ok = b.mudaComportamento
+      ? erros.soB.length === 0 && b.verificacao?.ok === true
+      : erros.soB.length === 0 &&
+        textoIgual &&
+        a.urlFinal === b.urlFinal &&
+        png.razao < 0.001 &&
+        (baseRef != null || chamadas.soB.length === 0) &&
+        (b.verificacao == null || b.verificacao.ok === true);
+    if (!ok) falhas += 1;
+    const linha = {
+      slug,
+      ok,
+      errosNovos: erros.soB,
+      errosQueSumiram: erros.soA,
+      chamadasNovas: chamadas.soB,
+      chamadasQueSumiram: chamadas.soA,
+      textoIgual,
+      urlFinal: [a.urlFinal, b.urlFinal],
+      pixelsDiferentes: png.pixels ?? null,
+      razaoPixels: Number(png.razao.toFixed(5)),
+      supabase: [a.chamadas.length, b.chamadas.length],
+      servidor: [a.servidor, b.servidor],
+      timing: [a.timing, b.timing],
+      errosOriginal: a.erros,
+    };
+    if (!textoIgual) {
+      writeFileSync(join(saida, `${slug}.texto.original.txt`), a.texto);
+      writeFileSync(join(saida, `${slug}.texto.otimizado.txt`), b.texto);
+    }
+    relatorio.push(linha);
+    console.log(
+      `${ok ? 'OK  ' : 'FALHA'} ${slug.padEnd(28)} pixels=${String(png.pixels ?? '-').padStart(6)} texto=${textoIgual ? 'igual' : 'DIFERENTE'} ` +
+        `supabase=${a.chamadas.length}->${b.chamadas.length} erros+=${erros.soB.length} erros-=${erros.soA.length} ` +
+        `reqServidor=${a.servidor.requisicoes}->${b.servidor.requisicoes}`,
+    );
+    if (a.cenario || b.cenario) {
+      const resumo = (c) => {
+        if (!c) return '-';
+        const por = new Map();
+        for (const ch of c.chamadas) {
+          const k = `${ch.method} ${ch.path.replace('/rest/v1/', '')}`;
+          por.set(k, (por.get(k) || 0) + 1);
+        }
+        return `${c.chamadas.length} chamadas [${[...por].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, n]) => `${k}×${n}`).join(', ')}]`;
+      };
+      const porEtapa = (c) => {
+        if (!c?.etapas?.length) return [{ nome: 'cenário', chamadas: c?.chamadas ?? [] }];
+        return c.etapas.map((e, i) => ({
+          nome: e.nome,
+          chamadas: c.chamadas.slice(e.desde, c.etapas[i + 1]?.desde ?? c.chamadas.length),
+        }));
+      };
+      const ea = porEtapa(a.cenario);
+      const eb = porEtapa(b.cenario);
+      for (let i = 0; i < Math.max(ea.length, eb.length); i++) {
+        console.log(`      ${ea[i]?.nome ?? eb[i]?.nome} — original:  ${resumo(ea[i])}`);
+        console.log(`      ${eb[i]?.nome ?? ea[i]?.nome} — otimizado: ${resumo(eb[i])}`);
+      }
+      linha.cenario = [a.cenario?.chamadas.length ?? null, b.cenario?.chamadas.length ?? null];
+    }
+    if (a.verificacao || b.verificacao) {
+      console.log(`      verificação original:  ${a.verificacao?.ok ? 'ok' : 'NÃO'} (${a.verificacao?.detalhe})`);
+      console.log(`      verificação otimizado: ${b.verificacao?.ok ? 'ok' : 'NÃO'} (${b.verificacao?.detalhe})`);
+    }
+    for (const e of erros.soB) console.log(`      erro novo: ${e}`);
+    for (const c of chamadas.soB.slice(0, 10)) console.log(`      chamada nova: ${c}`);
+    for (const c of chamadas.soA.slice(0, 10)) console.log(`      chamada que sumiu: ${c}`);
+  }
+} finally {
+  writeFileSync(join(saida, 'relatorio.json'), JSON.stringify(relatorio, null, 2));
+  await browser.close();
+  orig.filho.kill();
+  otim.filho.kill();
+  supaServidor.close();
+}
+
+console.log(`\n${telas.length - falhas}/${telas.length} telas equivalentes. Detalhes em test/telas/.saida/relatorio.json`);
+process.exit(falhas ? 1 : 0);

@@ -10189,7 +10189,7 @@
             <div class="sidebar-header">
                 <a href="#" class="sidebar-logo-link" onclick="return false;">
                     <img class="sidebar-logo-img sidebar-logo-favicon" src="__HUB_FAVICON_URL__" alt="__HUB_NOME__">
-                    <img class="sidebar-logo-img sidebar-logo-full" src="__HUB_LOGO_URL__" alt="__HUB_NOME__" onerror="this.src='__HUB_FAVICON_URL__'">
+                    <img class="sidebar-logo-img sidebar-logo-full" src="__HUB_LOGO_URL__" alt="__HUB_NOME__" onerror="this.onerror=null;this.src='__HUB_FAVICON_URL__'">
                 </a>
             </div>
             <nav class="sidebar-menu">
@@ -21094,12 +21094,17 @@
                 return;
             }
 
-            await fetchPlanos();
-            await fetchContas();
-            await loadEmailsData();
+            // Carrega em paralelo (antes era um depois do outro). Cada função já
+            // atualiza a própria aba quando termina, então quem trocou de aba no meio
+            // do carregamento vê os dados chegarem ali.
             carregarVersao();
-            switchTab('dashboard');
             verificarConfigOpenAIAoCarregar();
+            await Promise.all([fetchPlanos(), fetchContas(), loadEmailsData()]);
+            // Só volta para o Dashboard se o usuário ainda estiver nele (antes forçava a
+            // volta mesmo que ele já tivesse clicado em outra aba durante o carregamento).
+            if (document.getElementById('dashboard-tab')?.classList.contains('active')) {
+                switchTab('dashboard');
+            }
 
             // Sidebar: expandir/recolher no hover (igual agente-ia)
             (function() {
