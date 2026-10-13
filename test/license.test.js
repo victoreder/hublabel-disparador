@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import {
   computeFingerprint,
+  describeNetworkError,
   isLicenseEnforced,
   normalizeInstallationHost,
   verifySignedLicense,
@@ -58,4 +59,12 @@ test('recusa licença de outra instalação, nonce reaproveitado e validade venc
 
   const expired = signed({ ok: true, fingerprint, nonce: 'n1', validoAte: new Date(Date.now() - 1000).toISOString() });
   assert.throws(() => verifySignedLicense(expired, { publicKeyPem, fingerprint, nonce: 'n1' }), /expirada/);
+});
+
+test('explica o motivo real quando não fala com o servidor de licenças', () => {
+  const dns = new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND x'), { code: 'ENOTFOUND' }) });
+  assert.match(describeNetworkError(dns), /DNS.*\[ENOTFOUND\]/);
+  const cert = new TypeError('fetch failed', { cause: Object.assign(new Error('self-signed'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' }) });
+  assert.match(describeNetworkError(cert), /certificado/);
+  assert.match(describeNetworkError(new Error('HTTP 404 sem resposta de licença: 404 page not found')), /404/);
 });

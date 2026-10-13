@@ -10,6 +10,8 @@ set -euo pipefail
 
 DIR="${HUBLABEL_DIR:-/opt/hublabel}"
 IMAGE=ghcr.io/victoreder/hublabel-disparador:latest
+# Preenchido pelo servidor de licenças ao entregar o script (o próprio endereço dele).
+LICENCA_SERVIDOR="${LICENCA_SERVIDOR:-__LICENCA_SERVIDOR__}"
 
 cor() { printf '\033[%sm%s\033[0m\n' "$1" "$2"; }
 info() { cor "1;34" "==> $*"; }
@@ -46,6 +48,9 @@ sim() { # sim "pergunta" S|N(padrão)
 }
 
 aleatorio() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
+# Nenhuma falha silenciosa: se algo inesperado falhar, mostra onde.
+trap 'cor "1;31" "✘ O instalador parou na linha $LINENO (comando: $BASH_COMMAND). Envie esta mensagem ao suporte."' ERR
 
 [ "$(id -u)" -eq 0 ] || erro "Rode como root (sudo -i)."
 
@@ -128,15 +133,49 @@ else
 fi
 
 # ---------------------------------------------------------------- DNS
+# Consulta um DNS público (Google) para não depender do cache do DNS desta VPS,
+# que pode guardar o "não encontrado" de uma consulta feita antes do registro propagar.
+resolver_ip() {
+  local ip
+  ip="$(curl -fsS --max-time 6 "https://dns.google/resolve?name=$1&type=A" 2>/dev/null \
+    | grep -oE '"data":"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"' | head -1 | cut -d'"' -f4)" || true
+  [ -n "$ip" ] || ip="$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}')" || true
+  printf '%s' "$ip"
+}
+
 IP_VPS="$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"
 for d in "$DOMINIO" ${S3_DOMINIO:+"$S3_DOMINIO"}; do
-  IP_DNS="$(getent ahostsv4 "$d" 2>/dev/null | awk 'NR==1{print $1}')"
-  if [ -n "$IP_VPS" ] && [ "$IP_DNS" != "$IP_VPS" ]; then
+  while :; do
+    IP_DNS="$(resolver_ip "$d")"
+    if [ -z "$IP_VPS" ] || [ "$IP_DNS" = "$IP_VPS" ]; then
+      ok "DNS de $d → ${IP_DNS:-?}"
+      break
+    fi
     aviso "O domínio $d aponta para '${IP_DNS:-nada}', mas esta VPS é $IP_VPS."
-    aviso "Crie/ajuste o registro DNS tipo A antes, ou o HTTPS não vai funcionar."
-    sim "Continuar mesmo assim?" N || exit 1
-  fi
+    aviso "Confira o registro DNS tipo A. Se usa Cloudflare, deixe a nuvem cinza (sem proxy) para o HTTPS funcionar."
+    printf 'Enter = verificar de novo · c = continuar assim mesmo · s = sair: ' >&2
+    IFS= read -r resp <"$TTY"
+    case "$resp" in
+      c|C) break ;;
+      s|S) exit 1 ;;
+      *) info "Verificando de novo..."; sleep 5 ;;
+    esac
+  done
 done
+
+# ---------------------------------------------------------------- servidor de licenças
+case "$LICENCA_SERVIDOR" in
+  http*)
+    info "Testando acesso ao servidor de licenças ($LICENCA_SERVIDOR)..."
+    if SAIDA="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$LICENCA_SERVIDOR/health" 2>&1)" && [ "$SAIDA" = "200" ]; then
+      ok "Servidor de licenças acessível."
+    else
+      aviso "Esta VPS não conseguiu falar com o servidor de licenças: ${SAIDA:-sem resposta}"
+      aviso "O sistema só inicia depois de validar a licença. Verifique a internet/DNS da VPS ou fale com o suporte."
+      sim "Continuar mesmo assim?" N || exit 1
+    fi
+    ;;
+esac
 
 # ---------------------------------------------------------------- arquivos
 info "Gerando configuração em $DIR..."
