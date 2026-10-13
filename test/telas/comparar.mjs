@@ -527,6 +527,10 @@ try {
         console.log(`      ${eb[i]?.nome ?? ea[i]?.nome} — otimizado: ${resumo(eb[i])}`);
       }
       linha.cenario = [a.cenario?.chamadas.length ?? null, b.cenario?.chamadas.length ?? null];
+      linha.etapas = {
+        original: ea.map((e) => ({ nome: e.nome, chamadas: e.chamadas.map(chamadaStr) })),
+        otimizado: eb.map((e) => ({ nome: e.nome, chamadas: e.chamadas.map(chamadaStr) })),
+      };
     }
     if (a.verificacao || b.verificacao) {
       console.log(`      verificação original:  ${a.verificacao?.ok ? 'ok' : 'NÃO'} (${a.verificacao?.detalhe})`);

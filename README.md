@@ -201,7 +201,7 @@ O HTML em `public/pages` fica como está; a otimização acontece ao servir (`sr
 
 **Teste A/B das telas** (`npm run test:telas`): abre cada tela no Chromium com um Supabase simulado (banco + Realtime), servida do jeito antigo e do jeito otimizado, e compara erros de JavaScript, texto, screenshot e chamadas ao banco. `npm run test:telas -- --base=HEAD chat` compara com as telas de um commit (útil ao mexer no HTML). Inclui cenários: rajada de mensagens no chat pelo Realtime e troca de aba do admin durante o carregamento.
 
-**Opcional no banco:** `scripts/otimizacao-telas-funcoes.sql` (cria `get_chat_latest_messages` se não existir) e `scripts/otimizacao-telas-indices.sql` (índices para lista de conversas, prévias, busca e contatos). As telas funcionam sem eles.
+**Banco:** o schema (tabelas, RLS, funções e índices) vem do [`criar-tabelas.sql` do setup](https://raw.githubusercontent.com/victoreder/setup-hublabel/main/sql/criar-tabelas.sql). `scripts/otimizacao-telas-indices.sql` tem dois índices opcionais que ainda não estão lá (busca por telefone e lista de contatos).
 
 ### Ações
 
