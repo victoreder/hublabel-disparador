@@ -1,20 +1,28 @@
 version: "3.7"
 
-## LICENCA_EMAIL: o e-mail usado na compra. Igual nos 3 serviços.
-## A licença fica presa ao SUPABASE_URL desta instalação.
-
-## BACK_URL com path opcional (ex.: .../webhook). Telas e rotas ficam em BACK_URL/<slug>
-## (ex.: https://webhook2.victoreder.com.br/webhook/login). O inbound remove o prefixo sozinho.
+## ============================================================================
+## HubLabel Disparador — stack completa (substitui o n8n: telas, ações e webhooks)
+##
+## Troque tudo que está em MAIÚSCULO. Os blocos "IGUAL NOS 3" precisam ter
+## os mesmos valores em disparador-meta, disparador-evolution e disparador-inbound.
+##
+## Domínio: crie um registro DNS tipo A  app.SEUDOMINIO.com.br → IP da VPS.
+## Telas:    https://app.SEUDOMINIO.com.br/webhook/login   (BACK_URL + /login)
+## Webhooks: https://app.SEUDOMINIO.com.br/webhook/eventsmeta (Meta), .../agente-no-whatsapp (Evolution)
+## O "/webhook" no fim do BACK_URL é opcional; mantenha se já tem webhooks cadastrados com ele.
+## ============================================================================
 
 services:
 
+  ## Disparos pela API Oficial (Meta) + envio de e-mails
   disparador-meta:
     image: ghcr.io/victoreder/hublabel-disparador:latest
 
     environment:
+      ## --- IGUAL NOS 3 ---
       SUPABASE_URL: https://SEU-PROJETO.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: COLE_AQUI_SUA_SERVICE_ROLE_KEY
-      LICENCA_EMAIL: email-da-compra@exemplo.com
+      LICENCA_EMAIL: EMAIL-DA-COMPRA@EXEMPLO.COM
       NODE_ENV: production
 
     networks:
@@ -37,19 +45,22 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 15s
+      start_period: 30s
 
+  ## Disparos pela Evolution / UazAPI (individual + grupos)
   disparador-evolution:
     image: ghcr.io/victoreder/hublabel-disparador:latest
     command: ["node", "src/workers/evolution.js"]
 
     environment:
+      ## --- IGUAL NOS 3 ---
       SUPABASE_URL: https://SEU-PROJETO.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: COLE_AQUI_SUA_SERVICE_ROLE_KEY
-      LICENCA_EMAIL: email-da-compra@exemplo.com
-      EVOLUTION_BASE_URL: https://evolution2.victoreder.com.br
-      EVOLUTION_API_KEY: COLE_AQUI_SUA_APIKEY_EVOLUTION
+      LICENCA_EMAIL: EMAIL-DA-COMPRA@EXEMPLO.COM
       NODE_ENV: production
+      ## --- Evolution ---
+      EVOLUTION_BASE_URL: https://EVOLUTION.SEUDOMINIO.com.br
+      EVOLUTION_API_KEY: COLE_AQUI_SUA_APIKEY_GLOBAL_EVOLUTION
 
     networks:
       - RedeVictor
@@ -69,23 +80,48 @@ services:
     healthcheck:
       disable: true
 
+  ## Telas do sistema, ações (o que era o n8n), webhooks Meta/Evolution, agente IA, follow-up e RAG
   disparador-inbound:
     image: ghcr.io/victoreder/hublabel-disparador:latest
     command: ["node", "src/inbound.js"]
 
     environment:
+      ## --- IGUAL NOS 3 ---
       SUPABASE_URL: https://SEU-PROJETO.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: COLE_AQUI_SUA_SERVICE_ROLE_KEY
-      LICENCA_EMAIL: email-da-compra@exemplo.com
-      ## Anon key pública do Supabase (a mesma que as telas usam no navegador).
+      LICENCA_EMAIL: EMAIL-DA-COMPRA@EXEMPLO.COM
+      NODE_ENV: production
+
+      ## --- Supabase (telas no navegador) ---
+      ## Anon key pública: Supabase → Project Settings → API → anon public
       SUPABASE_ANON_KEY: COLE_AQUI_SUA_ANON_KEY
-      BACK_URL: https://webhook2.victoreder.com.br/webhook
-      S3_ENDPOINT: https://s32.victoreder.com.br
+
+      ## --- Endereço público (mesmo domínio do Host() do Traefik abaixo) ---
+      BACK_URL: https://app.SEUDOMINIO.com.br/webhook
+
+      ## --- Evolution (agente IA responde por ela) ---
+      EVOLUTION_BASE_URL: https://EVOLUTION.SEUDOMINIO.com.br
+      EVOLUTION_API_KEY: COLE_AQUI_SUA_APIKEY_GLOBAL_EVOLUTION
+
+      ## --- S3 / MinIO (mídias, arquivos do RAG, templates) ---
+      S3_ENDPOINT: https://S3.SEUDOMINIO.com.br
       S3_ACCESS_KEY_ID: COLE_S3_ACCESS_KEY
       S3_SECRET_ACCESS_KEY: COLE_S3_SECRET_KEY
-      S3_PUBLIC_BASE_URL: https://s32.victoreder.com.br/n8n
-      REDIS_URL: redis://redis:6379
-      NODE_ENV: production
+      S3_BUCKET: NOME-DO-BUCKET
+      S3_PUBLIC_BASE_URL: https://S3.SEUDOMINIO.com.br/NOME-DO-BUCKET
+
+      ## --- Redis (fila do agente, histórico, bloqueios de segurança) — serviço desta stack ---
+      REDIS_URL: redis://disparador-redis:6379
+
+      ## --- Opcionais (descomente se precisar) ---
+      ## HUB_API_KEY: CHAVE-LONGA-ALEATORIA        # header x-api-key = super admin (integrações sem tela)
+      ## CLIENT_IP_HEADER: cf-connecting-ip        # só se tiver Cloudflare na frente
+      ## CORS_ORIGENS: https://outro-dominio.com   # outros sites que chamam as ações
+      ## TZ_SISTEMA: America/Sao_Paulo
+      ## PLANO_GRATIS_ID: "2"
+      ## PLANO_GRATIS_DIAS: "2"
+      ## CADASTRO_GRATIS_ATIVO: "true"
+      ## SENHA_PADRAO_INTEGRACAO: TROQUE-ESTA-SENHA
 
     networks:
       - RedeVictor
@@ -97,7 +133,7 @@ services:
       resources:
         limits:
           cpus: "1"
-          memory: 512M
+          memory: 1024M
       restart_policy:
         condition: any
         delay: 5s
@@ -105,8 +141,8 @@ services:
         - traefik.enable=true
         - traefik.docker.network=RedeVictor
         ## O domínio inteiro vai para o inbound (telas, ações e webhooks — sem n8n).
-        ## O próprio app remove o prefixo do BACK_URL (/webhook), então não precisa de StripPrefix.
-        - traefik.http.routers.disparador_inbound.rule=Host(`webhook2.victoreder.com.br`)
+        ## O próprio app remove o prefixo do BACK_URL (/webhook): não precisa de StripPrefix.
+        - traefik.http.routers.disparador_inbound.rule=Host(`app.SEUDOMINIO.com.br`)
         - traefik.http.routers.disparador_inbound.entrypoints=websecure
         - traefik.http.routers.disparador_inbound.tls.certresolver=letsencryptresolver
         - traefik.http.routers.disparador_inbound.service=disparador_inbound
@@ -118,7 +154,33 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 15s
+      start_period: 30s
+
+  ## Redis próprio do disparador (dados persistem no volume)
+  disparador-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
+
+    volumes:
+      - disparador_redis_data:/data
+
+    networks:
+      - RedeVictor
+
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+      restart_policy:
+        condition: any
+        delay: 5s
+
+volumes:
+  disparador_redis_data:
 
 networks:
   RedeVictor:

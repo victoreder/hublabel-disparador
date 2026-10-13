@@ -12,24 +12,24 @@ Você vai precisar de:
 
 ## 1. Criar a stack
 
-No Portainer → **Stacks → Add stack**, cole o modelo `portainer-stack.example.yml` que você recebeu.
+1. No seu DNS, crie um registro **A**: `app.seudominio.com.br` → IP da VPS.
+2. No Portainer → **Stacks → Add stack**, cole o modelo `portainer-stack.example.yml` que você recebeu.
+3. Troque tudo que está em MAIÚSCULO. A stack tem 4 serviços: `disparador-meta`,
+   `disparador-evolution`, `disparador-inbound` (telas e webhooks) e `disparador-redis`.
 
-Em **cada um dos 3 serviços** (`disparador-meta`, `disparador-evolution`, `disparador-inbound`), preencha:
+Nos 3 serviços do disparador, o bloco **IGUAL NOS 3** precisa ter os mesmos valores:
 
 ```yaml
-    environment:
       SUPABASE_URL: https://SEU-PROJETO.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: sua_service_role_key
       LICENCA_EMAIL: seu-email@da-compra.com    # o e-mail usado na compra
 ```
 
-Ajuste também:
+No `disparador-inbound`, preencha também `SUPABASE_ANON_KEY`, `BACK_URL` (seu domínio), Evolution e S3,
+e o mesmo domínio no `Host(...)` do Traefik. Se a rede do seu Traefik não se chama `RedeVictor`,
+troque o nome em todos os lugares.
 
-- `networks`: o nome da rede do seu Traefik (no modelo: `RedeVictor`)
-- os `Host(...)` do Traefik e a `BACK_URL` do serviço inbound: seu domínio de webhook
-- Evolution e S3: os dados dos seus serviços
-
-A imagem `ghcr.io/victoreder/hublabel-disparador:latest` é baixada sem precisar de login.
+Depois do deploy, as telas ficam em `https://app.seudominio.com.br/webhook/login`.
 
 ## 2. Subir e conferir
 
