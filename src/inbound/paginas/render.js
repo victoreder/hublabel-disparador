@@ -3,8 +3,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { config } from '../../config.js';
 import { logger } from '../../logger.js';
-import { buildAuthScript, injectAuthScript } from './authScript.js';
+import { buildAuthScript, chaveSessaoSupabase, injectAuthScript } from './authScript.js';
 import { corParaRgb, getPersonalizacao } from './personalizacao.js';
+import { buildTrocaSenhaScript, injectTrocaSenhaScript, TELAS_SEM_TROCA_SENHA } from './trocaSenhaScript.js';
 
 /**
  * Procura public/pages subindo a partir deste arquivo. Na imagem distribuída o código vira um
@@ -130,10 +131,20 @@ export async function renderPage(slug, inboundConfig) {
   const cached = rendered.get(slug);
   if (cached?.key === key) return cached;
 
-  const html = injectAuthScript(
+  let html = injectAuthScript(
     applyReplacements(template, replacements),
     buildAuthScript(inboundConfig.backUrl),
   );
+  if (!TELAS_SEM_TROCA_SENHA.has(slug)) {
+    html = injectTrocaSenhaScript(
+      html,
+      buildTrocaSenhaScript({
+        backUrl: inboundConfig.backUrl,
+        sessionKey: chaveSessaoSupabase(),
+        cor: personalizacao.cor,
+      }),
+    );
+  }
   const body = Buffer.from(html, 'utf8');
   const entry = {
     key,

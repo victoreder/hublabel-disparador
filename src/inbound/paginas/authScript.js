@@ -1,6 +1,11 @@
 import { config } from '../../config.js';
 import { ROTAS_PROTEGIDAS } from '../auth/autenticar.js';
 
+/** Chave do localStorage onde o supabase-js guarda a sessão. */
+export function chaveSessaoSupabase() {
+  return `sb-${new URL(config.supabaseUrl).hostname.split('.')[0]}-auth-token`;
+}
+
 /**
  * Script injetado no <head> de cada tela: toda chamada `fetch` para uma rota
  * protegida do backend sai com o header `X-Hub-Session: <token da sessão>`.
@@ -12,9 +17,8 @@ import { ROTAS_PROTEGIDAS } from '../auth/autenticar.js';
  * Assim nenhuma das telas precisou ser alterada.
  */
 export function buildAuthScript(backUrl) {
-  const ref = new URL(config.supabaseUrl).hostname.split('.')[0];
   const cfg = JSON.stringify({
-    key: `sb-${ref}-auth-token`,
+    key: chaveSessaoSupabase(),
     base: backUrl,
     paths: Object.keys(ROTAS_PROTEGIDAS),
   }).replace(/</g, '\\u003c');

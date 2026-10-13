@@ -15,9 +15,9 @@ import { definir, incrementar, remover, segundosRestantes } from './store.js';
  * Com sucesso devolve a sessão do Supabase; a tela grava com supabase.auth.setSession.
  *
  * Senha padrão (a que o sistema dá a quem foi criado pelo admin/integração, ou
- * 123456): o login NÃO devolve sessão, só `{ trocarSenha: true }`. A tela pede
- * a senha nova e chama POST /auth/trocar-senha-inicial, que confere a senha
- * atual de novo, troca e só então devolve a sessão — não dá para pular.
+ * 123456): o login devolve a sessão com `trocarSenha: true`. A pessoa entra no
+ * sistema e as telas abrem um popup (sem fechar) para criar a senha nova, que é
+ * gravada por POST /auth/trocar-senha (ver paginas/trocaSenhaScript.js).
  */
 
 const SENHA_MINIMA = 8;
@@ -138,8 +138,7 @@ async function autenticar(req) {
 
 export async function login(req) {
   const { password, json } = await autenticar(req);
-  if (ehSenhaPadrao(password)) return { ok: true, trocarSenha: true };
-  return { ok: true, session: sessaoDe(json) };
+  return { ok: true, session: sessaoDe(json), ...(ehSenhaPadrao(password) ? { trocarSenha: true } : {}) };
 }
 
 async function alterarSenhaSupabase(accessToken, novaSenha) {
@@ -154,8 +153,8 @@ async function alterarSenhaSupabase(accessToken, novaSenha) {
   return { status: res.status, json };
 }
 
-/** POST /auth/trocar-senha-inicial { email, password, novaSenha } → troca a senha padrão e devolve a sessão. */
-export async function trocarSenhaInicial(req) {
+/** POST /auth/trocar-senha { novaSenha } (rota protegida: usa o token da sessão de quem está logado). */
+export async function trocarSenha(req, accessToken) {
   const novaSenha = String(req.body?.novaSenha ?? '');
   if (novaSenha.length < SENHA_MINIMA || novaSenha.length > 200) {
     throw new HttpError(`A nova senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`, 400);
@@ -163,25 +162,23 @@ export async function trocarSenhaInicial(req) {
   if (ehSenhaPadrao(novaSenha)) {
     throw new HttpError('Escolha uma senha diferente da senha padrão.', 400);
   }
-
-  const { email, password, json } = await autenticar(req);
-  if (!ehSenhaPadrao(password)) throw new HttpError('Esta conta não está usando a senha padrão.', 400);
-  if (novaSenha === password) throw new HttpError('A nova senha precisa ser diferente da atual.', 400);
+  if (!accessToken) throw new HttpError('Sessão ausente. Faça login novamente.', 401);
 
   let resposta;
   try {
-    resposta = await alterarSenhaSupabase(json.access_token, novaSenha);
+    resposta = await alterarSenhaSupabase(accessToken, novaSenha);
   } catch (error) {
-    logger.error('[login] falha ao trocar senha padrão', { message: error.message });
+    logger.error('[login] falha ao trocar senha', { message: error.message });
     throw new HttpError('Serviço de login indisponível. Tente novamente.', 503);
   }
   if (resposta.status !== 200) {
     const msg = String(resposta.json?.msg || resposta.json?.message || resposta.json?.error_description || '');
-    logger.warn('[login] Supabase recusou a troca da senha padrão', { status: resposta.status, msg });
+    logger.warn('[login] Supabase recusou a troca de senha', { status: resposta.status, msg });
     if (resposta.status >= 500) throw new HttpError('Serviço de login indisponível. Tente novamente.', 503);
+    if (resposta.status === 401) throw new HttpError('Sessão expirada. Faça login novamente.', 401);
     throw new HttpError(msg ? `Não foi possível trocar a senha: ${msg}` : 'Não foi possível trocar a senha.', 400);
   }
 
-  logger.info('[login] senha padrão trocada no primeiro acesso', { emailHash: chaveEmail(email) });
-  return { ok: true, session: sessaoDe(json) };
+  logger.info('[login] senha padrão trocada', { authUserId: req.usuario?.authUserId ?? null });
+  return { ok: true };
 }
