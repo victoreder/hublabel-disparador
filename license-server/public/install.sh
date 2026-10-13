@@ -49,6 +49,9 @@ sim() { # sim "pergunta" S|N(padrão)
 
 aleatorio() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
+# Nenhuma falha silenciosa: se algo inesperado falhar, mostra onde.
+trap 'cor "1;31" "✘ O instalador parou na linha $LINENO (comando: $BASH_COMMAND). Envie esta mensagem ao suporte."' ERR
+
 [ "$(id -u)" -eq 0 ] || erro "Rode como root (sudo -i)."
 
 cor "1;36" "
@@ -135,8 +138,8 @@ fi
 resolver_ip() {
   local ip
   ip="$(curl -fsS --max-time 6 "https://dns.google/resolve?name=$1&type=A" 2>/dev/null \
-    | grep -oE '"data":"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"' | head -1 | cut -d'"' -f4)"
-  [ -n "$ip" ] || ip="$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}')"
+    | grep -oE '"data":"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"' | head -1 | cut -d'"' -f4)" || true
+  [ -n "$ip" ] || ip="$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}')" || true
   printf '%s' "$ip"
 }
 
