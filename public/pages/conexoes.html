@@ -3963,6 +3963,21 @@
             color: #64748b;
         }
 
+        .conexao-tipo-option.is-selected {
+            border-color: #__HUB_COR__;
+            background: #fff;
+            box-shadow: 0 0 0 2px rgba(__HUB_COR_RGB__, 0.25);
+        }
+
+        body.dark-mode .conexao-tipo-option.is-selected {
+            background: #0f172a;
+            border-color: #__HUB_COR__;
+        }
+
+        .api-oficial-numero-grid {
+            margin-top: 0;
+        }
+
         @media (max-width: 480px) {
             .conexao-tipo-grid {
                 grid-template-columns: 1fr;
@@ -5921,6 +5936,25 @@
                             placeholder="Ex: WhatsApp Principal"
                             autocomplete="off"
                         >
+                    </div>
+                </div>
+                <div class="criar-conexao-section" style="margin-bottom: 16px;">
+                    <h4>Qual número você vai conectar? <span style="color: #ef4444;">*</span></h4>
+                    <div class="conexao-tipo-grid api-oficial-numero-grid" role="radiogroup" aria-label="Tipo de número">
+                        <button type="button" class="conexao-tipo-option is-selected" id="apiOficialTipoNumeroNovo" role="radio" aria-checked="true" onclick="selecionarTipoNumeroApiOficial('novo')">
+                            <span class="conexao-tipo-option-ico" aria-hidden="true">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>
+                            </span>
+                            <span class="conexao-tipo-option-title">Número novo</span>
+                            <span class="conexao-tipo-option-desc">Número que não está em uso no WhatsApp. Será usado só pela API Oficial.</span>
+                        </button>
+                        <button type="button" class="conexao-tipo-option" id="apiOficialTipoNumeroBusiness" role="radio" aria-checked="false" onclick="selecionarTipoNumeroApiOficial('coexistencia')">
+                            <span class="conexao-tipo-option-ico" aria-hidden="true">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                            </span>
+                            <span class="conexao-tipo-option-title">Número do WhatsApp Business</span>
+                            <span class="conexao-tipo-option-desc">Número que já usa o app WhatsApp Business. Continua funcionando no celular (coexistência).</span>
+                        </button>
                     </div>
                 </div>
                 <button type="button" class="btn-conectar-api-oficial" id="btnConectarApiOficialModal" onclick="iniciarConexaoApiOficialNoModal()">
@@ -9678,6 +9712,23 @@
             }
         }
 
+        var apiOficialTipoNumero = 'novo';
+
+        function selecionarTipoNumeroApiOficial(tipo) {
+            apiOficialTipoNumero = tipo === 'coexistencia' ? 'coexistencia' : 'novo';
+            var opcoes = [
+                ['apiOficialTipoNumeroNovo', 'novo'],
+                ['apiOficialTipoNumeroBusiness', 'coexistencia']
+            ];
+            opcoes.forEach(function (par) {
+                var el = document.getElementById(par[0]);
+                if (!el) return;
+                var ativo = par[1] === apiOficialTipoNumero;
+                el.classList.toggle('is-selected', ativo);
+                el.setAttribute('aria-checked', ativo ? 'true' : 'false');
+            });
+        }
+
         function iniciarConexaoApiOficialNoModal() {
             if (!planoPermiteApiOficial()) {
                 showToast('API Oficial não está liberada neste plano', 'info');
@@ -9697,10 +9748,12 @@
                 return;
             }
 
+            const tipoNumero = apiOficialTipoNumero;
+
             fecharModalCriarConexao();
 
             if (typeof window.prepararConexaoApiOficial === 'function') {
-                window.prepararConexaoApiOficial(nomeConexao);
+                window.prepararConexaoApiOficial(nomeConexao, null, tipoNumero);
             }
             if (typeof window.conectarWhatsApp === 'function') {
                 window.conectarWhatsApp();
@@ -9718,6 +9771,7 @@
             input.value = '';
             phoneInput.value = '';
             if (apiOficialNomeInput) apiOficialNomeInput.value = '';
+            selecionarTipoNumeroApiOficial('novo');
             if (typeof window.limparMetaPendente === 'function') window.limparMetaPendente();
             
             // Voltar para a tela inicial
@@ -11279,8 +11333,9 @@
             phone_number_id: (sessionData && sessionData.phone_number_id) || null,
             business_id: (sessionData && sessionData.business_id) || null,
             NomeConexao: nomeConexao,
-            flowType: "whatsapp_business_app_onboarding",
-            embeddedSignupEvent: embeddedSignupEvent || "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"
+            flowType: metaTipoNumero === "coexistencia" ? "coexistence" : "standard",
+            embeddedSignupEvent: embeddedSignupEvent ||
+              (metaTipoNumero === "coexistencia" ? "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" : "FINISH")
           };
 
           if (metaReconexaoConexaoId != null) {
@@ -11321,14 +11376,20 @@
             });
         }
 
-        function prepararConexaoApiOficial(nomeConexao, conexaoId) {
+        // 'novo' = API Oficial padrao (sem featureType); 'coexistencia' = numero do app WhatsApp Business.
+        // Coexistencia exige Acesso Avancado no app da Meta; sem ele o popup da erro #2655111.
+        var metaTipoNumero = "novo";
+
+        function prepararConexaoApiOficial(nomeConexao, conexaoId, tipoNumero) {
           metaPendingNomeConexao = nomeConexao || null;
           metaReconexaoConexaoId = conexaoId != null ? conexaoId : null;
+          metaTipoNumero = tipoNumero === "coexistencia" ? "coexistencia" : "novo";
         }
 
         function limparMetaPendente() {
           metaPendingNomeConexao = null;
           metaReconexaoConexaoId = null;
+          metaTipoNumero = "novo";
         }
 
         async function conectarWhatsApp() {
@@ -11379,6 +11440,11 @@
               "Conclua a autorização na tela da Meta. Depois disso, aguarde a configuração automática..."
             );
 
+            var metaExtras = { setup: {}, sessionInfoVersion: "3" };
+            if (metaTipoNumero === "coexistencia") {
+              metaExtras.featureType = "whatsapp_business_app_onboarding";
+            }
+
             FB.login(
               function (response) {
                 processMetaLoginResponse(response);
@@ -11388,11 +11454,7 @@
                 response_type: "code",
                 override_default_response_type: true,
                 redirect_uri: (typeof window.getWebhookBaseUrl === "function" ? window.getWebhookBaseUrl() : "__HUB_BACK_URL__") + "/conexoes",
-                extras: {
-                  setup: {},
-                  featureType: "whatsapp_business_app_onboarding",
-                  sessionInfoVersion: "3"
-                }
+                extras: metaExtras
               }
             );
             fbLoginStarted = true;
@@ -11418,8 +11480,8 @@
         window.conectarWhatsApp = conectarWhatsApp;
         window.prepararConexaoApiOficial = prepararConexaoApiOficial;
         window.limparMetaPendente = limparMetaPendente;
-        window.metaReconectarApiOficial = function (conexaoId, nomeConexao) {
-          prepararConexaoApiOficial(nomeConexao, conexaoId);
+        window.metaReconectarApiOficial = function (conexaoId, nomeConexao, tipoNumero) {
+          prepararConexaoApiOficial(nomeConexao, conexaoId, tipoNumero);
           conectarWhatsApp();
         };
 
