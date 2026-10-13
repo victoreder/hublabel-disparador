@@ -129,7 +129,13 @@ async function requestValidation(service) {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
-    response = await res.json();
+    const text = await res.text();
+    try {
+      response = JSON.parse(text);
+    } catch {
+      // Ex.: 404 do Traefik — o domínio responde, mas não chega no servidor de licenças.
+      throw new Error(`HTTP ${res.status} sem resposta de licença: ${text.slice(0, 80).trim()}`);
+    }
   } catch (error) {
     return { networkError: error, fingerprint };
   }
@@ -138,6 +144,29 @@ async function requestValidation(service) {
   if (!payload.ok) throw new LicenseRejectedError(payload.motivo || 'licença inválida');
   writeCache(response);
   return { payload, fingerprint };
+}
+
+/** Motivo legível de uma falha de rede (o "fetch failed" do Node esconde a causa em error.cause). */
+export function describeNetworkError(error) {
+  if (!error) return 'desconhecido';
+  if (error.name === 'TimeoutError') return `sem resposta em ${REQUEST_TIMEOUT_MS / 1000}s`;
+  const cause = error.cause;
+  const code = cause?.code || error.code;
+  const dicas = {
+    ENOTFOUND: 'domínio não encontrado no DNS desta VPS',
+    EAI_AGAIN: 'falha temporária de DNS nesta VPS',
+    ECONNREFUSED: 'conexão recusada (porta fechada ou servidor fora)',
+    ECONNRESET: 'conexão interrompida',
+    ETIMEDOUT: 'tempo esgotado na conexão',
+    EHOSTUNREACH: 'servidor inalcançável (rede/firewall)',
+    CERT_HAS_EXPIRED: 'certificado HTTPS expirado',
+    DEPTH_ZERO_SELF_SIGNED_CERT: 'certificado HTTPS inválido (autoassinado — o Traefik ainda não emitiu o certificado?)',
+    SELF_SIGNED_CERT_IN_CHAIN: 'certificado HTTPS inválido (autoassinado)',
+    ERR_TLS_CERT_ALTNAME_INVALID: 'certificado HTTPS de outro domínio',
+    UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'certificado HTTPS não verificável',
+  };
+  if (code) return `${dicas[code] || cause?.message || error.message} [${code}]`;
+  return cause?.message || error.message;
 }
 
 let lastValidUntil = 0;
@@ -173,7 +202,8 @@ async function validateUntilLicensed(service) {
         break;
       }
       logger.warn('Servidor de licenças indisponível — nova tentativa em 30s', {
-        message: result.networkError?.message,
+        servidor: EMBEDDED_SERVER,
+        motivo: describeNetworkError(result.networkError),
       });
     } catch (error) {
       logger.error(error instanceof LicenseRejectedError ? error.message : `Falha na licença: ${error.message}`);
@@ -197,6 +227,8 @@ async function heartbeat(service) {
       process.exit(1);
     }
     logger.warn('Servidor de licenças indisponível — operando na tolerância', {
+      servidor: EMBEDDED_SERVER,
+      motivo: describeNetworkError(result.networkError),
       validoAte: new Date(lastValidUntil).toISOString(),
     });
   } catch (error) {
