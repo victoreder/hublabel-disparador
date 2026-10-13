@@ -317,7 +317,7 @@ const { ipDoCliente, ipLiberado } = await import('../src/inbound/seguranca/ip.js
 const { PESO: PESO_JAIL, bloquearBanidos, detectarVarredura, registrarInfracao } = await import(
   '../src/inbound/seguranca/jail.js'
 );
-const { login, trocarSenhaInicial } = await import('../src/inbound/seguranca/login.js');
+const { login, trocarSenha } = await import('../src/inbound/seguranca/login.js');
 const { limitarConcorrencia } = await import('../src/inbound/seguranca/sobrecarga.js');
 const { criarFiltroEssencial } = await import('../src/inbound/seguranca/middlewares.js');
 const { EventEmitter } = await import('node:events');
@@ -387,11 +387,11 @@ test('login: 5 senhas erradas bloqueiam o e-mail; sucesso devolve a sessão', as
   }
 });
 
-test('login com senha padrão: sem sessão até trocar a senha', async () => {
+test('login com senha padrão: entra com sessão e é marcado para trocar a senha', async () => {
   const fetchOriginal = globalThis.fetch;
   const chamadas = [];
   globalThis.fetch = async (url, init) => {
-    chamadas.push({ url: String(url), method: init?.method, body: JSON.parse(init?.body ?? '{}') });
+    chamadas.push({ url: String(url), method: init?.method, headers: init?.headers, body: JSON.parse(init?.body ?? '{}') });
     if (String(url).endsWith('/auth/v1/user')) return { status: 200, json: async () => ({ id: 'u1' }) };
     return { status: 200, json: async () => ({ access_token: 'at', refresh_token: 'rt', expires_in: 3600 }) };
   };
@@ -400,26 +400,37 @@ test('login com senha padrão: sem sessão até trocar a senha', async () => {
     for (const senha of ['Padrao123456', '123456']) {
       const r = await login(req({ password: senha }));
       assert.equal(r.trocarSenha, true);
-      assert.equal(r.session, undefined);
+      assert.equal(r.session.access_token, 'at');
     }
-    assert.equal((await login(req({ password: 'minhaSenha!9' }))).session.access_token, 'at');
+    const normal = await login(req({ password: 'minhaSenha!9' }));
+    assert.equal(normal.session.access_token, 'at');
+    assert.equal(normal.trocarSenha, undefined);
 
-    await assert.rejects(trocarSenhaInicial(req({ password: '123456', novaSenha: 'curta' })), (e) => e.statusCode === 400);
-    await assert.rejects(trocarSenhaInicial(req({ password: '123456', novaSenha: 'Padrao123456' })), (e) => e.statusCode === 400);
-    await assert.rejects(
-      trocarSenhaInicial(req({ password: 'minhaSenha!9', novaSenha: 'outraSenha!9' })),
-      (e) => e.statusCode === 400 && /senha padrão/.test(e.message),
-    );
+    await assert.rejects(trocarSenha(req({ novaSenha: 'curta' }), 'at'), (e) => e.statusCode === 400);
+    await assert.rejects(trocarSenha(req({ novaSenha: 'Padrao123456' }), 'at'), (e) => e.statusCode === 400);
+    await assert.rejects(trocarSenha(req({ novaSenha: 'NovaSenha#2026' }), ''), (e) => e.statusCode === 401);
 
     chamadas.length = 0;
-    const ok = await trocarSenhaInicial(req({ password: 'Padrao123456', novaSenha: 'NovaSenha#2026' }));
-    assert.equal(ok.session.access_token, 'at');
+    assert.deepEqual(await trocarSenha(req({ novaSenha: 'NovaSenha#2026' }), 'token-da-sessao'), { ok: true });
     const troca = chamadas.find((c) => c.url.endsWith('/auth/v1/user'));
     assert.equal(troca.method, 'PUT');
+    assert.equal(troca.headers.Authorization, 'Bearer token-da-sessao');
     assert.equal(troca.body.password, 'NovaSenha#2026');
   } finally {
     globalThis.fetch = fetchOriginal;
   }
+});
+
+test('popup de nova senha: vai nas telas do sistema, não no login', async () => {
+  const { renderPage } = await import('../src/inbound/paginas/render.js');
+  const cfg = { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' };
+  const dashboard = (await renderPage('dashboard', cfg)).body.toString('utf8');
+  const loginHtml = (await renderPage('login', cfg)).body.toString('utf8');
+  assert.match(dashboard, /hubTrocaSenha/);
+  assert.match(dashboard, /https:\/\/painel\.cliente\.com\/auth\/trocar-senha/);
+  assert.ok(dashboard.indexOf('hubTrocaSenha') < dashboard.toLowerCase().lastIndexOf('</body>'));
+  assert.doesNotMatch(loginHtml, /hubTrocaSenha/);
+  assert.match(loginHtml, /hub_trocar_senha/);
 });
 
 test('concorrência: excedente vai para fila e, com fila cheia, recebe 503', () => {

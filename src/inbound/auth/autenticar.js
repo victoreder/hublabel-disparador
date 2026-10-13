@@ -45,6 +45,7 @@ export const ROTAS_PROTEGIDAS = Object.freeze({
   '/enviar-teste-email': NIVEL.LOGADO,
   '/enviar-template': NIVEL.LOGADO,
   '/inserir-conhecimento': NIVEL.LOGADO,
+  '/auth/trocar-senha': NIVEL.LOGADO,
 });
 
 /** Middleware da rota conforme ROTAS_PROTEGIDAS (erro na subida se a rota não estiver lá). */
@@ -69,7 +70,7 @@ export class AuthError extends Error {
 }
 
 /** Token da sessão: header X-Hub-Session (telas) ou Authorization: Bearer (integrações). */
-function tokenDaSessao(req) {
+export function tokenDaSessao(req) {
   const proprio = String(req.headers['x-hub-session'] ?? '').trim();
   if (proprio) return proprio;
   const match = String(req.headers.authorization ?? '').match(/^Bearer\s+(.+)$/i);

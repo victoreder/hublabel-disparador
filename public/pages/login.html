@@ -326,41 +326,6 @@
         </div>
     </div>
 
-    <div id="trocarSenhaModal" class="fixed inset-0 z-[10002] hidden items-center justify-center bg-slate-900/60 p-4" role="dialog" aria-modal="true" aria-labelledby="trocarSenhaTitulo">
-        <div class="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 p-6">
-            <div class="mb-4">
-                <div class="w-11 h-11 rounded-xl bg-[#__HUB_COR__]/10 text-[#__HUB_COR__] flex items-center justify-center mb-3">
-                    <i class="fa-solid fa-key text-lg"></i>
-                </div>
-                <h3 id="trocarSenhaTitulo" class="text-xl font-extrabold text-slate-900">Crie uma nova senha</h3>
-                <p class="text-sm text-slate-500 mt-1">Este é o seu primeiro acesso e você entrou com a senha padrão. Por segurança, defina uma senha só sua para continuar.</p>
-            </div>
-
-            <form id="trocarSenhaForm" class="space-y-4" novalidate>
-                <div>
-                    <label class="block text-sm font-bold text-slate-700 mb-2" for="novaSenha">Nova senha</label>
-                    <input type="password" id="novaSenha" placeholder="Mínimo de 8 caracteres" required minlength="8" autocomplete="new-password"
-                        class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition-all shadow-sm">
-                </div>
-                <div>
-                    <label class="block text-sm font-bold text-slate-700 mb-2" for="confirmarNovaSenha">Confirme a nova senha</label>
-                    <input type="password" id="confirmarNovaSenha" placeholder="Repita a nova senha" required minlength="8" autocomplete="new-password"
-                        class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition-all shadow-sm">
-                </div>
-                <p id="trocarSenhaErro" class="hidden text-sm font-semibold text-red-600"></p>
-
-                <div class="flex items-center justify-end gap-3 pt-1">
-                    <button type="button" id="cancelarTrocaSenhaBtn" class="px-4 py-2.5 rounded-lg border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50 transition-colors">
-                        Sair
-                    </button>
-                    <button type="submit" id="salvarNovaSenhaBtn" class="px-4 py-2.5 rounded-lg bg-[#__HUB_COR__] text-white text-sm font-extrabold transition-colors">
-                        Salvar e entrar
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <script type="module">
         // Importar Supabase via CDN ESM
         import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm';
@@ -559,9 +524,6 @@
                 return { data: null, error: { message: 'Não foi possível conectar. Verifique sua internet.', doServidor: true } };
             }
             const body = await resp.json().catch(() => ({}));
-            if (resp.ok && body.trocarSenha) {
-                return { data: null, error: null, trocarSenha: true };
-            }
             if (!resp.ok || !body.session) {
                 return { data: null, error: { message: body.error || 'Erro ao fazer login.', doServidor: true } };
             }
@@ -569,7 +531,7 @@
                 access_token: body.session.access_token,
                 refresh_token: body.session.refresh_token
             });
-            return { data: data, error: error };
+            return { data: data, error: error, trocarSenha: body.trocarSenha === true };
         }
 
         // Depois que a sessão está gravada: confere o usuário/conta, salva o cookie e redireciona.
@@ -658,105 +620,6 @@
             window.location.href = '__HUB_BACK_URL__/dashboard';
         }
 
-        // ===== TROCA OBRIGATÓRIA DA SENHA PADRÃO (primeiro acesso) =====
-        const trocarSenhaModal = document.getElementById('trocarSenhaModal');
-        const trocarSenhaForm = document.getElementById('trocarSenhaForm');
-        const novaSenhaInput = document.getElementById('novaSenha');
-        const confirmarNovaSenhaInput = document.getElementById('confirmarNovaSenha');
-        const trocarSenhaErro = document.getElementById('trocarSenhaErro');
-        const salvarNovaSenhaBtn = document.getElementById('salvarNovaSenhaBtn');
-        let credenciaisTroca = null;
-
-        function erroTrocaSenha(msg) {
-            trocarSenhaErro.textContent = msg || '';
-            trocarSenhaErro.classList.toggle('hidden', !msg);
-        }
-
-        function abrirTrocaSenha(email, senhaAtual) {
-            credenciaisTroca = { email: email, password: senhaAtual };
-            trocarSenhaForm.reset();
-            erroTrocaSenha('');
-            trocarSenhaModal.classList.remove('hidden');
-            trocarSenhaModal.classList.add('flex');
-            setTimeout(function() { novaSenhaInput.focus(); }, 50);
-        }
-
-        function fecharTrocaSenha() {
-            credenciaisTroca = null;
-            trocarSenhaForm.reset();
-            trocarSenhaModal.classList.add('hidden');
-            trocarSenhaModal.classList.remove('flex');
-            passwordInput.value = '';
-            passwordInput.focus();
-        }
-
-        document.getElementById('cancelarTrocaSenhaBtn').addEventListener('click', fecharTrocaSenha);
-
-        trocarSenhaForm.addEventListener('submit', async function(e) {
-            e.preventDefault();
-            if (!credenciaisTroca) return;
-            const novaSenha = novaSenhaInput.value;
-            const confirmacao = confirmarNovaSenhaInput.value;
-            if (novaSenha.length < 8) {
-                erroTrocaSenha('A nova senha precisa ter pelo menos 8 caracteres.');
-                novaSenhaInput.focus();
-                return;
-            }
-            if (novaSenha !== confirmacao) {
-                erroTrocaSenha('As senhas não conferem.');
-                confirmarNovaSenhaInput.focus();
-                return;
-            }
-            if (novaSenha === credenciaisTroca.password) {
-                erroTrocaSenha('A nova senha precisa ser diferente da senha padrão.');
-                novaSenhaInput.focus();
-                return;
-            }
-
-            erroTrocaSenha('');
-            salvarNovaSenhaBtn.disabled = true;
-            salvarNovaSenhaBtn.textContent = 'Salvando...';
-            try {
-                let resp;
-                try {
-                    resp = await fetch('__HUB_BACK_URL__/auth/trocar-senha-inicial', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            email: credenciaisTroca.email,
-                            password: credenciaisTroca.password,
-                            novaSenha: novaSenha
-                        })
-                    });
-                } catch (err) {
-                    erroTrocaSenha('Não foi possível conectar. Verifique sua internet.');
-                    return;
-                }
-                const body = await resp.json().catch(() => ({}));
-                if (!resp.ok || !body.session) {
-                    erroTrocaSenha(body.error || 'Não foi possível trocar a senha. Tente novamente.');
-                    return;
-                }
-                const { error } = await supabase.auth.setSession({
-                    access_token: body.session.access_token,
-                    refresh_token: body.session.refresh_token
-                });
-                if (error) {
-                    erroTrocaSenha('Senha trocada, mas não foi possível entrar. Faça login com a nova senha.');
-                    return;
-                }
-                credenciaisTroca = null;
-                showToastSuccess('Senha alterada com sucesso!');
-                await finalizarLogin(true);
-            } catch (err) {
-                console.error('Erro ao trocar a senha padrão:', err);
-                erroTrocaSenha('Erro ao trocar a senha. Tente novamente.');
-            } finally {
-                salvarNovaSenhaBtn.disabled = false;
-                salvarNovaSenhaBtn.textContent = 'Salvar e entrar';
-            }
-        });
-
         // Submissão do formulário
         loginForm.addEventListener('submit', async function(e) {
             e.preventDefault();
@@ -787,12 +650,6 @@
                 // a sessão devolvida é gravada no supabase-js como antes.
                 const { data, error, trocarSenha } = await loginPeloServidor(email, password);
                 
-                if (trocarSenha) {
-                    // Senha padrão: o servidor só libera a sessão depois da troca.
-                    abrirTrocaSenha(email, password);
-                    return;
-                }
-
                 if (error) {
                     console.error('Erro no login:', error);
                     
@@ -813,7 +670,12 @@
                 }
                 
                 if (data && data.session) {
-                    await finalizarLogin(false);
+                    // Entrou com a senha padrão: as telas do sistema abrem o popup para criar a senha nova.
+                    try {
+                        if (trocarSenha) localStorage.setItem('hub_trocar_senha', '1');
+                        else localStorage.removeItem('hub_trocar_senha');
+                    } catch (e) {}
+                    await finalizarLogin(trocarSenha);
                 } else {
                     showErrorMessage('❌ Erro: Sessão nao criada. Tente novamente.');
                 }
