@@ -26,7 +26,7 @@ if (createPublicKey(publicKeyPem).asymmetricKeyType !== 'ed25519') {
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 
 // Mesmos caminhos do código-fonte, para que as stacks existentes (node src/inbound.js, ...) sigam funcionando.
-const entryPoints = ['src/index.js', 'src/inbound.js', 'src/workers/evolution.js'];
+const entryPoints = ['src/index.js', 'src/inbound.js', 'src/workers/evolution.js', 'src/all.js'];
 
 rmSync('dist', { recursive: true, force: true });
 

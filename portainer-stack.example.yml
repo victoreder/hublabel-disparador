@@ -1,91 +1,54 @@
 version: "3.7"
 
-## LICENCA_EMAIL: o e-mail usado na compra. Igual nos 3 serviços.
-## A licença fica presa ao SUPABASE_URL desta instalação.
-
-## BACK_URL com path opcional (ex.: .../webhook). Telas e rotas ficam em BACK_URL/<slug>
-## (ex.: https://webhook2.victoreder.com.br/webhook/login). O inbound remove o prefixo sozinho.
+## ============================================================================
+## HubLabel Disparador — stack para Portainer + Traefik (modo TUDO EM UM)
+## Um único serviço roda disparos Meta, Evolution/UazAPI, telas, ações, webhooks e agente IA.
+##
+## Troque tudo que está em MAIÚSCULO.
+## DNS: registro tipo A  app.SEUDOMINIO.com.br → IP da VPS.
+## Telas:    https://app.SEUDOMINIO.com.br/webhook/login
+## Webhooks: .../webhook/eventsmeta (Meta) e .../webhook/agente-no-whatsapp (Evolution)
+## Não rode junto com a stack de serviços separados na mesma instalação (disparos em dobro).
+## ============================================================================
 
 services:
 
-  disparador-meta:
+  hublabel:
     image: ghcr.io/victoreder/hublabel-disparador:latest
+    command: ["node", "src/all.js"]
 
     environment:
-      SUPABASE_URL: https://SEU-PROJETO.supabase.co
-      SUPABASE_SERVICE_ROLE_KEY: COLE_AQUI_SUA_SERVICE_ROLE_KEY
-      LICENCA_EMAIL: email-da-compra@exemplo.com
       NODE_ENV: production
+      ## --- Licença ---
+      LICENCA_EMAIL: EMAIL-DA-COMPRA@EXEMPLO.COM
 
-    networks:
-      - RedeVictor
-
-    deploy:
-      placement:
-        constraints:
-          - node.role == manager
-      resources:
-        limits:
-          cpus: "1"
-          memory: 512M
-      restart_policy:
-        condition: any
-        delay: 5s
-
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3080/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
-
-  disparador-evolution:
-    image: ghcr.io/victoreder/hublabel-disparador:latest
-    command: ["node", "src/workers/evolution.js"]
-
-    environment:
+      ## --- Supabase (Project Settings → API) ---
       SUPABASE_URL: https://SEU-PROJETO.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: COLE_AQUI_SUA_SERVICE_ROLE_KEY
-      LICENCA_EMAIL: email-da-compra@exemplo.com
-      EVOLUTION_BASE_URL: https://evolution2.victoreder.com.br
-      EVOLUTION_API_KEY: COLE_AQUI_SUA_APIKEY_EVOLUTION
-      NODE_ENV: production
-
-    networks:
-      - RedeVictor
-
-    deploy:
-      placement:
-        constraints:
-          - node.role == manager
-      resources:
-        limits:
-          cpus: "1"
-          memory: 512M
-      restart_policy:
-        condition: any
-        delay: 5s
-
-    healthcheck:
-      disable: true
-
-  disparador-inbound:
-    image: ghcr.io/victoreder/hublabel-disparador:latest
-    command: ["node", "src/inbound.js"]
-
-    environment:
-      SUPABASE_URL: https://SEU-PROJETO.supabase.co
-      SUPABASE_SERVICE_ROLE_KEY: COLE_AQUI_SUA_SERVICE_ROLE_KEY
-      LICENCA_EMAIL: email-da-compra@exemplo.com
-      ## Anon key pública do Supabase (a mesma que as telas usam no navegador).
       SUPABASE_ANON_KEY: COLE_AQUI_SUA_ANON_KEY
-      BACK_URL: https://webhook2.victoreder.com.br/webhook
-      S3_ENDPOINT: https://s32.victoreder.com.br
+
+      ## --- Endereço público (mesmo domínio do Host() do Traefik abaixo) ---
+      BACK_URL: https://app.SEUDOMINIO.com.br/webhook
+
+      ## --- Evolution (opcional: apague as 2 linhas se usa só Meta/UazAPI) ---
+      EVOLUTION_BASE_URL: https://EVOLUTION.SEUDOMINIO.com.br
+      EVOLUTION_API_KEY: COLE_AQUI_SUA_APIKEY_GLOBAL_EVOLUTION
+
+      ## --- S3 / MinIO (mídias, arquivos do RAG, templates) ---
+      S3_ENDPOINT: https://S3.SEUDOMINIO.com.br
       S3_ACCESS_KEY_ID: COLE_S3_ACCESS_KEY
       S3_SECRET_ACCESS_KEY: COLE_S3_SECRET_KEY
-      S3_PUBLIC_BASE_URL: https://s32.victoreder.com.br/n8n
-      REDIS_URL: redis://redis:6379
-      NODE_ENV: production
+      S3_BUCKET: NOME-DO-BUCKET
+      S3_PUBLIC_BASE_URL: https://S3.SEUDOMINIO.com.br/NOME-DO-BUCKET
+
+      ## --- Redis (serviço desta stack) ---
+      REDIS_URL: redis://hublabel-redis:6379
+
+      ## --- Opcionais ---
+      ## HUB_API_KEY: CHAVE-LONGA-ALEATORIA        # header x-api-key = super admin (integrações sem tela)
+      ## CLIENT_IP_HEADER: cf-connecting-ip        # só se tiver Cloudflare na frente
+      ## CORS_ORIGENS: https://outro-dominio.com
+      ## TZ_SISTEMA: America/Sao_Paulo
 
     networks:
       - RedeVictor
@@ -97,28 +60,48 @@ services:
       resources:
         limits:
           cpus: "1"
-          memory: 512M
+          memory: 1024M
       restart_policy:
         condition: any
         delay: 5s
       labels:
         - traefik.enable=true
         - traefik.docker.network=RedeVictor
-        ## O domínio inteiro vai para o inbound (telas, ações e webhooks — sem n8n).
-        ## O próprio app remove o prefixo do BACK_URL (/webhook), então não precisa de StripPrefix.
-        - traefik.http.routers.disparador_inbound.rule=Host(`webhook2.victoreder.com.br`)
-        - traefik.http.routers.disparador_inbound.entrypoints=websecure
-        - traefik.http.routers.disparador_inbound.tls.certresolver=letsencryptresolver
-        - traefik.http.routers.disparador_inbound.service=disparador_inbound
-        - traefik.http.services.disparador_inbound.loadbalancer.server.port=3090
-        - traefik.http.services.disparador_inbound.loadbalancer.passHostHeader=1
+        - traefik.http.routers.hublabel.rule=Host(`app.SEUDOMINIO.com.br`)
+        - traefik.http.routers.hublabel.entrypoints=websecure
+        - traefik.http.routers.hublabel.tls.certresolver=letsencryptresolver
+        - traefik.http.routers.hublabel.service=hublabel
+        - traefik.http.services.hublabel.loadbalancer.server.port=3090
+        - traefik.http.services.hublabel.loadbalancer.passHostHeader=1
 
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3090/health"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 15s
+      start_period: 40s
+
+  hublabel-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - hublabel_redis_data:/data
+    networks:
+      - RedeVictor
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+      restart_policy:
+        condition: any
+        delay: 5s
+
+volumes:
+  hublabel_redis_data:
 
 networks:
   RedeVictor:

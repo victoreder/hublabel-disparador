@@ -41,8 +41,9 @@ export const config = {
 /** Config do disparador Evolution (Individual + Grupos). */
 export function getEvolutionConfig() {
   return {
-    evolutionBaseUrl: required('EVOLUTION_BASE_URL').replace(/\/+$/, ''),
-    evolutionApiKey: required('EVOLUTION_API_KEY'),
+    // Opcionais: sem elas o worker segue disparando pela UazAPI (credenciais por conexão no banco).
+    evolutionBaseUrl: (process.env.EVOLUTION_BASE_URL?.trim() || '').replace(/\/+$/, ''),
+    evolutionApiKey: process.env.EVOLUTION_API_KEY?.trim() || '',
     intervalMs: 60_000,
     maxRetries: 3,
     retryDelayMs: 5000,

@@ -117,7 +117,9 @@ público**, mas a imagem contém só o código empacotado e ofuscado, e não rod
 (`LICENCA_EMAIL` nas variáveis da stack).
 
 - Guia do vendedor (setup, criar/revogar/transferir licenças): [`docs/LICENCIAMENTO.md`](docs/LICENCIAMENTO.md)
-- Guia de instalação para o cliente: [`docs/INSTALACAO-CLIENTE.md`](docs/INSTALACAO-CLIENTE.md)
+- Guia de instalação para o cliente (VPS zerada, EasyPanel, Portainer, sem proxy): [`docs/INSTALACAO-CLIENTE.md`](docs/INSTALACAO-CLIENTE.md)
+- Modo **tudo em um** (recomendado): `node src/all.js` roda Meta + Evolution/UazAPI + inbound num só container.
+  Os serviços separados (`src/index.js`, `src/workers/evolution.js`, `src/inbound.js`) continuam disponíveis.
 - Servidor de licenças: [`license-server/`](license-server/)
 
 ### Env de licença (obrigatórias na imagem distribuída)

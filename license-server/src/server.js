@@ -1,4 +1,5 @@
 import { createPrivateKey, sign, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import express from 'express';
 import { createClient } from '@supabase/supabase-js';
 
@@ -138,6 +139,13 @@ app.set('trust proxy', 1); // só o Traefik na frente
 app.use(express.json({ limit: '16kb' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'hublabel-licenca' }));
+
+// Instalador para VPS zerada: curl -fsSL https://<este servidor>/install.sh | bash
+// (o repositório é privado, então o script é distribuído por aqui).
+const installScript = readFileSync(new URL('../public/install.sh', import.meta.url), 'utf8');
+app.get('/install.sh', (_req, res) => {
+  res.type('text/x-shellscript').set('Cache-Control', 'no-cache').send(installScript);
+});
 
 app.post('/v1/validar', async (req, res) => {
   const ip = clientIp(req);
