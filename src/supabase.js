@@ -1206,9 +1206,9 @@ export async function criarCardCrm({
       historicoCRM: [
         {
           tipo: 'criacao',
-          etapa: etapaId,
-          em: new Date().toISOString(),
-          origem: 'agenteIA',
+          etapaDestinoId: etapaId,
+          data: new Date().toISOString(),
+          origem: 'ia',
         },
       ],
     })
@@ -1229,12 +1229,14 @@ export async function moverCardCrm({ cardId, etapaId, quadroId }) {
   if (fetchError) throw mapSupabaseError(fetchError, 'Erro ao buscar card para mover');
 
   const historico = Array.isArray(card?.historicoCRM) ? card.historicoCRM : [];
+  // Mesmo formato que a tela do CRM lê (etapaOrigemId/etapaDestinoId/data). A dashboard usa
+  // esta data para saber quando o card entrou na etapa de venda/agendamento.
   historico.push({
     tipo: 'movimentacao',
-    de: card?.etapaQuadroId ?? null,
-    para: etapaId,
-    em: new Date().toISOString(),
-    origem: 'agenteIA',
+    etapaOrigemId: card?.etapaQuadroId ?? null,
+    etapaDestinoId: etapaId,
+    data: new Date().toISOString(),
+    origem: 'ia',
   });
 
   const { error } = await supabase
