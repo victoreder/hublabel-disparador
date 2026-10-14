@@ -188,6 +188,23 @@ O serviço `disparador-inbound` (`node src/inbound.js`) serve **todas as telas**
 - **White-label** (nome, cor, telefone de suporte, logo, favicon) vem da tabela `SAAS_Personalizacao` e é aplicado no servidor — a tela já chega personalizada, sem piscar. A aba *Personalização* do admin grava nela (`POST /personalizar-saas`). Vídeos continuam em `SAAS_VideosAjuda`.
 - Para reextrair as telas de um export do n8n: `npm run extrair-telas -- caminho/do/workflow.json`.
 
+### Desempenho das telas
+
+O HTML em `public/pages` fica como está; a otimização acontece ao servir (`src/inbound/paginas/otimizar.js`):
+
+- `<script>`/`<style>` grandes viram arquivos `BACK_URL/assets/<hash>.js|css`, minificados e com cache de 1 ano no navegador. Na troca de tela o código já está baixado e compilado; o HTML (que sempre revalida) fica pequeno. Respostas em brotli/gzip.
+- Bibliotecas que vinham de CDN são servidas daqui, nas mesmas versões (`public/vendor`, gerado por `npm run build:telas`): supabase-js 2.95.0 (num arquivo só, em vez de vários módulos em cascata do jsdelivr) e Chart.js 3.9.1. Alpine.js e marked, carregados e nunca usados, saem.
+- `cdn.tailwindcss.com` (compilava o CSS no navegador a cada carregamento e a cada mudança de classe) vira CSS compilado no servidor com a mesma config da tela e a cor da personalização.
+- `auth.getUser()` (ida ao servidor de Auth) fica guardado por 60 s por token: as telas chamavam de 3 a 8 vezes ao abrir.
+- Passar o mouse num item do menu já pré-carrega a próxima tela.
+- `TELAS_OTIMIZAR=0` na stack desliga tudo isso e serve as telas exatamente como estão no repositório.
+
+**Teste A/B das telas** (`npm run test:telas`): abre cada tela no Chromium com um Supabase simulado (banco + Realtime), servida do jeito antigo e do jeito otimizado, e compara erros de JavaScript, texto, screenshot e chamadas ao banco. `npm run test:telas -- --base=HEAD chat` compara com as telas de um commit (útil ao mexer no HTML). Inclui cenários: abrir conversa, rajada de mensagens pelo Realtime, troca de aba e busca no chat, e troca de aba do admin durante o carregamento. Com `TELAS_RPCS_SETUP=1` o banco simulado responde as funções do setup usadas pelo chat (`get_chat_lista`, `get_chat_latest_messages`); sem ela, simula uma instalação que ainda não rodou o SQL novo.
+
+**Chat e banco:** com a função `get_chat_lista` (SQL do setup) a lista do chat — página, contagens das abas, última mensagem e prévias de etiquetas/CRM/foto — vem numa chamada só, respeitando a RLS (membro vê as conversas dele, as do setor dele sem atendente e as sem setor e sem atendente). Sem a função, a tela usa as consultas separadas de antes.
+
+**Banco:** o schema (tabelas, RLS, funções e índices) vem do [`criar-tabelas.sql` do setup](https://raw.githubusercontent.com/victoreder/setup-hublabel/main/sql/criar-tabelas.sql). `scripts/otimizacao-telas-indices.sql` tem dois índices opcionais que ainda não estão lá (busca por telefone e lista de contatos).
+
 ### Ações
 
 | Rota (POST) | O que faz |

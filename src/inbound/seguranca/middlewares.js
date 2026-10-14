@@ -27,7 +27,8 @@ export function criarFiltroEssencial(inboundConfig) {
       ...Object.values(inboundConfig.metaApiPaths ?? {}),
     ].filter(Boolean),
   );
-  const prefixos = [inboundConfig.evolutionWebhookPath].filter(Boolean);
+  // /assets e /vendor: arquivos estáticos das telas (em memória, cache imutável no navegador).
+  const prefixos = [inboundConfig.evolutionWebhookPath, '/assets', '/vendor'].filter(Boolean);
   return (req) => exatos.has(req.path) || prefixos.some((p) => req.path === p || req.path.startsWith(`${p}/`));
 }
 

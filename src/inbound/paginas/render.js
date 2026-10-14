@@ -1,12 +1,19 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import { config } from '../../config.js';
 import { logger } from '../../logger.js';
 import { buildAuthScript, chaveSessaoSupabase, injectAuthScript } from './authScript.js';
 import { buildAvisoAtualizacaoScript } from './avisoAtualizacaoScript.js';
+import { otimizarTela } from './otimizar.js';
 import { corParaRgb, getPersonalizacao } from './personalizacao.js';
+import { compilarTailwind, usaTailwindCdn } from './tailwind.js';
 import { buildTrocaSenhaScript, injectTrocaSenhaScript, TELAS_SEM_TROCA_SENHA } from './trocaSenhaScript.js';
+
+const gzipAsync = promisify(gzip);
+const brotliAsync = promisify(brotliCompress);
 
 /**
  * Procura public/pages subindo a partir deste arquivo. Na imagem distribuída o código vira um
@@ -22,7 +29,17 @@ function findPagesDir() {
   return new URL('../../../public/pages/', import.meta.url);
 }
 
-export const PAGES_DIR = findPagesDir();
+const PAGES_DIR_PADRAO = findPagesDir();
+// TELAS_PAGES_DIR: só para o teste A/B (test/telas/comparar.mjs --base), servir as telas de outra pasta.
+export const PAGES_DIR = process.env.TELAS_PAGES_DIR
+  ? pathToFileURL(`${process.env.TELAS_PAGES_DIR.replace(/\/+$/, '')}/`)
+  : PAGES_DIR_PADRAO;
+export const VENDOR_DIR = new URL('../vendor/', PAGES_DIR_PADRAO);
+
+/** TELAS_OTIMIZAR=0 serve as telas exatamente como estão em public/pages (sem otimizar.js). */
+export function otimizacaoLigada() {
+  return process.env.TELAS_OTIMIZAR?.trim() !== '0';
+}
 
 /** Páginas que não são telas do sistema (servidas por rotas próprias). */
 const PAGINAS_ESPECIAIS = new Set(['pv']);
@@ -119,19 +136,38 @@ export function applyReplacements(template, replacements) {
 }
 
 const rendered = new Map();
+const renderizando = new Map();
 
-/** HTML final de uma tela, com cache por combinação de valores. */
-export async function renderPage(slug, inboundConfig) {
-  const template = loadPageTemplates().get(slug);
-  if (template == null) return null;
+/** Arquivos gerados pelas telas otimizadas (/assets/<hash>.js|css), por nome. */
+const assets = new Map();
+/** Assets de telas ainda sendo montadas (a limpeza não pode apagar). */
+const assetsEmMontagem = new Map();
 
-  const personalizacao = await getPersonalizacao();
-  const replacements = buildReplacements({ inboundConfig, personalizacao });
-  const key = JSON.stringify(replacements);
+async function comprimir(body) {
+  const [gz, br] = await Promise.all([
+    gzipAsync(body, { level: 9 }),
+    brotliAsync(body, {
+      params: {
+        [zlibConstants.BROTLI_PARAM_QUALITY]: 10,
+        [zlibConstants.BROTLI_PARAM_SIZE_HINT]: body.length,
+      },
+    }),
+  ]);
+  return { gzip: gz, br };
+}
 
-  const cached = rendered.get(slug);
-  if (cached?.key === key) return cached;
+async function criarEntrada(conteudo, tipo) {
+  const body = Buffer.isBuffer(conteudo) ? conteudo : Buffer.from(conteudo, 'utf8');
+  return {
+    body,
+    tipo,
+    ...(await comprimir(body)),
+    etag: `"${createHash('sha1').update(body).digest('base64url')}"`,
+  };
+}
 
+/** HTML da tela + assets (quando a otimização está ligada e deu certo). */
+async function montarTela(slug, template, replacements, inboundConfig, personalizacao) {
   let html = injectAuthScript(
     applyReplacements(template, replacements),
     buildAuthScript(inboundConfig.backUrl),
@@ -142,31 +178,126 @@ export async function renderPage(slug, inboundConfig) {
     const aviso = slug === 'atualizar' ? '' : buildAvisoAtualizacaoScript(opcoes);
     html = injectTrocaSenhaScript(html, buildTrocaSenhaScript(opcoes) + aviso);
   }
-  const body = Buffer.from(html, 'utf8');
-  const entry = {
-    key,
-    body,
-    gzip: gzipSync(body),
-    etag: `"${createHash('sha1').update(body).digest('base64url')}"`,
-  };
-  rendered.set(slug, entry);
-  return entry;
+  if (!otimizacaoLigada()) return { html, assets: [] };
+  try {
+    let tailwindCss = null;
+    if (usaTailwindCdn(html)) {
+      tailwindCss = await compilarTailwind(html).catch((error) => {
+        logger.warn('[paginas] Tailwind não compilou; a tela segue com o CDN', { slug, message: error?.message });
+        return null;
+      });
+    }
+    return await otimizarTela(html, { backUrl: inboundConfig.backUrl, tailwindCss });
+  } catch (error) {
+    logger.error('[paginas] falha ao otimizar a tela; servindo a versão original', {
+      slug,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return { html, assets: [] };
+  }
 }
 
-export function sendHtml(req, res, entry) {
-  res.set('Content-Type', 'text/html; charset=utf-8');
-  // Sempre revalida: personalização muda sem deploy, o ETag evita baixar de novo.
-  res.set('Cache-Control', 'no-cache');
+/** HTML final de uma tela, com cache por combinação de valores. */
+export async function renderPage(slug, inboundConfig) {
+  const template = loadPageTemplates().get(slug);
+  if (template == null) return null;
+
+  const personalizacao = await getPersonalizacao();
+  const replacements = buildReplacements({ inboundConfig, personalizacao });
+  const key = JSON.stringify({ replacements, otimizar: otimizacaoLigada() });
+
+  const cached = rendered.get(slug);
+  if (cached?.key === key) return cached;
+
+  const chave = `${slug}\n${key}`;
+  if (!renderizando.has(chave)) {
+    renderizando.set(
+      chave,
+      (async () => {
+        const tela = await montarTela(slug, template, replacements, inboundConfig, personalizacao);
+        const nomes = tela.assets.map((a) => a.nome);
+        assetsEmMontagem.set(chave, nomes);
+        try {
+          for (const a of tela.assets) {
+            if (!assets.has(a.nome)) assets.set(a.nome, await criarEntrada(a.corpo, a.tipo));
+          }
+          const entry = {
+            key,
+            ...(await criarEntrada(tela.html, 'text/html; charset=utf-8')),
+            assets: nomes,
+          };
+          // Mantém os assets da versão anterior (uma aba pode ter recebido o HTML antigo agora há pouco).
+          const anterior = rendered.get(slug);
+          entry.assetsAnteriores = anterior && anterior.key !== key ? anterior.assets : (anterior?.assetsAnteriores ?? []);
+          rendered.set(slug, entry);
+          return entry;
+        } finally {
+          assetsEmMontagem.delete(chave);
+          limparAssets();
+        }
+      })().finally(() => renderizando.delete(chave)),
+    );
+  }
+  return renderizando.get(chave);
+}
+
+function limparAssets() {
+  const emUso = new Set();
+  for (const entry of rendered.values()) {
+    for (const nome of entry.assets) emUso.add(nome);
+    for (const nome of entry.assetsAnteriores) emUso.add(nome);
+  }
+  for (const nomes of assetsEmMontagem.values()) for (const nome of nomes) emUso.add(nome);
+  for (const nome of assets.keys()) if (!emUso.has(nome)) assets.delete(nome);
+}
+
+export function getAsset(nome) {
+  return assets.get(nome) ?? null;
+}
+
+const vendor = new Map();
+
+/** Arquivo de public/vendor (bibliotecas que vinham de CDN), comprimido uma vez. */
+export async function getVendor(nome) {
+  if (!/^[a-z0-9][a-z0-9.-]*\.(m?js|css)$/i.test(nome)) return null;
+  if (!vendor.has(nome)) {
+    const url = new URL(nome, VENDOR_DIR);
+    if (!existsSync(url)) return null;
+    const tipo = /\.css$/.test(nome) ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8';
+    vendor.set(nome, criarEntrada(readFileSync(url), tipo));
+  }
+  return vendor.get(nome);
+}
+
+function enviarComprimido(req, res, entry) {
+  res.set('Content-Type', entry.tipo);
   res.set('ETag', entry.etag);
   res.set('Vary', 'Accept-Encoding');
 
   if (req.headers['if-none-match'] === entry.etag) return res.status(304).end();
 
-  if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+  const aceita = String(req.headers['accept-encoding'] || '');
+  if (entry.br && /\bbr\b/.test(aceita)) {
+    res.set('Content-Encoding', 'br');
+    return res.status(200).end(entry.br);
+  }
+  if (/\bgzip\b/.test(aceita)) {
     res.set('Content-Encoding', 'gzip');
     return res.status(200).end(entry.gzip);
   }
   return res.status(200).end(entry.body);
+}
+
+export function sendHtml(req, res, entry) {
+  // Sempre revalida: personalização muda sem deploy, o ETag evita baixar de novo.
+  res.set('Cache-Control', 'no-cache');
+  return enviarComprimido(req, res, entry);
+}
+
+/** Assets e vendor têm nome versionado (hash/versão): o navegador guarda por 1 ano sem revalidar. */
+export function sendImutavel(req, res, entry) {
+  res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  return enviarComprimido(req, res, entry);
 }
 
 export function warnIfAnonKeyMissing() {

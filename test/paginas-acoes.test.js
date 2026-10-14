@@ -18,6 +18,19 @@ const { hojeMaisDias } = await import('../src/inbound/acoes/usuarios.js');
 
 const PAGES_DIR = new URL('../public/pages/', import.meta.url);
 
+/**
+ * HTML que o navegador recebe de uma tela: com a otimização ligada, scripts e estilos grandes
+ * saem em /assets/<hash>; aqui o conteúdo de cada asset volta para o lugar da sua tag.
+ */
+async function telaCompleta(slug, cfg) {
+  const { getAsset, renderPage } = await import('../src/inbound/paginas/render.js');
+  return (await renderPage(slug, cfg)).body
+    .toString('utf8')
+    .replace(/<(script|link)[^>]*\/assets\/([\w-]+\.(?:m?js|css))"[^>]*>(?:<\/script>)?/g, (_, _t, nome) =>
+      getAsset(nome).body.toString('utf8'),
+    );
+}
+
 test('extração troca domínios, anon key e personalização por placeholders', () => {
   const anon =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' +
@@ -422,10 +435,9 @@ test('login com senha padrão: entra com sessão e é marcado para trocar a senh
 });
 
 test('popup de nova senha: vai nas telas do sistema, não no login', async () => {
-  const { renderPage } = await import('../src/inbound/paginas/render.js');
   const cfg = { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' };
-  const dashboard = (await renderPage('dashboard', cfg)).body.toString('utf8');
-  const loginHtml = (await renderPage('login', cfg)).body.toString('utf8');
+  const dashboard = await telaCompleta('dashboard', cfg);
+  const loginHtml = await telaCompleta('login', cfg);
   assert.match(dashboard, /hubTrocaSenha/);
   assert.match(dashboard, /https:\/\/painel\.cliente\.com\/auth\/trocar-senha/);
   assert.ok(dashboard.indexOf('hubTrocaSenha') < dashboard.toLowerCase().lastIndexOf('</body>'));
@@ -434,12 +446,11 @@ test('popup de nova senha: vai nas telas do sistema, não no login', async () =>
 });
 
 test('aviso de nova versão: vai nas telas do sistema, não no login nem na própria /atualizar', async () => {
-  const { renderPage } = await import('../src/inbound/paginas/render.js');
   const { ROTAS_PROTEGIDAS, NIVEL } = await import('../src/inbound/auth/autenticar.js');
   const cfg = { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' };
-  const dashboard = (await renderPage('dashboard', cfg)).body.toString('utf8');
-  const loginHtml = (await renderPage('login', cfg)).body.toString('utf8');
-  const atualizar = (await renderPage('atualizar', cfg)).body.toString('utf8');
+  const dashboard = await telaCompleta('dashboard', cfg);
+  const loginHtml = await telaCompleta('login', cfg);
+  const atualizar = await telaCompleta('atualizar', cfg);
   assert.match(dashboard, /hubAvisoVersao/);
   assert.match(dashboard, /https:\/\/painel\.cliente\.com\/sistema\/versao/);
   assert.match(dashboard, /https:\/\/painel\.cliente\.com\/atualizar/);

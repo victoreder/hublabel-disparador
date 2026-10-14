@@ -5193,7 +5193,9 @@
             var quadroVal = document.getElementById('filtroQuadroBloco') && document.getElementById('filtroQuadroBloco').value;
             var p_quadro_id = (!quadroVal || quadroVal === '') ? null : parseInt(quadroVal, 10);
 
-            if (!dashboardData.contatos || dashboardData.contatos.total == null) {
+            // As três buscas abaixo são independentes: rodam juntas (antes era uma depois da outra).
+            async function contatosFallback() {
+                if (dashboardData.contatos && dashboardData.contatos.total != null) return;
                 try {
                     var resCount = await window.supabase
                         .from('SAAS_Contatos')
@@ -5203,17 +5205,27 @@
                         .lte('created_at', periodo.p_data_final);
                     if (!resCount.error) {
                         var totalCont = resCount.count != null ? resCount.count : 0;
-                        var resRows = await window.supabase
-                            .from('SAAS_Contatos')
-                            .select('created_at')
-                            .eq('contaId', contaId)
-                            .gte('created_at', periodo.p_data_inicial)
-                            .lte('created_at', periodo.p_data_final);
+                        // O Supabase devolve no máximo 1000 linhas por consulta: busca em páginas
+                        // (antes o gráfico parava nas primeiras 1000 do período).
+                        var PAGINA = 1000;
+                        var paginas = Math.min(Math.ceil(totalCont / PAGINA), 50);
+                        var resPaginas = await Promise.all(Array.from({ length: paginas }, function(_, i) {
+                            return window.supabase
+                                .from('SAAS_Contatos')
+                                .select('created_at')
+                                .eq('contaId', contaId)
+                                .gte('created_at', periodo.p_data_inicial)
+                                .lte('created_at', periodo.p_data_final)
+                                .order('id', { ascending: true })
+                                .range(i * PAGINA, (i + 1) * PAGINA - 1);
+                        }));
                         var porDiaMap = {};
-                        (resRows.data || []).forEach(function(row) {
-                            if (!row || !row.created_at) return;
-                            var key = formatDashboardDateKey(new Date(row.created_at));
-                            porDiaMap[key] = (porDiaMap[key] || 0) + 1;
+                        resPaginas.forEach(function(resRows) {
+                            (resRows.data || []).forEach(function(row) {
+                                if (!row || !row.created_at) return;
+                                var key = formatDashboardDateKey(new Date(row.created_at));
+                                porDiaMap[key] = (porDiaMap[key] || 0) + 1;
+                            });
                         });
                         var porDiaArr = Object.keys(porDiaMap).sort().map(function(key) {
                             return {
@@ -5229,29 +5241,35 @@
                 }
             }
 
-            var quadroVendas = document.getElementById('filtroQuadroVendas') && document.getElementById('filtroQuadroVendas').value;
-            var p_quadro_vendas = (!quadroVendas || quadroVendas === '') ? null : parseInt(quadroVendas, 10);
-            try {
-                var rV = await window.supabase.rpc('get_dashboard_vendas', {
-                    p_user_id: contaId,
-                    p_data_inicial: periodo.p_data_inicial,
-                    p_data_final: periodo.p_data_final,
-                    p_quadro_id: p_quadro_vendas
-                });
-                if (!rV.error && rV.data) dashboardData.vendas = normalizeDashboardPayload(rV.data);
-            } catch (e) { console.warn('get_dashboard_vendas:', e); }
+            async function vendas() {
+                var quadroVendas = document.getElementById('filtroQuadroVendas') && document.getElementById('filtroQuadroVendas').value;
+                var p_quadro_vendas = (!quadroVendas || quadroVendas === '') ? null : parseInt(quadroVendas, 10);
+                try {
+                    var rV = await window.supabase.rpc('get_dashboard_vendas', {
+                        p_user_id: contaId,
+                        p_data_inicial: periodo.p_data_inicial,
+                        p_data_final: periodo.p_data_final,
+                        p_quadro_id: p_quadro_vendas
+                    });
+                    if (!rV.error && rV.data) dashboardData.vendas = normalizeDashboardPayload(rV.data);
+                } catch (e) { console.warn('get_dashboard_vendas:', e); }
+            }
 
-            var quadroAgend = document.getElementById('filtroQuadroAgendamentos') && document.getElementById('filtroQuadroAgendamentos').value;
-            var p_quadro_agend = (!quadroAgend || quadroAgend === '') ? null : parseInt(quadroAgend, 10);
-            try {
-                var rA = await window.supabase.rpc('get_dashboard_agendamentos', {
-                    p_user_id: contaId,
-                    p_data_inicial: periodo.p_data_inicial,
-                    p_data_final: periodo.p_data_final,
-                    p_quadro_id: p_quadro_agend
-                });
-                if (!rA.error && rA.data) dashboardData.agendamentos = normalizeDashboardPayload(rA.data);
-            } catch (e) { console.warn('get_dashboard_agendamentos:', e); }
+            async function agendamentos() {
+                var quadroAgend = document.getElementById('filtroQuadroAgendamentos') && document.getElementById('filtroQuadroAgendamentos').value;
+                var p_quadro_agend = (!quadroAgend || quadroAgend === '') ? null : parseInt(quadroAgend, 10);
+                try {
+                    var rA = await window.supabase.rpc('get_dashboard_agendamentos', {
+                        p_user_id: contaId,
+                        p_data_inicial: periodo.p_data_inicial,
+                        p_data_final: periodo.p_data_final,
+                        p_quadro_id: p_quadro_agend
+                    });
+                    if (!rA.error && rA.data) dashboardData.agendamentos = normalizeDashboardPayload(rA.data);
+                } catch (e) { console.warn('get_dashboard_agendamentos:', e); }
+            }
+
+            await Promise.all([contatosFallback(), vendas(), agendamentos()]);
         }
 
         function formatarMoedaDashboard(valor) {
@@ -5274,11 +5292,20 @@
             var valorAgendAntes = selAgend ? selAgend.value : '';
 
             try {
-                var conexRes = await window.supabase
-                    .from('SAAS_Conexões')
-                    .select('id, NomeConexao, instanceName')
-                    .eq('contaId', contaId)
-                    .order('id', { ascending: true });
+                // Conexões e quadros são independentes: as duas consultas saem juntas.
+                var resultados = await Promise.all([
+                    window.supabase
+                        .from('SAAS_Conexões')
+                        .select('id, NomeConexao, instanceName')
+                        .eq('contaId', contaId)
+                        .order('id', { ascending: true }),
+                    window.supabase
+                        .from('SAAS_Quadros')
+                        .select('id, nome')
+                        .eq('contaId', contaId)
+                        .order('id', { ascending: true })
+                ]);
+                var conexRes = resultados[0];
                 if (conexRes.error) throw conexRes.error;
                 selConexoes.innerHTML = '<option value="">Todas</option>';
                 (conexRes.data || []).forEach(function(c) {
@@ -5291,11 +5318,7 @@
                     selConexoes.value = valorConexaoAntes;
                 }
 
-                var quadrosRes = await window.supabase
-                    .from('SAAS_Quadros')
-                    .select('id, nome')
-                    .eq('contaId', contaId)
-                    .order('id', { ascending: true });
+                var quadrosRes = resultados[1];
                 if (quadrosRes.error) throw quadrosRes.error;
                 var quadrosLista = quadrosRes.data || [];
                 preencherSelectQuadrosCRM(selQuadros, quadrosLista, valorQuadroAntes, false);

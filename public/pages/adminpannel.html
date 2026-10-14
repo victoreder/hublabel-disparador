@@ -21109,18 +21109,23 @@
                 return;
             }
 
-            await fetchPlanos();
-            await fetchContas();
-            await loadEmailsData();
+            // Carrega em paralelo (antes era um depois do outro). Cada função já
+            // atualiza a própria aba quando termina, então quem trocou de aba no meio
+            // do carregamento vê os dados chegarem ali.
             carregarVersao();
             // #personalizacao: primeiro acesso do super admin (vem do login) abre direto na Personalização.
-            const abaInicial = location.hash === '#personalizacao' ? 'personalizacao' : 'dashboard';
-            switchTab(abaInicial);
-            if (abaInicial === 'personalizacao') {
+            if (location.hash === '#personalizacao') {
+                switchTab('personalizacao');
                 try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
                 showToast('Bem-vindo! Comece personalizando o nome, a cor, a logo e o favicon do seu sistema.', 'info');
             }
             verificarConfigOpenAIAoCarregar();
+            await Promise.all([fetchPlanos(), fetchContas(), loadEmailsData()]);
+            // Só volta para o Dashboard se o usuário ainda estiver nele (antes forçava a
+            // volta mesmo que ele já tivesse clicado em outra aba durante o carregamento).
+            if (document.getElementById('dashboard-tab')?.classList.contains('active')) {
+                switchTab('dashboard');
+            }
 
             // Sidebar: expandir/recolher no hover (igual agente-ia)
             (function() {
