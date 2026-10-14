@@ -7,10 +7,10 @@ import { logger } from './logger.js';
  * A atualização em si é o setup rodado de novo na VPS (tela /atualizar).
  */
 
-const INTERVALO_MS = 6 * 60 * 60 * 1000;
+const INTERVALO_MS = 60 * 60 * 1000;
 const TIMEOUT_MS = 15_000;
-// Sem resposta (servidor fora, versão ainda não publicada): a tela /atualizar tenta de novo
-// após este intervalo, em vez de esperar as 6 h.
+// Abrir a tela /atualizar consulta de novo se a última consulta tem mais que isso,
+// em vez de esperar a verificação automática (1 h).
 const NOVA_TENTATIVA_MS = 60_000;
 
 let estado = { ultima: null, novidades: [], verificadoEm: null, erro: null };
@@ -44,9 +44,9 @@ export function statusAtualizacao() {
   };
 }
 
-/** Como statusAtualizacao, mas consulta o servidor de novo se a última tentativa não trouxe a versão. */
+/** Como statusAtualizacao, mas consulta o servidor de novo se a última consulta tem mais de 1 min. */
 export async function statusAtualizacaoRecente() {
-  if (licenseServerUrl() && !estado.ultima && Date.now() - ultimaTentativa > NOVA_TENTATIVA_MS) {
+  if (licenseServerUrl() && Date.now() - ultimaTentativa > NOVA_TENTATIVA_MS) {
     await verificar();
   }
   return statusAtualizacao();
@@ -86,7 +86,7 @@ async function consultar() {
   }
 }
 
-/** Verifica na subida e a cada 6 h. Rodando do código-fonte (sem servidor embutido) não faz nada. */
+/** Verifica na subida e a cada 1 h. Rodando do código-fonte (sem servidor embutido) não faz nada. */
 export function iniciarVerificacaoAtualizacao() {
   if (timer || !licenseServerUrl()) return;
   verificar();
