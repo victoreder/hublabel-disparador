@@ -193,7 +193,7 @@
                 <div class="mb-10 text-center">
                     <img src="__HUB_LOGO_URL__" alt="__HUB_NOME__" class="h-12 sm:h-14 w-auto max-w-[min(100%,320px)] object-contain object-center mx-auto" width="320" height="112" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div class="flex items-center justify-center gap-3" style="display: none;">
-                        <div class="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center text-xl font-bold shadow-[0_4px_14px_rgba(37,211,102,0.35)] shrink-0">D</div>
+                        <div class="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center text-xl font-bold shadow-[0_4px_14px_rgba(37,211,102,0.35)] shrink-0">__HUB_INICIAL__</div>
                         <span class="font-extrabold text-2xl tracking-tight text-slate-900">__HUB_NOME__</span>
                     </div>
                 </div>
@@ -531,7 +531,93 @@
                 access_token: body.session.access_token,
                 refresh_token: body.session.refresh_token
             });
-            return { data: data, error: error };
+            return { data: data, error: error, trocarSenha: body.trocarSenha === true };
+        }
+
+        // Depois que a sessão está gravada: confere o usuário/conta, salva o cookie e redireciona.
+        async function finalizarLogin(primeiroAcesso) {
+            console.log('✅ Login realizado com sucesso!');
+            console.log('✅ Sessão salva automaticamente no localStorage');
+
+            // Verificar se a sessão foi salva
+            const { data: { session: verifySession } } = await supabase.auth.getSession();
+            if (verifySession && verifySession.access_token) {
+                console.log('✅ Sessão verificada e access_token presente:', verifySession.access_token.substring(0, 20) + '...');
+            } else {
+                console.warn('⚠️ Sessão nao encontrada após login');
+            }
+
+            // Buscar o usuário do Supabase Auth para pegar o auth_user_id
+            const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+            if (userError || !user) {
+                console.error('Erro ao buscar usuário:', userError);
+                showErrorMessage('❌ Erro ao buscar informacoes do usuário. Tente novamente.');
+                return;
+            }
+
+            console.log('🔍 Buscando usuário na tabela SAAS_Usuarios com auth_user_id:', user.id);
+
+            // Consultar a tabela SAAS_Usuarios usando auth_user_id (id e status)
+            const { data: usuarioData, error: usuarioError } = await supabase
+                .from('SAAS_Usuarios')
+                .select('contaId, super_admin, SAAS_Contas(status)')
+                .eq('auth_user_id', user.id)
+                .single();
+
+            if (usuarioError) {
+                console.error('Erro ao buscar usuário na tabela SAAS_Usuarios:', usuarioError);
+                showErrorMessage('❌ Erro ao buscar informacoes do usuário. Tente novamente.');
+                return;
+            }
+
+            if (!usuarioData || !usuarioData.contaId) {
+                console.error('Usuário nao encontrado na tabela SAAS_Usuarios');
+                showErrorMessage('❌ Usuário nao encontrado. Entre em contato com o suporte.');
+                return;
+            }
+
+            // Se status for false, fazer logout e redirecionar para acesso-bloqueado
+            const status = usuarioData?.SAAS_Contas?.status;
+            if (status === false) {
+                console.warn('⚠️ Usuário com status inativo. Redirecionando para acesso-bloqueado.');
+
+                // Fazer logout do Supabase
+                try {
+                    await supabase.auth.signOut();
+                } catch (e) {
+                    console.warn('Erro ao fazer signOut:', e);
+                }
+
+                // Limpar todos os cookies
+                document.cookie = 'userId=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+                document.cookie = 'idLista=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+                document.cookie = 'idConexao=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+                document.cookie = 'idDisparo=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+
+                // Limpar storage
+                sessionStorage.clear();
+                localStorage.clear();
+
+                // Redirecionar para pagina de acesso bloqueado
+                window.location.replace('__HUB_BACK_URL__/acesso-bloqueado');
+                return;
+            }
+
+            console.log('✅ Usuário encontrado na tabela SAAS_Usuarios. contaId:', usuarioData.contaId);
+
+            // Salvar o contaId nos cookies como userId (compatibilidade)
+            setCookie('userId', usuarioData.contaId, 7); // 7 dias de duração
+            console.log('✅ contaId salvo nos cookies:', usuarioData.contaId);
+
+            // Primeiro acesso do super admin: direto para Admin → Personalização (cores, logo, nome).
+            if (primeiroAcesso && usuarioData.super_admin === true) {
+                window.location.href = '__HUB_BACK_URL__/adminpannel#personalizacao';
+                return;
+            }
+
+            // Redirecionar para o dashboard
+            window.location.href = '__HUB_BACK_URL__/dashboard';
         }
 
         // Submissão do formulário
@@ -562,7 +648,7 @@
                 
                 // Login pelo servidor (conta tentativas erradas e bloqueia após o limite);
                 // a sessão devolvida é gravada no supabase-js como antes.
-                const { data, error } = await loginPeloServidor(email, password);
+                const { data, error, trocarSenha } = await loginPeloServidor(email, password);
                 
                 if (error) {
                     console.error('Erro no login:', error);
@@ -584,82 +670,12 @@
                 }
                 
                 if (data && data.session) {
-                    console.log('✅ Login realizado com sucesso!', data.session);
-                    console.log('✅ Sessão salva automaticamente no localStorage');
-                    
-                    // Verificar se a sessão foi salva
-                    const { data: { session: verifySession } } = await supabase.auth.getSession();
-                    if (verifySession && verifySession.access_token) {
-                        console.log('✅ Sessão verificada e access_token presente:', verifySession.access_token.substring(0, 20) + '...');
-                    } else {
-                        console.warn('⚠️ Sessão nao encontrada após login');
-                    }
-                    
-                    // Buscar o usuário do Supabase Auth para pegar o auth_user_id
-                    const { data: { user }, error: userError } = await supabase.auth.getUser();
-                    
-                    if (userError || !user) {
-                        console.error('Erro ao buscar usuário:', userError);
-                        showErrorMessage('❌ Erro ao buscar informacoes do usuário. Tente novamente.');
-                        return;
-                    }
-                    
-                    console.log('🔍 Buscando usuário na tabela SAAS_Usuarios com auth_user_id:', user.id);
-                    
-                    // Consultar a tabela SAAS_Usuarios usando auth_user_id (id e status)
-                    const { data: usuarioData, error: usuarioError } = await supabase
-                        .from('SAAS_Usuarios')
-                        .select('contaId, SAAS_Contas(status)')
-                        .eq('auth_user_id', user.id)
-                        .single();
-                    
-                    if (usuarioError) {
-                        console.error('Erro ao buscar usuário na tabela SAAS_Usuarios:', usuarioError);
-                        showErrorMessage('❌ Erro ao buscar informacoes do usuário. Tente novamente.');
-                        return;
-                    }
-                    
-                    if (!usuarioData || !usuarioData.contaId) {
-                        console.error('Usuário nao encontrado na tabela SAAS_Usuarios');
-                        showErrorMessage('❌ Usuário nao encontrado. Entre em contato com o suporte.');
-                        return;
-                    }
-                    
-                    // Se status for false, fazer logout e redirecionar para acesso-bloqueado
-                    const status = usuarioData?.SAAS_Contas?.status;
-                    if (status === false) {
-                        console.warn('⚠️ Usuário com status inativo. Redirecionando para acesso-bloqueado.');
-                        
-                        // Fazer logout do Supabase
-                        try {
-                            await supabase.auth.signOut();
-                        } catch (e) {
-                            console.warn('Erro ao fazer signOut:', e);
-                        }
-                        
-                        // Limpar todos os cookies
-                        document.cookie = 'userId=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-                        document.cookie = 'idLista=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-                        document.cookie = 'idConexao=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-                        document.cookie = 'idDisparo=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-                        
-                        // Limpar storage
-                        sessionStorage.clear();
-                        localStorage.clear();
-                        
-                        // Redirecionar para pagina de acesso bloqueado
-                        window.location.replace('__HUB_BACK_URL__/acesso-bloqueado');
-                        return;
-                    }
-                    
-                    console.log('✅ Usuário encontrado na tabela SAAS_Usuarios. contaId:', usuarioData.contaId);
-                    
-                    // Salvar o contaId nos cookies como userId (compatibilidade)
-                    setCookie('userId', usuarioData.contaId, 7); // 7 dias de duração
-                    console.log('✅ contaId salvo nos cookies:', usuarioData.contaId);
-                    
-                    // Redirecionar para o dashboard
-                    window.location.href = '__HUB_BACK_URL__/dashboard';
+                    // Entrou com a senha padrão: as telas do sistema abrem o popup para criar a senha nova.
+                    try {
+                        if (trocarSenha) localStorage.setItem('hub_trocar_senha', '1');
+                        else localStorage.removeItem('hub_trocar_senha');
+                    } catch (e) {}
+                    await finalizarLogin(trocarSenha);
                 } else {
                     showErrorMessage('❌ Erro: Sessão nao criada. Tente novamente.');
                 }

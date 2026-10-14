@@ -81,8 +81,30 @@ test('render preenche todos os placeholders com stack + personalização', async
   assert.equal(replacements.__HUB_COR_RGB__, '255, 0, 0');
   assert.equal(replacements.__HUB_BACK_HOST__, 'painel.cliente.com');
   assert.equal(replacements.__HUB_FAVICON_URL__, 'https://cdn.cliente.com/fav.png?v=123');
-  assert.match(replacements.__HUB_LOGO_URL__, /\/storage\/v1\/object\/public\/arquivos\/LOGO%20PRINCIPAL\.png\?v=123$/);
+  // Sem logo: imagem gerada com o nome (nada de link quebrado), sem aspas que quebrem atributos/JS.
+  assert.match(replacements.__HUB_LOGO_URL__, /^data:image\/svg\+xml,/);
+  assert.ok(decodeURIComponent(replacements.__HUB_LOGO_URL__).includes('>Minha Marca</text>'));
+  assert.doesNotMatch(replacements.__HUB_LOGO_URL__, /['"]/);
+  assert.equal(replacements.__HUB_INICIAL__, 'M');
   assert.match(out, /value="Minha Marca"/);
+});
+
+test('render: sem favicon usa o ícone padrão com a inicial na cor do sistema', () => {
+  const { __HUB_FAVICON_URL__: favicon } = buildReplacements({
+    inboundConfig: { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' },
+    personalizacao: { nome: '<Ação>', cor: '00AA00', telefoneSuporte: '1', logoUrl: null, faviconUrl: null, versao: 0 },
+  });
+  const svg = decodeURIComponent(favicon.replace('data:image/svg+xml,', ''));
+  assert.match(svg, /fill="#00AA00"/);
+  assert.match(svg, />A<\/text>/);
+  assert.doesNotMatch(favicon, /['"<>]/);
+});
+
+test('telas: logo quebrada não fica tentando carregar para sempre', async () => {
+  for (const file of (await readdir(PAGES_DIR)).filter((f) => f.endsWith('.html'))) {
+    const html = await readFile(new URL(file, PAGES_DIR), 'utf8');
+    assert.doesNotMatch(html, /onerror="this\.src=/, file);
+  }
 });
 
 test('sanitização da personalização', () => {
@@ -295,7 +317,7 @@ const { ipDoCliente, ipLiberado } = await import('../src/inbound/seguranca/ip.js
 const { PESO: PESO_JAIL, bloquearBanidos, detectarVarredura, registrarInfracao } = await import(
   '../src/inbound/seguranca/jail.js'
 );
-const { login } = await import('../src/inbound/seguranca/login.js');
+const { login, trocarSenha } = await import('../src/inbound/seguranca/login.js');
 const { limitarConcorrencia } = await import('../src/inbound/seguranca/sobrecarga.js');
 const { criarFiltroEssencial } = await import('../src/inbound/seguranca/middlewares.js');
 const { EventEmitter } = await import('node:events');
@@ -363,6 +385,60 @@ test('login: 5 senhas erradas bloqueiam o e-mail; sucesso devolve a sessão', as
   } finally {
     globalThis.fetch = fetchOriginal;
   }
+});
+
+test('login com senha padrão: entra com sessão e é marcado para trocar a senha', async () => {
+  const fetchOriginal = globalThis.fetch;
+  const chamadas = [];
+  globalThis.fetch = async (url, init) => {
+    chamadas.push({ url: String(url), method: init?.method, headers: init?.headers, body: JSON.parse(init?.body ?? '{}') });
+    if (String(url).endsWith('/auth/v1/user')) return { status: 200, json: async () => ({ id: 'u1' }) };
+    return { status: 200, json: async () => ({ access_token: 'at', refresh_token: 'rt', expires_in: 3600 }) };
+  };
+  const req = (body) => ({ body: { email: 'admin@ex.com', ...body }, headers: { 'x-forwarded-for': '192.0.2.60' }, socket: {} });
+  try {
+    for (const senha of ['Padrao123456', '123456']) {
+      const r = await login(req({ password: senha }));
+      assert.equal(r.trocarSenha, true);
+      assert.equal(r.session.access_token, 'at');
+    }
+    const normal = await login(req({ password: 'minhaSenha!9' }));
+    assert.equal(normal.session.access_token, 'at');
+    assert.equal(normal.trocarSenha, undefined);
+
+    await assert.rejects(trocarSenha(req({ novaSenha: 'curta' }), 'at'), (e) => e.statusCode === 400);
+    await assert.rejects(trocarSenha(req({ novaSenha: 'Padrao123456' }), 'at'), (e) => e.statusCode === 400);
+    await assert.rejects(trocarSenha(req({ novaSenha: 'NovaSenha#2026' }), ''), (e) => e.statusCode === 401);
+
+    chamadas.length = 0;
+    assert.deepEqual(await trocarSenha(req({ novaSenha: 'NovaSenha#2026' }), 'token-da-sessao'), { ok: true });
+    const troca = chamadas.find((c) => c.url.endsWith('/auth/v1/user'));
+    assert.equal(troca.method, 'PUT');
+    assert.equal(troca.headers.Authorization, 'Bearer token-da-sessao');
+    assert.equal(troca.body.password, 'NovaSenha#2026');
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
+});
+
+test('popup de nova senha: vai nas telas do sistema, não no login', async () => {
+  const { getAsset, renderPage } = await import('../src/inbound/paginas/render.js');
+  const cfg = { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' };
+  // Com a otimização ligada, scripts grandes saem em /assets/<hash>.js: remonta a tela
+  // com o conteúdo de cada asset no lugar da sua tag, para conferir o que o navegador recebe.
+  const telaCompleta = async (slug) =>
+    (await renderPage(slug, cfg)).body
+      .toString('utf8')
+      .replace(/<(script|link)[^>]*\/assets\/([\w-]+\.(?:m?js|css))"[^>]*>(?:<\/script>)?/g, (_, _t, nome) =>
+        getAsset(nome).body.toString('utf8'),
+      );
+  const dashboard = await telaCompleta('dashboard');
+  const loginHtml = await telaCompleta('login');
+  assert.match(dashboard, /hubTrocaSenha/);
+  assert.match(dashboard, /https:\/\/painel\.cliente\.com\/auth\/trocar-senha/);
+  assert.ok(dashboard.indexOf('hubTrocaSenha') < dashboard.toLowerCase().lastIndexOf('</body>'));
+  assert.doesNotMatch(loginHtml, /hubTrocaSenha/);
+  assert.match(loginHtml, /hub_trocar_senha/);
 });
 
 test('concorrência: excedente vai para fila e, com fila cheia, recebe 503', () => {

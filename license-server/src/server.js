@@ -143,8 +143,13 @@ app.get('/health', (_req, res) => res.json({ ok: true, service: 'hublabel-licenc
 // Instalador para VPS zerada: curl -fsSL https://<este servidor>/install.sh | bash
 // (o repositório é privado, então o script é distribuído por aqui).
 const installScript = readFileSync(new URL('../public/install.sh', import.meta.url), 'utf8');
-app.get('/install.sh', (_req, res) => {
-  res.type('text/x-shellscript').set('Cache-Control', 'no-cache').send(installScript);
+app.get('/install.sh', (req, res) => {
+  // O instalador testa o acesso a este servidor; grava nele o endereço público daqui.
+  const origem = `${req.protocol}://${req.get('host')}`;
+  res
+    .type('text/x-shellscript')
+    .set('Cache-Control', 'no-cache')
+    .send(installScript.replaceAll('__LICENCA_SERVIDOR__', origem));
 });
 
 app.post('/v1/validar', async (req, res) => {

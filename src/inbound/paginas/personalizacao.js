@@ -1,3 +1,4 @@
+import { config } from '../../config.js';
 import { logger } from '../../logger.js';
 import { supabase } from '../../supabase.js';
 
@@ -73,6 +74,40 @@ function rowToPersonalizacao(row) {
 export function invalidarPersonalizacao() {
   cache = null;
   cacheAt = 0;
+  legados.clear();
+}
+
+/**
+ * Instalações antigas guardavam logo/favicon direto no Storage
+ * (arquivos/LOGO PRINCIPAL.png e arquivos/FAVICON.png) sem gravar o link na
+ * tabela. Só usa esse link se o arquivo existir de verdade — senão a tela
+ * mostra o padrão (nome do sistema / inicial) em vez de uma imagem quebrada.
+ */
+const LEGADO_TTL_MS = 5 * 60_000;
+const legados = new Map();
+
+async function arquivoLegado(nomeArquivo) {
+  const url = `${config.supabaseUrl}/storage/v1/object/public/arquivos/${encodeURIComponent(nomeArquivo)}`;
+  const salvo = legados.get(url);
+  if (salvo && Date.now() - salvo.at < LEGADO_TTL_MS) return salvo.url;
+  let existe = false;
+  try {
+    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(3_000) });
+    existe = res.ok;
+  } catch {
+    existe = salvo?.url != null; // erro de rede: mantém o que já sabia
+  }
+  legados.set(url, { url: existe ? url : null, at: Date.now() });
+  return existe ? url : null;
+}
+
+async function completarComLegado(personalizacao) {
+  if (personalizacao.logoUrl && personalizacao.faviconUrl) return personalizacao;
+  const [logoUrl, faviconUrl] = await Promise.all([
+    personalizacao.logoUrl ?? arquivoLegado('LOGO PRINCIPAL.png'),
+    personalizacao.faviconUrl ?? arquivoLegado('FAVICON.png'),
+  ]);
+  return { ...personalizacao, logoUrl, faviconUrl };
 }
 
 export async function getPersonalizacao() {
@@ -99,7 +134,7 @@ export async function getPersonalizacao() {
   }
 
   avisoTabelaAusente = false;
-  cache = rowToPersonalizacao(data);
+  cache = await completarComLegado(rowToPersonalizacao(data));
   cacheAt = Date.now();
   return cache;
 }

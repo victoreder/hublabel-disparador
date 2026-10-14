@@ -5,10 +5,11 @@ import { promisify } from 'node:util';
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import { config } from '../../config.js';
 import { logger } from '../../logger.js';
-import { buildAuthScript, injectAuthScript } from './authScript.js';
+import { buildAuthScript, chaveSessaoSupabase, injectAuthScript } from './authScript.js';
 import { otimizarTela } from './otimizar.js';
 import { corParaRgb, getPersonalizacao } from './personalizacao.js';
 import { compilarTailwind, usaTailwindCdn } from './tailwind.js';
+import { buildTrocaSenhaScript, injectTrocaSenhaScript, TELAS_SEM_TROCA_SENHA } from './trocaSenhaScript.js';
 
 const gzipAsync = promisify(gzip);
 const brotliAsync = promisify(brotliCompress);
@@ -66,21 +67,52 @@ function withVersion(url, versao) {
   return `${url}${url.includes('?') ? '&' : '?'}v=${versao}`;
 }
 
+function escaparXml(texto) {
+  return String(texto).replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** Sem aspas no resultado: o link entra em atributos HTML e strings JS ('...') das telas. */
+function svgDataUri(svg) {
+  return `data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}`;
+}
+
+export function inicialDoNome(nome) {
+  return (String(nome ?? '').match(/[\p{L}\p{N}]/u)?.[0] ?? 'H').toUpperCase();
+}
+
+/** Favicon padrão (sem imagem cadastrada): quadrado arredondado na cor do sistema com a inicial do nome. */
+export function faviconPadrao({ nome, cor }) {
+  return svgDataUri(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#${cor}"/>` +
+      `<text x="32" y="44" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="700" fill="#fff">${escaparXml(inicialDoNome(nome))}</text></svg>`,
+  );
+}
+
+/** Logo padrão (sem imagem cadastrada): o nome do sistema escrito na cor do sistema. */
+export function logoPadrao({ nome, cor }) {
+  const texto = String(nome ?? '').trim() || 'Hub';
+  const largura = Math.max(60, Math.round(texto.length * 24 + 12));
+  return svgDataUri(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${largura} 64" width="${largura}" height="64">` +
+      `<text x="${largura / 2}" y="44" text-anchor="middle" font-family="'Plus Jakarta Sans','Segoe UI',Arial,Helvetica,sans-serif" font-size="40" font-weight="800" fill="#${cor}">${escaparXml(texto)}</text></svg>`,
+  );
+}
+
 /** Valores de todos os placeholders das telas (env da stack + personalização). */
 export function buildReplacements({ inboundConfig, personalizacao }) {
   const supabaseUrl = config.supabaseUrl;
   const back = new URL(inboundConfig.backUrl);
-  const storage = `${supabaseUrl}/storage/v1/object/public/arquivos`;
 
+  // Sem logo/favicon: imagem gerada (nome / inicial), nunca um link que não existe —
+  // um <img> quebrado com onerror trocando o src deixava a tela carregando sem fim.
   return {
-    __HUB_LOGO_URL__: withVersion(
-      personalizacao.logoUrl || `${storage}/LOGO%20PRINCIPAL.png`,
-      personalizacao.versao,
-    ),
-    __HUB_FAVICON_URL__: withVersion(
-      personalizacao.faviconUrl || `${storage}/FAVICON.png`,
-      personalizacao.versao,
-    ),
+    __HUB_LOGO_URL__: personalizacao.logoUrl
+      ? withVersion(personalizacao.logoUrl, personalizacao.versao)
+      : logoPadrao(personalizacao),
+    __HUB_FAVICON_URL__: personalizacao.faviconUrl
+      ? withVersion(personalizacao.faviconUrl, personalizacao.versao)
+      : faviconPadrao(personalizacao),
+    __HUB_INICIAL__: inicialDoNome(personalizacao.nome),
     __HUB_SUPABASE_URL__: supabaseUrl,
     __HUB_SUPABASE_ANON_KEY__: process.env.SUPABASE_ANON_KEY?.trim() || '',
     __HUB_BACK_URL__: inboundConfig.backUrl,
@@ -134,11 +166,21 @@ async function criarEntrada(conteudo, tipo) {
 }
 
 /** HTML da tela + assets (quando a otimização está ligada e deu certo). */
-async function montarTela(slug, template, replacements, inboundConfig) {
-  const html = injectAuthScript(
+async function montarTela(slug, template, replacements, inboundConfig, personalizacao) {
+  let html = injectAuthScript(
     applyReplacements(template, replacements),
     buildAuthScript(inboundConfig.backUrl),
   );
+  if (!TELAS_SEM_TROCA_SENHA.has(slug)) {
+    html = injectTrocaSenhaScript(
+      html,
+      buildTrocaSenhaScript({
+        backUrl: inboundConfig.backUrl,
+        sessionKey: chaveSessaoSupabase(),
+        cor: personalizacao.cor,
+      }),
+    );
+  }
   if (!otimizacaoLigada()) return { html, assets: [] };
   try {
     let tailwindCss = null;
@@ -175,7 +217,7 @@ export async function renderPage(slug, inboundConfig) {
     renderizando.set(
       chave,
       (async () => {
-        const tela = await montarTela(slug, template, replacements, inboundConfig);
+        const tela = await montarTela(slug, template, replacements, inboundConfig, personalizacao);
         const nomes = tela.assets.map((a) => a.nome);
         assetsEmMontagem.set(chave, nomes);
         try {
