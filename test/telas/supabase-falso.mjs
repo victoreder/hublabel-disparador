@@ -101,6 +101,25 @@ export function fixturesPadrao() {
     }
   }
   mensagens.sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at));
+  const etapas = ['Novo', 'Em negociação', 'Venda'].map((nome, k) => ({
+    id: 11 + k,
+    quadroId: 1,
+    nome,
+    ordem: k + 1,
+    cor: ['#64748b', '#f59e0b', '#22c55e'][k],
+    tipoEtapa: k === 2 ? 'venda' : null,
+    contaId: CONTA_ID,
+    cards: contatos.slice(k * 3, k * 3 + 3).map((c, j) => ({
+      id: 900 + k * 3 + j,
+      nome: c.nome,
+      contatoId: c.id,
+      quadroId: 1,
+      etapaQuadroId: 11 + k,
+      valor: 100 * (j + 1),
+      ordemCard: j,
+      created_at: iso(20_000 + j),
+    })),
+  }));
   return {
     SAAS_Usuarios: [
       {
@@ -141,6 +160,10 @@ export function fixturesPadrao() {
       ]),
     SAAS_Conversas_Agentes: conversas,
     SAAS_Mensagens: mensagens,
+    // Um quadro do CRM com etapas e cards (crm-etapas abre com ?quadroId=1).
+    SAAS_Quadros: [{ id: 1, contaId: CONTA_ID, nome: 'Funil Teste', descricao: 'Quadro de teste', cor: '#3b82f6', icone: 'grafico', created_at: iso(40_000) }],
+    SAAS_Etapas_Quadros: etapas.map(({ cards, ...e }) => e),
+    VW_SAAS_Etapas_Quadros: etapas,
   };
 }
 

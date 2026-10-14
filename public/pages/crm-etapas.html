@@ -5846,7 +5846,7 @@
                 window.location.replace('__HUB_BACK_URL__/login');
                 return false;
             }
-            return true;
+            return contaId;
         }
 
         function navigateToPage(url) {
@@ -8865,12 +8865,33 @@
         }
 
         // Carregar etapas
-        async function carregarEtapas() {
+        /** Leituras da abertura, iniciadas junto com a checagem de sessão (ver initCarregarEtapas). */
+        let crmEtapasPrimeiraCarga = null;
+
+        function iniciarLeiturasQuadro(id) {
+            const quadro = Promise.resolve(window.supabase
+                .from('SAAS_Quadros')
+                .select('id, nome')
+                .eq('id', id)
+                .maybeSingle());
+            const etapas = Promise.resolve(window.supabase
+                .from('VW_SAAS_Etapas_Quadros')
+                .select('*')
+                .eq('quadroId', id));
+            quadro.catch(() => {});
+            etapas.catch(() => {});
+            return { quadroId: id, quadro, etapas };
+        }
+
+        /** `contaIdPronto`: conta já conferida pelo checkAuth da abertura (evita repetir a cascata). */
+        async function carregarEtapas(contaIdPronto) {
             crmDeepLinkCardAttempted = false;
             quadroNomeAtual = '';
+            const primeiraCarga = crmEtapasPrimeiraCarga;
+            crmEtapasPrimeiraCarga = null;
             let contaId;
             try {
-                contaId = await obterUserIdComStatus();
+                contaId = contaIdPronto || await obterUserIdComStatus();
             } catch (error) {
                 if (error.message === 'STATUS_BLOQUEADO') {
                     return;
@@ -8903,12 +8924,13 @@
                     throw new Error('Supabase nao disponível');
                 }
 
+                // Quadro e etapas saem juntos (antes, as etapas esperavam a checagem do quadro).
+                const leituras = primeiraCarga && String(primeiraCarga.quadroId) === String(quadroId)
+                    ? primeiraCarga
+                    : iniciarLeiturasQuadro(quadroId);
+
                 // Verificar se o quadro existe e pertence ao usuário (RLS); se nao, redirecionar para CRM
-                const { data: quadroData, error: quadroError } = await window.supabase
-                    .from('SAAS_Quadros')
-                    .select('id, nome')
-                    .eq('id', quadroId)
-                    .maybeSingle();
+                const { data: quadroData, error: quadroError } = await leituras.quadro;
 
                 if (quadroError || !quadroData) {
                     console.warn('Quadro nao encontrado ou sem permissão:', quadroId);
@@ -8933,10 +8955,7 @@
                 }
 
                 // Puxar etapas e cards da view VW_SAAS_Etapas_Quadros
-                const { data: rows, error: etapasError } = await window.supabase
-                    .from('VW_SAAS_Etapas_Quadros')
-                    .select('*')
-                    .eq('quadroId', quadroId);
+                const { data: rows, error: etapasError } = await leituras.etapas;
 
                 loadingContainer.classList.remove('skeleton-loading');
                 loadingContainer.style.display = 'none';
@@ -11999,9 +12018,15 @@
         // Inicializar (aguardar Supabase antes de autenticar e carregar etapas)
         function initCarregarEtapas() {
             (async () => {
-                if (!(await checkAuth())) return;
+                const quadroUrl = getQuadroIdFromUrl();
+                if (quadroUrl) crmEtapasPrimeiraCarga = iniciarLeiturasQuadro(quadroUrl);
+                const contaId = await checkAuth();
+                if (!contaId) {
+                    crmEtapasPrimeiraCarga = null;
+                    return;
+                }
                 carregarVersao();
-                carregarEtapas();
+                carregarEtapas(contaId);
             })();
         }
         if (window.supabase) {

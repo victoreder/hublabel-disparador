@@ -4243,6 +4243,11 @@
                     throw new Error('Supabase nao disponível');
                 }
 
+                // Quadros, limite do plano e métricas saem juntos (antes, um depois do outro).
+                const metricasPromise = Promise.resolve(window.supabase.rpc('get_crm_resumo_metricas', { p_user_id: contaId }));
+                metricasPromise.catch(() => {});
+                const limitePromise = obterLimiteQuadrosPlano(contaId);
+                limitePromise.catch(() => {});
                 const { data: quadrosData, error: quadrosError } = await window.supabase
                     .from('vw_SAAS_Quadros_CRM')
                     .select('id, created_at, nome, descricao, cor, contaId, icone, total_cards, valor_total, qtd_oportunidades, qtd_vendas_30d, qtd_agendamentos, faturamento_30d')
@@ -4262,31 +4267,7 @@
                 // Limite de quadros (view + fallback; total = lista carregada)
                 let limiteAtingido = false;
                 const totalQuadrosLista = quadrosArray.length;
-                const { data: usuarioPlano, error: planoError } = await window.supabase
-                    .from('vw_Contas_Com_Plano')
-                    .select('plano_qntQuadros, total_quadros')
-                    .eq('id', contaId)
-                    .maybeSingle();
-
-                let limiteRaw = usuarioPlano && (
-                    usuarioPlano.plano_qntQuadros ??
-                    usuarioPlano.planoQntQuadros
-                );
-                if (limiteRaw == null && !planoError) {
-                    const { data: contaRow } = await window.supabase
-                        .from('SAAS_Contas')
-                        .select('plano, status')
-                        .eq('id', contaId)
-                        .maybeSingle();
-                    if (contaRow && contaRow.status === true && contaRow.plano != null) {
-                        const { data: planoRow } = await window.supabase
-                            .from('SAAS_Planos')
-                            .select('"qntQuadros"')
-                            .eq('id', contaRow.plano)
-                            .maybeSingle();
-                        limiteRaw = planoRow && (planoRow.qntQuadros ?? planoRow['qntQuadros']);
-                    }
-                }
+                const limiteRaw = await limitePromise;
                 if (limiteRaw != null && String(limiteRaw).trim() !== '') {
                     const limite = Number(limiteRaw);
                     if (!Number.isNaN(limite) && limite >= 0) {
@@ -4297,7 +4278,7 @@
 
                 // Guardar quadros em memória para filtros/ordenação
                 window.crudQuadrosListaBase = Array.isArray(quadrosArray) ? quadrosArray.slice() : [];
-                carregarMetricasCrm(contaId);
+                carregarMetricasCrm(contaId, metricasPromise);
                 aplicarFiltrosOrdenacao(limiteAtingido);
 
                 quadrosGrid.style.display = 'grid';
@@ -4321,6 +4302,36 @@
                     emptyState.style.display = 'none';
                 }
             }
+        }
+
+        /** Limite de quadros do plano (view + fallback em SAAS_Contas/SAAS_Planos). */
+        async function obterLimiteQuadrosPlano(contaId) {
+            const { data: usuarioPlano, error: planoError } = await window.supabase
+                .from('vw_Contas_Com_Plano')
+                .select('plano_qntQuadros, total_quadros')
+                .eq('id', contaId)
+                .maybeSingle();
+
+            let limiteRaw = usuarioPlano && (
+                usuarioPlano.plano_qntQuadros ??
+                usuarioPlano.planoQntQuadros
+            );
+            if (limiteRaw == null && !planoError) {
+                const { data: contaRow } = await window.supabase
+                    .from('SAAS_Contas')
+                    .select('plano, status')
+                    .eq('id', contaId)
+                    .maybeSingle();
+                if (contaRow && contaRow.status === true && contaRow.plano != null) {
+                    const { data: planoRow } = await window.supabase
+                        .from('SAAS_Planos')
+                        .select('"qntQuadros"')
+                        .eq('id', contaRow.plano)
+                        .maybeSingle();
+                    limiteRaw = planoRow && (planoRow.qntQuadros ?? planoRow['qntQuadros']);
+                }
+            }
+            return limiteRaw;
         }
 
         function formatarData(dataString) {
@@ -4377,15 +4388,16 @@
             spanAgend.textContent = agend.toLocaleString('pt-BR');
         }
 
-        async function carregarMetricasCrm(contaId) {
+        /** `pendente`: a mesma chamada já iniciada (carregarQuadros dispara junto com a lista). */
+        async function carregarMetricasCrm(contaId, pendente) {
             if (!contaId || !window.supabase) {
                 aplicarMetricasCrmUI(null);
                 return;
             }
             try {
-                const { data, error } = await window.supabase.rpc('get_crm_resumo_metricas', {
+                const { data, error } = await (pendente || window.supabase.rpc('get_crm_resumo_metricas', {
                     p_user_id: contaId
-                });
+                }));
                 if (error) {
                     console.warn('Erro ao carregar métricas CRM:', error);
                     aplicarMetricasCrmUI(null);
