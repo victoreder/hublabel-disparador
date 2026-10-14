@@ -118,7 +118,7 @@ function registrarScript(n, local) {
     avisar(`script type="${a.type}" (linha ${n.sourceCodeLocation.startLine}) não é código: revisar`);
     return;
   }
-  scripts.push({ modulo: tipo === 'module', codigo, linha: n.sourceCodeLocation.startLine, local });
+  scripts.push({ modulo: tipo === 'module', codigo, linha: n.sourceCodeLocation.startLine, local, fonte: fonte(n) });
 }
 
 for (const n of filhos(head)) {
@@ -187,7 +187,11 @@ function serializar(n, pre = false) {
   }
   if (n.nodeName === '#comment') return `<!--${n.data}-->`;
   if (!n.tagName) return '';
-  if (n.tagName === 'script') return '';
+  if (n.tagName === 'script') {
+    // Script dentro de outro elemento (não direto no <body>): entra na lógica, na ordem do documento.
+    registrarScript(n, 'body');
+    return '';
+  }
   if (n.tagName === 'style') {
     estilosBody.push(conteudo(n));
     return '';
@@ -232,8 +236,13 @@ function serializarFilhos(n, nivel) {
       const a = attrs(c);
       const ativo = achar(c, (x) => x.tagName === 'a' && /(^|\s)active(\s|$)/.test(attrs(x).class ?? ''));
       let idAtivo = ativo ? attrs(ativo)['data-menu-id'] : '';
-      if (ativo && !idAtivo) idAtivo = /Dashboard/.test(fonte(ativo)) ? 'dashboard' : '';
-      out.push(`<AppSidebar ativo="${idAtivo}"${a.id ? ` sidebar-id="${a.id}"` : ''} />`);
+      if (ativo && !idAtivo) {
+        if (/(^|\s)menu-item-admin(\s|$)/.test(attrs(ativo).class ?? '')) idAtivo = 'adminpannel';
+        else idAtivo = /Dashboard/.test(fonte(ativo)) ? 'dashboard' : '';
+      }
+      const sair = achar(c, (x) => x.tagName === 'a' && /(^|\s)logout-item(\s|$)/.test(attrs(x).class ?? ''));
+      const sairId = sair && !attrs(sair).onclick ? attrs(sair).id : null;
+      out.push(`<AppSidebar ativo="${idAtivo}"${a.id ? ` sidebar-id="${a.id}"` : ''}${sairId ? ` logout-id="${sairId}"` : ''} />`);
       continue;
     }
     if (c.tagName) {
@@ -261,7 +270,6 @@ if (!temSidebar) template = template.replace(/<AppSidebar[^>]*\/>/g, '');
 const ESTRANHOS_NO_MODULO = [
   [/document\.currentScript/, 'document.currentScript (é null num módulo)'],
   [/document\.write\s*\(/, 'document.write'],
-  [/document\.readyState/, 'document.readyState (num módulo o documento já foi lido)'],
   [/arguments\.callee/, 'arguments.callee (proibido em módulo)'],
 ];
 
@@ -326,7 +334,16 @@ function analisar(s) {
   return { ast, declarados, livres, implicitas, blocos, thisNoTopo };
 }
 
-const codigos = scripts.filter((s) => !s.externo && !s.tailwindConfig);
+// Script comum do <head> antes de um script externo mantido (ex.: window.fbAsyncInit antes do SDK
+// do Facebook): continua no index.html, na mesma posição, para rodar antes dele.
+const externoMantido = scripts.findIndex((s) => s.externo && s.tipo === 'externo' && s.local === 'head');
+for (const [i, sc] of scripts.entries()) {
+  if (externoMantido >= 0 && i < externoMantido && !sc.externo && !sc.modulo && !sc.tailwindConfig && sc.local === 'head') {
+    sc.noIndex = true;
+    avisar(`script do <head> (linha ${sc.linha}) ficou no index.html, antes do script externo`);
+  }
+}
+const codigos = scripts.filter((s) => !s.externo && !s.tailwindConfig && !s.noIndex);
 for (const s of codigos) {
   try {
     Object.assign(s, analisar(s));
@@ -397,7 +414,7 @@ for (const s of codigos) {
     continue;
   }
   for (const [re, desc] of ESTRANHOS_NO_MODULO) if (re.test(s.codigo)) avisar(`${base}: usa ${desc}`);
-  if (s.blocos.length) avisar(`${base}: função declarada dentro de bloco: ${s.blocos.join(', ')}`);
+  if (s.blocos.length && !s.modulo) avisar(`${base}: função declarada dentro de bloco: ${s.blocos.join(', ')}`);
   if (s.thisNoTopo) avisar(`${base}: "this" fora de função (era window; num módulo é undefined)`);
 
   let texto = s.codigo;
@@ -430,6 +447,8 @@ for (const s of codigos) {
   const importar = [];
   if (expor.length) importar.push('exporNoWindow');
   if (implicitas.length) importar.push('globaisImplicitas');
+  const usaReadyState = /document\.readyState/.test(texto);
+  if (usaReadyState) importar.push('documentoCarregando', 'documentoCarregado');
   if (importar.length) cabecalho.push(`import { ${importar.join(', ')} } from '@/nucleo/legado.js';`);
   cabecalho.push(...compartilhados.imports);
   if (cabecalho.length) cabecalho.push('');
@@ -448,7 +467,12 @@ for (const s of codigos) {
     }
     cabecalho.push('});', '');
   }
-  arquivos.push({ nome: `${base}.js`, texto: `${cabecalho.join('\n')}${desindentar(texto).trim()}\n`, modulo: false });
+  if (usaReadyState) {
+    cabecalho.push("// Enquanto este código roda, document.readyState é 'loading' (como no <script> do HTML antigo).");
+    cabecalho.push('documentoCarregando();', '');
+  }
+  const rodape = usaReadyState ? '\n\ndocumentoCarregado();' : '';
+  arquivos.push({ nome: `${base}.js`, texto: `${cabecalho.join('\n')}${desindentar(texto).trim()}${rodape}\n`, modulo: false });
 }
 
 /**
@@ -548,6 +572,7 @@ const indexHtml = `<!DOCTYPE html>
 <html${Object.entries(htmlAttrs).map(([k, v]) => ` ${k}="${escAttr(v)}"`).join('')}>
 <head>
     ${headLinhas.join('\n    ')}
+${scripts.filter((s) => s.noIndex).map((s) => `    ${s.fonte.trim()}`).join('\n')}
 ${externosMantidos.filter((s) => s.local === 'head').map((s) => `    ${montarTagScript(s.attrs)}`).join('\n')}
 </head>
 <body${Object.entries(atributosBody).map(([k, v]) => ` ${k}="${escAttr(v)}"`).join('')}>

@@ -1,4 +1,4 @@
-import { exporNoWindow } from '@/nucleo/legado.js';
+import { exporNoWindow, documentoCarregando, documentoCarregado } from '@/nucleo/legado.js';
 import { navigateToPage, verificarMostrarMenuAdmin, normalizeMenuOcultarId, applyMenuOcultarClasses, initMenuOcultar, clearMenuOcultarCache } from '@/nucleo/menu.js';
 import { getCookie, setCookie } from '@/nucleo/cookies.js';
 
@@ -84,6 +84,9 @@ exporNoWindow({
     get initDarkMode() { return initDarkMode; }, set initDarkMode(v) { initDarkMode = v; },
     get applyTheme() { return applyTheme; }, set applyTheme(v) { applyTheme = v; },
 });
+
+// Enquanto este código roda, document.readyState é 'loading' (como no <script> do HTML antigo).
+documentoCarregando();
 // Variáveis globais
 let secureUserId = null;
 let dashboardData = {};
@@ -1962,8 +1965,12 @@ async function inicializarPagina() {
     await carregarDashboard();
 }
 
-// Executar quando o DOM estiver pronto (depois do cliente do Supabase, criado em supabase.js)
-document.addEventListener('DOMContentLoaded', inicializarPagina);
+// Executar quando o DOM estiver pronto
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', inicializarPagina);
+} else {
+    inicializarPagina();
+}
 
 
 
@@ -2258,3 +2265,5 @@ function applyTheme(isDarkMode) {
 // getCookie: web/nucleo/cookies.js
 
 // setCookie: web/nucleo/cookies.js
+
+documentoCarregado();

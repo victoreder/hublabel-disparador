@@ -12,6 +12,8 @@ defineProps({
   ativo: { type: String, default: '' },
   /** id do <div class="sidebar"> que o código da tela procura (algumas usam 'sidebar', outras 'sidebarEl'). */
   sidebarId: { type: String, default: null },
+  /** Tela que liga o "Sair" pelo id (o painel admin): o item sai com esse id e sem onclick. */
+  logoutId: { type: String, default: null },
 });
 
 const BACK = '__HUB_BACK_URL__';
@@ -62,7 +64,15 @@ const onclickDe = (id) => `navigateToPage('${BACK}/${id}')`;
                     <span class="menu-text">{{ item.texto }}</span>
                 </a>
                 </template>
-                <a href="#" id="menu-item-admin" class="menu-item menu-item-admin" style="display: none;" onclick="if(typeof navigateToPage==='function'){navigateToPage('__HUB_BACK_URL__/adminpannel');return false;}">
+                <!-- No próprio painel admin o item fica ativo e sempre visível; nas outras telas aparece só para o super admin. -->
+                <a v-if="ativo === 'adminpannel'" href="#" class="menu-item menu-item-admin active">
+                    <span class="menu-icon">
+                        <span class="material-symbols-rounded" aria-hidden="true">admin_panel_settings</span>
+                    </span>
+                    <span class="menu-text">Administração</span>
+                    <span class="menu-badge-admin">Admin</span>
+                </a>
+                <a v-else href="#" id="menu-item-admin" class="menu-item menu-item-admin" style="display: none;" onclick="if(typeof navigateToPage==='function'){navigateToPage('__HUB_BACK_URL__/adminpannel');return false;}">
                     <span class="menu-icon">
                         <span class="material-symbols-rounded" aria-hidden="true">admin_panel_settings</span>
                     </span>
@@ -93,7 +103,7 @@ const onclickDe = (id) => `navigateToPage('${BACK}/${id}')`;
                         <span class="slider"></span>
                     </label>
                 </div>
-                <a href="#" class="menu-item logout-item" onclick="logout()">
+                <a href="#" class="menu-item logout-item" :id="logoutId || undefined" :onclick="logoutId ? undefined : 'logout()'">
                     <span class="menu-icon">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>

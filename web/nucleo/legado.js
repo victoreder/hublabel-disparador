@@ -31,3 +31,20 @@ export function globaisImplicitas(...nomes) {
     if (!(nome in window)) window[nome] = undefined;
   }
 }
+
+/**
+ * O <script> comum rodava no meio da leitura do HTML: `document.readyState` era 'loading' e o
+ * código esperava o DOMContentLoaded. O módulo roda com o documento já lido; entre
+ * `documentoCarregando()` e `documentoCarregado()` a tela vê 'loading', como antes.
+ */
+export function documentoCarregando() {
+  try {
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'loading' });
+  } catch (error) {
+    console.warn('[telas] readyState', error);
+  }
+}
+
+export function documentoCarregado() {
+  delete document.readyState;
+}

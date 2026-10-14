@@ -41,6 +41,16 @@ const STORAGE_KEY = 'sb-127-auth-token';
 /** Telas abertas sem sessão (são as de login/cadastro/textos públicos). */
 const SEM_SESSAO = new Set(['login', 'cadastrar', 'redefinir-senha', 'termos-de-uso', 'politica-de-privacidade']);
 
+/**
+ * --vue: diferenças de propósito entre o HTML antigo e a tela em Vue (o menu lateral virou um
+ * componente só e as cópias que tinham saído diferentes ficaram iguais às outras telas).
+ * linhasDeTexto: linhas que só a versão em Vue tem; pixels: máximo de pixels diferentes.
+ */
+const DIFERENCAS_ACEITAS = {
+  // O item "Administração" do menu tinha um ícone de cifrão (cópia errada); agora é o das outras telas.
+  contatos: { linhasDeTexto: ['admin_panel_settings'], pixels: 400 },
+};
+
 /** Parâmetros na URL de telas que precisam deles para abrir. */
 const QUERY_TELA = { 'crm-etapas': '?quadroId=1' };
 const urlTela = (backUrl, slug) => `${backUrl}/${slug}${QUERY_TELA[slug] ?? ''}`;
@@ -58,6 +68,8 @@ const modoMobile = args.includes('--mobile');
 // dela) e compara, a cada clique, as chamadas ao banco, os erros, o texto e a URL.
 const modoExplorar = args.includes('--explorar');
 const LIMITE_CLIQUES = Number(process.env.EXPLORAR_LIMITE || 80);
+// --menu: clica em cada item do menu lateral (no celular, abre o menu antes) e compara para onde a tela foi.
+const modoMenu = args.includes('--menu');
 const nomes = args.filter((a) => !a.startsWith('--'));
 const telas = nomes.length ? nomes : todas;
 
@@ -295,6 +307,34 @@ function scriptMarcar(alvo) {
   return false;
 }
 
+/** Itens do menu lateral: navega por cada um a partir da tela aberta do zero. */
+async function testarMenu({ page, supa, url }) {
+  const itens = await page
+    .evaluate(() =>
+      [...document.querySelectorAll('.sidebar .menu-item')]
+        .filter((el) => !el.classList.contains('theme-toggle-item'))
+        .map((el, i) => ({ i, texto: (el.querySelector('.menu-text')?.textContent || '').trim(), visivel: getComputedStyle(el).display !== 'none' })),
+    )
+    .catch(() => []);
+  const passos = [];
+  for (const item of itens) {
+    const t = Date.now();
+    await page.goto(url, { waitUntil: 'load', timeout: 60_000 }).catch(() => {});
+    await esperarQuieto(supa, t, { quietoMs: 800 });
+    if (modoMobile) {
+      await page.locator('#mobileMenuToggle').click({ timeout: 2000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    }
+    const alvo = page.locator('.sidebar .menu-item:not(.theme-toggle-item)').nth(item.i);
+    const antes = page.url();
+    const r = await (modoMobile ? alvo.tap({ timeout: 2500 }) : alvo.click({ timeout: 2500 })).then(() => 'ok', (e) => `falhou: ${e.message.split('\n')[0].slice(0, 80)}`);
+    await page.waitForURL((u) => u.href !== antes, { timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    passos.push({ chave: item.texto, resultado: r.startsWith('ok') ? 'ok' : 'falhou', url: page.url().replace(/^https?:\/\/[^/]+/, '').replace(/#$/, ''), chamadas: [], erros: [], texto: '' });
+  }
+  return passos;
+}
+
 async function explorar({ page, supa, erros, consoleErros, url }) {
   const passos = [];
   const chaves = (await page.evaluate(scriptClicaveis).catch(() => [])).slice(0, LIMITE_CLIQUES);
@@ -328,7 +368,18 @@ async function explorar({ page, supa, erros, consoleErros, url }) {
       await page.waitForTimeout(250);
       await esperarQuieto(supa, Date.now(), { quietoMs: 800, maxMs: 10_000 });
     }
-    const texto = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+    // Sem os toasts: aparecem e somem por tempo, e qual está na tela no momento varia até entre duas
+    // aberturas do mesmo HTML.
+    const texto = await page
+      .evaluate(() => {
+        const toasts = [...document.querySelectorAll('[id*="toast" i], [class*="toast" i]')].filter((el) => !el.closest('.sidebar'));
+        const antes = toasts.map((el) => el.style.display);
+        toasts.forEach((el) => { el.style.display = 'none'; });
+        const t = document.body?.innerText ?? '';
+        toasts.forEach((el, i) => { el.style.display = antes[i]; });
+        return t;
+      })
+      .catch(() => '');
     passos.push({
       chave,
       resultado,
@@ -342,7 +393,16 @@ async function explorar({ page, supa, erros, consoleErros, url }) {
   return passos;
 }
 
-function compararPassos(a, b) {
+function primeiraLinhaDiferente(x, y) {
+  const la = x.split('\n');
+  const lb = y.split('\n');
+  for (let i = 0; i < Math.max(la.length, lb.length); i++) {
+    if (la[i] !== lb[i]) return `linha ${i}: "${(la[i] ?? '').slice(0, 80)}" → "${(lb[i] ?? '').slice(0, 80)}"`;
+  }
+  return '';
+}
+
+function compararPassos(a, b, normalizarTexto = (t) => t) {
   const difs = [];
   const n = Math.max(a?.length ?? 0, b?.length ?? 0);
   for (let i = 0; i < n; i++) {
@@ -359,7 +419,7 @@ function compararPassos(a, b) {
     if (ch.soA.length || ch.soB.length) d.push(`chamadas: -[${ch.soA.join(' ; ')}] +[${ch.soB.join(' ; ')}]`);
     const er = diferenca(x.erros, y.erros);
     if (er.soB.length) d.push(`erros novos: ${er.soB.join(' ; ')}`);
-    if (x.texto !== y.texto) d.push('texto diferente');
+    if (normalizarTexto(x.texto) !== normalizarTexto(y.texto)) d.push(`texto diferente (${primeiraLinhaDiferente(normalizarTexto(x.texto), normalizarTexto(y.texto))})`);
     if (d.length) difs.push({ passo: i, chave: x.chave, diferencas: d });
   }
   return difs;
@@ -482,7 +542,11 @@ async function abrir(browser, backUrl, slug) {
     cenario = { chamadas: supa.chamadas.slice(antes), ms: Date.now() - t0, etapas };
   }
   const verificacao = cen?.verificar ? await cen.verificar({ page }).catch((e) => ({ ok: false, detalhe: e.message })) : null;
-  const passos = modoExplorar ? await explorar({ page, supa, erros, consoleErros, url: urlTela(backUrl, slug) }) : null;
+  const passos = modoExplorar
+    ? await explorar({ page, supa, erros, consoleErros, url: urlTela(backUrl, slug) })
+    : modoMenu
+      ? await testarMenu({ page, supa, url: urlTela(backUrl, slug) })
+      : null;
   if (process.env.DEBUG_TELAS) console.log(`  [tempo] quieto ${Date.now() - inicio} ms (${supa.chamadas.length} chamadas)`);
   await page.waitForTimeout(300);
 
@@ -743,7 +807,9 @@ try {
     const erros = diferenca(a.erros, b.erros);
     const chamadas = diferenca(a.chamadas.map(chamadaStr), b.chamadas.map(chamadaStr));
     const png = compararPng(a.png, b.png, slug);
-    const textoIgual = a.texto === b.texto;
+    const aceitas = modoVue ? DIFERENCAS_ACEITAS[slug] : null;
+    const semAceitas = (t) => (aceitas?.linhasDeTexto ? t.split('\n').filter((l) => !aceitas.linhasDeTexto.includes(l.trim())).join('\n') : t);
+    const textoIgual = semAceitas(a.texto) === semAceitas(b.texto);
     // Com --base as telas mudaram de propósito (ex.: menos consultas): chamadas só são relatadas.
     // Cenário que corrige um bug muda a tela de propósito: vale a verificação da versão nova.
     let ok = b.mudaComportamento
@@ -751,12 +817,12 @@ try {
       : erros.soB.length === 0 &&
         textoIgual &&
         a.urlFinal === b.urlFinal &&
-        png.razao < 0.001 &&
+        (png.razao < 0.001 || (aceitas?.pixels != null && png.pixels <= aceitas.pixels)) &&
         (baseRef != null || chamadas.soB.length === 0) &&
         (b.verificacao == null || b.verificacao.ok === true);
     // --vue: a tela nova tem que ter saído mesmo em Vue (build presente e chave ligada).
     if (modoVue && !b.emVue) ok = false;
-    const difsPassos = modoExplorar ? compararPassos(a.passos, b.passos) : [];
+    const difsPassos = modoExplorar || modoMenu ? compararPassos(a.passos, b.passos, semAceitas) : [];
     if (difsPassos.length) ok = false;
     if (!ok) falhas += 1;
     const linha = {
@@ -817,6 +883,10 @@ try {
     if (a.verificacao || b.verificacao) {
       console.log(`      verificação original:  ${a.verificacao?.ok ? 'ok' : 'NÃO'} (${a.verificacao?.detalhe})`);
       console.log(`      verificação otimizado: ${b.verificacao?.ok ? 'ok' : 'NÃO'} (${b.verificacao?.detalhe})`);
+    }
+    if (modoMenu) {
+      console.log(`      menu: ${a.passos?.map((p) => `${p.chave}→${p.url.split('/').pop() || '/'}`).join(', ')}`);
+      for (const d of difsPassos.slice(0, 15)) console.log(`      item ${d.passo} ${d.chave ?? ''}: ${(d.diferencas ?? [d.tipo, d.original, d.novo]).join(' | ')}`);
     }
     if (modoExplorar) {
       console.log(`      explorar: ${a.passos?.length ?? 0} cliques (${a.passos?.filter((p) => p.chamadas.length).length ?? 0} com chamadas ao banco), ${difsPassos.length} diferença(s)`);
