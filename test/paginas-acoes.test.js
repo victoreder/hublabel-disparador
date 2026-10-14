@@ -445,19 +445,22 @@ test('popup de nova senha: vai nas telas do sistema, não no login', async () =>
   assert.match(loginHtml, /hub_trocar_senha/);
 });
 
-test('aviso de nova versão: vai nas telas do sistema, não no login nem na própria /atualizar', async () => {
+test('aviso de nova versão: vai nas telas do sistema e leva para a aba Atualizações do admin', async () => {
   const { ROTAS_PROTEGIDAS, NIVEL } = await import('../src/inbound/auth/autenticar.js');
   const cfg = { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' };
   const dashboard = await telaCompleta('dashboard', cfg);
   const loginHtml = await telaCompleta('login', cfg);
-  const atualizar = await telaCompleta('atualizar', cfg);
+  const admin = await telaCompleta('adminpannel', cfg);
   assert.match(dashboard, /hubAvisoVersao/);
   assert.match(dashboard, /https:\/\/painel\.cliente\.com\/sistema\/versao/);
-  assert.match(dashboard, /https:\/\/painel\.cliente\.com\/atualizar/);
+  assert.match(dashboard, /https:\/\/painel\.cliente\.com\/adminpannel#atualizacoes/);
   assert.doesNotMatch(loginHtml, /hubAvisoVersao/);
-  assert.doesNotMatch(atualizar, /hubAvisoVersao/);
-  assert.match(atualizar, /setup-hublabel\.sh/);
-  assert.doesNotMatch(atualizar, /__HUB_[A-Z_]+__/);
+  // Aba Atualizações: consulta a versão ao entrar e ensina a rodar o setup.
+  assert.match(admin, /id="atualizacoes-tab"/);
+  assert.match(admin, /id="atualizacoes-content"/);
+  assert.match(admin, /https:\/\/painel\.cliente\.com\/sistema\/versao/);
+  assert.match(admin, /setup-hublabel\.sh/);
+  assert.match(admin, /#atualizacoes/);
   // Menu lateral: versão da imagem (não mais a tabela SAAS_Versao).
   assert.match(dashboard, /Versão atual: dev</);
   assert.doesNotMatch(dashboard, /SAAS_Versao/);

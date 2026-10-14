@@ -9274,6 +9274,41 @@
             font-size: 0.8rem;
         }
 
+        /* Aba Atualizações */
+        .atz-tab-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; margin-left: 0.15rem; }
+        .atz-tab-dot[hidden] { display: none; }
+        .atz-versoes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+        .atz-versao { border: 1px solid #e2e8f0; border-radius: 1rem; padding: 0.9rem 1rem; }
+        .atz-versao span { display: block; font-size: 0.7rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; }
+        .atz-versao strong { display: block; font-size: 1.4rem; font-weight: 800; color: #0f172a; margin-top: 0.15rem; }
+        .atz-versao.is-nova { border-color: #__HUB_COR__; background: rgba(__HUB_COR_RGB__, 0.08); }
+        .atz-versao.is-nova strong { color: #__HUB_COR__; }
+        .atz-status { margin: 0.9rem 0 0; font-size: 0.875rem; font-weight: 600; color: #64748b; }
+        .atz-status.is-ok { color: #16a34a; }
+        .atz-status.is-nova { color: #__HUB_COR__; }
+        .atz-verificado { margin: 0.25rem 0 0; font-size: 0.75rem; color: #94a3b8; }
+        .atz-verificado[hidden], #atz-card-novidades[hidden] { display: none; }
+        .atz-novidades { list-style: none; margin: 0; padding: 0; }
+        .atz-novidades li { padding: 0.6rem 0; border-top: 1px solid #f1f5f9; font-size: 0.875rem; color: #334155; }
+        .atz-novidades li:first-child { border-top: 0; }
+        .atz-novidades b { font-weight: 800; margin-right: 0.4rem; color: #0f172a; }
+        .atz-novidades small { color: #94a3b8; margin-left: 0.4rem; }
+        .atz-passos { list-style: none; counter-reset: atz; margin: 0; padding: 0; }
+        .atz-passos > li { counter-increment: atz; position: relative; padding-left: 2.6rem; margin-bottom: 1.1rem; font-size: 0.9rem; font-weight: 600; color: #0f172a; }
+        .atz-passos > li:last-child { margin-bottom: 0; }
+        .atz-passos > li::before { content: counter(atz); position: absolute; left: 0; top: -0.1rem; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: rgba(__HUB_COR_RGB__, 0.12); color: #__HUB_COR__; font-weight: 800; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; }
+        .atz-passos p { margin: 0.2rem 0 0; font-weight: 400; font-size: 0.85rem; color: #64748b; }
+        .atz-comando { display: flex; margin-top: 0.6rem; border-radius: 0.75rem; overflow: hidden; background: #0f172a; }
+        .atz-comando code { flex: 1; min-width: 0; padding: 0.75rem 0.9rem; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; font-weight: 400; white-space: nowrap; overflow-x: auto; }
+        .atz-comando button { flex: none; border: 0; padding: 0 1rem; cursor: pointer; background: #__HUB_COR__; color: #fff; font-weight: 700; font-size: 0.8rem; }
+        .atz-opcao { display: inline-block; padding: 0 0.45rem; border-radius: 0.4rem; background: rgba(__HUB_COR_RGB__, 0.12); color: #__HUB_COR__; font-weight: 800; }
+        .atz-aviso { margin: 1rem 0 0; font-size: 0.8rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 0.75rem; padding: 0.7rem 0.9rem; }
+        @media (max-width: 520px) { .atz-versoes { grid-template-columns: 1fr; } }
+        body.dark-mode .atz-versao { border-color: #334155; }
+        body.dark-mode .atz-versao strong, body.dark-mode .atz-passos > li, body.dark-mode .atz-novidades b { color: #f8fafc; }
+        body.dark-mode .atz-novidades li { border-color: #334155; color: #cbd5e1; }
+        body.dark-mode .atz-aviso { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.3); color: #fcd34d; }
+
         body.dark-mode .personalizacao-title { color: #f8fafc; }
         body.dark-mode .personalizacao-subtitle { color: #94a3b8; }
         body.dark-mode .personalizacao-save-btn { background: #__HUB_COR__; color: #052e16; }
@@ -10304,6 +10339,11 @@
                                 <i class="fa-solid fa-laptop-code" aria-hidden="true"></i>
                                 Página de Vendas
                             </button>
+                            <button type="button" id="atualizacoes-tab" class="nav-tab">
+                                <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+                                Atualizações
+                                <span id="atualizacoes-tab-dot" class="atz-tab-dot" hidden title="Nova versão disponível"></span>
+                            </button>
                         </div>
                     </nav>
                 </div>
@@ -10935,6 +10975,72 @@
                                 <li>Depois, para os usuários usarem UazAPI, vá em <strong>Planos</strong>, edite o plano desejado (ou crie um novo) e selecione <strong>UazAPI</strong> em API não oficial.</li>
                             </ol>
                         </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Atualizações: versão instalada x mais recente (servidor de licenças) e como atualizar -->
+            <div id="atualizacoes-content" class="tab-content">
+                <div class="personalizacao-wrap">
+                    <div class="personalizacao-head">
+                        <div>
+                            <h2 class="personalizacao-title">Atualizações</h2>
+                            <p class="personalizacao-subtitle">Novas versões trazem correções e novidades. A atualização mantém seus dados, conexões e configurações.</p>
+                        </div>
+                        <button type="button" id="atz-verificar-btn" class="personalizacao-save-btn">
+                            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+                            Verificar agora
+                        </button>
+                    </div>
+
+                    <section class="personalizacao-card" style="max-width: 720px;">
+                        <h3 class="personalizacao-card-kicker">
+                            <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
+                            Sua versão
+                        </h3>
+                        <div class="atz-versoes">
+                            <div class="atz-versao"><span>Instalada</span><strong id="atz-atual">—</strong></div>
+                            <div class="atz-versao" id="atz-caixa-ultima"><span>Mais recente</span><strong id="atz-ultima">—</strong></div>
+                        </div>
+                        <p class="atz-status" id="atz-status">Verificando...</p>
+                        <p class="atz-verificado" id="atz-verificado" hidden></p>
+                    </section>
+
+                    <section class="personalizacao-card" id="atz-card-novidades" style="max-width: 720px;" hidden>
+                        <h3 class="personalizacao-card-kicker">
+                            <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+                            O que mudou
+                        </h3>
+                        <ul class="atz-novidades" id="atz-novidades"></ul>
+                    </section>
+
+                    <section class="personalizacao-card" style="max-width: 720px;">
+                        <h3 class="personalizacao-card-kicker">
+                            <i class="fa-solid fa-terminal" aria-hidden="true"></i>
+                            Como atualizar
+                        </h3>
+                        <ol class="atz-passos">
+                            <li>
+                                Acesse a sua VPS pelo terminal (SSH)
+                                <p>Use o mesmo acesso da instalação, por exemplo <code>ssh root@IP-DA-SUA-VPS</code>, ou o terminal do painel da sua hospedagem.</p>
+                            </li>
+                            <li>
+                                Rode o comando do setup
+                                <div class="atz-comando">
+                                    <code id="atz-comando-setup">bash &lt;(curl -sSL https://raw.githubusercontent.com/victoreder/setup-hublabel/main/setup-hublabel.sh)</code>
+                                    <button type="button" id="atz-copiar">Copiar</button>
+                                </div>
+                            </li>
+                            <li>
+                                Escolha a opção <span class="atz-opcao">1</span> Atualizar para a versão mais nova
+                                <p>O setup encontra a sua instalação, baixa a versão nova e reinicia o sistema. Leva poucos minutos.</p>
+                            </li>
+                            <li>
+                                Pronto
+                                <p>Volte nesta aba e clique em <strong>Verificar agora</strong>: a versão instalada deve mostrar a mais recente.</p>
+                            </li>
+                        </ol>
+                        <p class="atz-aviso">Durante a atualização o sistema fica fora do ar por alguns instantes. Prefira um horário sem disparos em andamento.</p>
                     </section>
                 </div>
             </div>
@@ -16590,6 +16696,90 @@
         const EMAILS_TAB_BLOCKED = false;
 
         // Função para alternar entre abas
+        // ---------- Aba Atualizações ----------
+        // GET /sistema/versao consulta o servidor de licenças na hora (no máximo 1x por minuto).
+        let atualizacoesCarregando = false;
+        async function carregarAtualizacoes() {
+            if (atualizacoesCarregando) return;
+            atualizacoesCarregando = true;
+            const btn = document.getElementById('atz-verificar-btn');
+            const status = (msg, classe) => {
+                const el = document.getElementById('atz-status');
+                if (!el) return;
+                el.textContent = msg;
+                el.className = 'atz-status' + (classe ? ' ' + classe : '');
+            };
+            const texto = (id, valor) => { const el = document.getElementById(id); if (el) el.textContent = valor; };
+            if (btn) btn.disabled = true;
+            status('Verificando...');
+            try {
+                const r = await fetch('__HUB_BACK_URL__/sistema/versao');
+                const v = r.ok ? await r.json() : null;
+                if (!v) { status('Não foi possível verificar a versão agora.'); return; }
+                texto('atz-atual', v.atual || '—');
+                texto('atz-ultima', v.ultima || '—');
+                const dot = document.getElementById('atualizacoes-tab-dot');
+                if (dot) dot.hidden = !v.disponivel;
+                const caixa = document.getElementById('atz-caixa-ultima');
+                if (caixa) caixa.classList.toggle('is-nova', !!v.disponivel);
+
+                const verificado = document.getElementById('atz-verificado');
+                if (verificado && v.verificadoEm) {
+                    const quando = new Date(v.verificadoEm);
+                    verificado.textContent = 'Última verificação: ' + quando.toLocaleDateString('pt-BR') + ' às ' +
+                        quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                    verificado.hidden = false;
+                }
+
+                const lista = document.getElementById('atz-novidades');
+                const cardNovidades = document.getElementById('atz-card-novidades');
+                if (lista) lista.innerHTML = '';
+                (v.disponivel ? v.novidades || [] : []).forEach((n) => {
+                    const li = document.createElement('li');
+                    const b = document.createElement('b');
+                    b.textContent = n.versao;
+                    li.appendChild(b);
+                    li.appendChild(document.createTextNode(n.notas || 'Melhorias e correções.'));
+                    if (n.publicadaEm) {
+                        const small = document.createElement('small');
+                        small.textContent = new Date(n.publicadaEm).toLocaleDateString('pt-BR');
+                        li.appendChild(small);
+                    }
+                    lista?.appendChild(li);
+                });
+                if (cardNovidades) cardNovidades.hidden = !(lista && lista.children.length);
+
+                if (!v.ultima) {
+                    status('Não foi possível consultar a versão mais recente agora' + (v.erro ? ' (' + v.erro + ').' : '.'));
+                } else if (v.disponivel) {
+                    status('Há uma versão nova para instalar. Siga os passos abaixo.', 'is-nova');
+                } else {
+                    status('Você já está na versão mais recente.', 'is-ok');
+                }
+            } catch (e) {
+                status('Não foi possível verificar a versão agora.');
+            } finally {
+                atualizacoesCarregando = false;
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function copiarComandoAtualizacao() {
+            const botao = document.getElementById('atz-copiar');
+            const comando = document.getElementById('atz-comando-setup')?.textContent || '';
+            const feito = () => { botao.textContent = 'Copiado!'; setTimeout(() => { botao.textContent = 'Copiar'; }, 1800); };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(comando).then(feito).catch(() => {});
+                return;
+            }
+            const area = document.createElement('textarea');
+            area.value = comando;
+            document.body.appendChild(area);
+            area.select();
+            try { document.execCommand('copy'); feito(); } catch (e) {}
+            area.remove();
+        }
+
         function switchTab(tabName) {
             // Remove active de todas as abas
             document.querySelectorAll('.nav-tab').forEach(tab => {
@@ -16629,6 +16819,8 @@
                 }
             } else if (tabName === 'pv') {
                 carregarPaginaVendas();
+            } else if (tabName === 'atualizacoes') {
+                carregarAtualizacoes();
             } else if (tabName === 'emails') {
                 const comingSoon = document.getElementById('emails-coming-soon');
                 const tabContent = document.getElementById('emails-tab-content');
@@ -19650,6 +19842,9 @@
             document.getElementById('clientes-tab').addEventListener('click', () => switchTab('clientes'));
             document.getElementById('planos-tab').addEventListener('click', () => switchTab('planos'));
             document.getElementById('pv-tab').addEventListener('click', () => switchTab('pv'));
+            document.getElementById('atualizacoes-tab')?.addEventListener('click', () => switchTab('atualizacoes'));
+            document.getElementById('atz-verificar-btn')?.addEventListener('click', carregarAtualizacoes);
+            document.getElementById('atz-copiar')?.addEventListener('click', copiarComandoAtualizacao);
             document.getElementById('personalizacao-tab')?.addEventListener('click', () => switchTab('personalizacao'));
             document.getElementById('api-oficial-tab')?.addEventListener('click', () => switchTab('api-oficial'));
             document.getElementById('uazapi-tab')?.addEventListener('click', () => switchTab('uazapi'));
@@ -21106,6 +21301,18 @@
                 try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
                 showToast('Bem-vindo! Comece personalizando o nome, a cor, a logo e o favicon do seu sistema.', 'info');
             }
+            // #atualizacoes: vem do cartão "Nova versão disponível" das telas.
+            if (location.hash === '#atualizacoes') {
+                switchTab('atualizacoes');
+                try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+            } else {
+                carregarAtualizacoes();
+            }
+            window.addEventListener('hashchange', function () {
+                if (location.hash !== '#atualizacoes') return;
+                switchTab('atualizacoes');
+                try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+            });
             verificarConfigOpenAIAoCarregar();
             await Promise.all([fetchPlanos(), fetchContas(), loadEmailsData()]);
             // Só volta para o Dashboard se o usuário ainda estiver nele (antes forçava a

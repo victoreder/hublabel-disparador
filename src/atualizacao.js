@@ -4,13 +4,13 @@ import { logger } from './logger.js';
 /*
  * Aviso de atualização (igual ao n8n): o sistema não se atualiza sozinho, só pergunta ao
  * servidor de licenças qual é a última versão publicada e mostra o aviso ao super admin.
- * A atualização em si é o setup rodado de novo na VPS (tela /atualizar).
+ * A atualização em si é o setup rodado de novo na VPS (painel admin → aba Atualizações).
  */
 
-const INTERVALO_MS = 60 * 60 * 1000;
+const INTERVALO_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 15_000;
-// Abrir a tela /atualizar consulta de novo se a última consulta tem mais que isso,
-// em vez de esperar a verificação automática (1 h).
+// Abrir a aba Atualizações do painel admin consulta de novo se a última consulta tem mais
+// que isso, em vez de esperar a verificação automática (6 h).
 const NOVA_TENTATIVA_MS = 60_000;
 
 let estado = { ultima: null, novidades: [], verificadoEm: null, erro: null };
@@ -86,7 +86,7 @@ async function consultar() {
   }
 }
 
-/** Verifica na subida e a cada 1 h. Rodando do código-fonte (sem servidor embutido) não faz nada. */
+/** Verifica na subida e a cada 6 h. Rodando do código-fonte (sem servidor embutido) não faz nada. */
 export function iniciarVerificacaoAtualizacao() {
   if (timer || !licenseServerUrl()) return;
   verificar();
