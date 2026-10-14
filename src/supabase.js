@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import ws from 'ws';
 import { config } from './config.js';
 import { addBrazilMobileNine, normalizePhone, removeBrazilMobileNine } from './phone.js';
+import { createUazapiClient } from './uazapi/client.js';
 
 /**
  * Chaves novas do Supabase (sb_secret_*) não são JWT.
@@ -1348,6 +1349,23 @@ export async function notificarHumanoWhatsapp({ job, whatsappDestino, mensagem }
     const json = await response.json().catch(() => ({}));
     if (!response.ok || json.error) {
       throw new Error(json.error?.message || 'Falha ao notificar humano via Meta');
+    }
+    return;
+  }
+
+  const provedorApi = String(job.envio?.provedorApi || '').toLowerCase();
+  if (provedorApi === 'uazapi' || job.canal === 'uazapi') {
+    if (!serverUrl || !apikey) {
+      throw new Error('Dados UazAPI ausentes para notificar humano');
+    }
+    const number = String(whatsappDestino).replace(/\D/g, '');
+    if (!number) throw new Error('WhatsApp de destino inválido para notificar humano');
+
+    const client = createUazapiClient({ baseUrl: serverUrl, instanceToken: apikey });
+    try {
+      await client.sendText(number, mensagem);
+    } catch (error) {
+      throw new Error(error?.message || 'Falha ao notificar humano via UazAPI');
     }
     return;
   }
