@@ -3,7 +3,7 @@
  *
  * Pergunta a GET /sistema/versao (com a sessão — ver authScript.js); se houver
  * versão nova e quem está logado é o super admin, mostra um cartão no canto da
- * tela com link para /atualizar. "Agora não" esconde o aviso até sair a próxima
+ * tela com link para a aba Atualizações do painel admin. "Agora não" esconde o aviso até sair a próxima
  * versão. A resposta fica 10 min no sessionStorage para não consultar a cada tela
  * (só quando veio completa: sem a última versão, a próxima tela pergunta de novo).
  */
@@ -11,7 +11,7 @@ export function buildAvisoAtualizacaoScript({ backUrl, sessionKey, cor }) {
   const base = String(backUrl).replace(/\/+$/, '');
   const cfg = JSON.stringify({
     url: `${base}/sistema/versao`,
-    pagina: `${base}/atualizar`,
+    pagina: `${base}/adminpannel#atualizacoes`,
     key: sessionKey,
     cor: `#${cor}`,
   }).replace(/</g, '\\u003c');

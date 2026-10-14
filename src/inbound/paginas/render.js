@@ -177,9 +177,7 @@ async function montarTela(slug, template, replacements, inboundConfig, personali
   );
   if (!TELAS_SEM_TROCA_SENHA.has(slug)) {
     const opcoes = { backUrl: inboundConfig.backUrl, sessionKey: chaveSessaoSupabase(), cor: personalizacao.cor };
-    // A própria tela /atualizar já mostra a versão: sem o cartão de aviso nela.
-    const aviso = slug === 'atualizar' ? '' : buildAvisoAtualizacaoScript(opcoes);
-    html = injectTrocaSenhaScript(html, buildTrocaSenhaScript(opcoes) + aviso);
+    html = injectTrocaSenhaScript(html, buildTrocaSenhaScript(opcoes) + buildAvisoAtualizacaoScript(opcoes));
   }
   if (!otimizacaoLigada()) return { html, assets: [] };
   try {

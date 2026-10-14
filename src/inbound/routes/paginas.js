@@ -86,7 +86,10 @@ export function registerPaginasRoutes(app, { inboundConfig }) {
     }),
   );
 
-  // Aviso "nova versão disponível" e tela /atualizar. Só o super admin (quem cuida da VPS)
+  // Endereço antigo da tela de atualização: agora é a aba Atualizações do painel admin.
+  app.get('/atualizar', (_req, res) => res.redirect(`${inboundConfig.backUrl}/adminpannel#atualizacoes`));
+
+  // Aviso "nova versão disponível" e aba Atualizações do painel admin. Só o super admin (quem cuida da VPS)
   // vê a atualização; os demais recebem só a versão instalada, sem 403 (não conta no jail).
   app.get('/sistema/versao', protegida('/sistema/versao'), (req, res) =>
     responder(res, async () => {
