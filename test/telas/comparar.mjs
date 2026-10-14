@@ -52,6 +52,8 @@ const todas = readdirSync(join(raiz, 'public/pages'))
 const args = process.argv.slice(2);
 const baseRef = args.find((a) => a.startsWith('--base='))?.slice('--base='.length) ?? null;
 const modoVue = args.includes('--vue');
+// --mobile: tela de celular (390x844, toque) e, havendo menu mobile, abre o menu antes da comparação.
+const modoMobile = args.includes('--mobile');
 const nomes = args.filter((a) => !a.startsWith('--'));
 const telas = nomes.length ? nomes : todas;
 
@@ -202,7 +204,8 @@ async function esperarQuieto(supa, inicio, { quietoMs = 1500, maxMs = 20_000 } =
 
 async function abrir(browser, backUrl, slug) {
   const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
+    viewport: modoMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    ...(modoMobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : {}),
     locale: 'pt-BR',
     timezoneId: 'America/Sao_Paulo',
     reducedMotion: 'reduce',
@@ -298,6 +301,13 @@ async function abrir(browser, backUrl, slug) {
 
   // Espera o Supabase ficar quieto (1,5 s sem chamadas novas, no máximo 20 s).
   await esperarQuieto(supa, inicio);
+  if (modoMobile) {
+    const botao = page.locator('#mobileMenuToggle');
+    if (await botao.isVisible().catch(() => false)) {
+      await botao.click().catch((e) => erros.push(`menu mobile: ${e.message.split('\n')[0]}`));
+      await page.waitForTimeout(800);
+    }
+  }
   let cenario = null;
   if (cen?.depois) {
     const antes = supa.chamadas.length;
@@ -363,7 +373,7 @@ function compararPng(a, b, nome) {
   if (ia.width !== ib.width || ia.height !== ib.height) return { razao: 1 };
   const diff = new PNG({ width: ia.width, height: ia.height });
   const n = pixelmatch(ia.data, ib.data, diff.data, ia.width, ia.height, { threshold: 0.1 });
-  if (n > 0) {
+  if (n > 0 || process.env.SALVAR_PNG) {
     writeFileSync(join(saida, `${nome}.original.png`), a);
     writeFileSync(join(saida, `${nome}.otimizado.png`), b);
     writeFileSync(join(saida, `${nome}.diff.png`), PNG.sync.write(diff));

@@ -46,6 +46,8 @@ export default defineConfig({
     supabaseTelas(),
     vue({
       template: {
+        // src/href das telas são URLs de runtime (placeholders, CDNs): não viram import do build.
+        transformAssetUrls: false,
         compilerOptions: {
           // As telas vieram do HTML: espaços entre elementos inline contam no layout.
           whitespace: 'preserve',
@@ -64,6 +66,18 @@ export default defineConfig({
     cssMinify: 'esbuild',
     assetsInlineLimit: 0,
     reportCompressedSize: false,
-    rollupOptions: { input: entradas() },
+    rolldownOptions: {
+      input: entradas(),
+      output: {
+        // Bibliotecas em arquivos próprios: mudam pouco, ficam no cache do navegador entre as telas e as versões.
+        codeSplitting: {
+          groups: [
+            { name: 'vue', test: /node_modules[\\/]@?vue/ },
+            { name: 'supabase', test: /supabase|\0virtual:supabase-telas/ },
+            { name: 'chart', test: /node_modules[\\/]chart\.js/ },
+          ],
+        },
+      },
+    },
   },
 });
