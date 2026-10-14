@@ -78,11 +78,11 @@ jobs:
       - name: Publish version
         env:
           LICENSE_SERVER_URL: ${{ vars.LICENSE_SERVER_URL }}
-          ADMIN_TOKEN: ${{ secrets.LICENSE_ADMIN_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
           if [ -z "$ADMIN_TOKEN" ]; then
-            echo "::warning::Secret LICENSE_ADMIN_TOKEN não definido — versão $VERSAO não foi publicada (os clientes não verão o aviso). Ver docs/LICENCIAMENTO.md."
+            echo "::warning::Secret ADMIN_TOKEN não definido — versão $VERSAO não foi publicada (os clientes não verão o aviso). Ver docs/LICENCIAMENTO.md."
             exit 0
           fi
           ASSUNTO=$(git log -1 --format=%s)

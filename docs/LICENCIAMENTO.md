@@ -159,7 +159,7 @@ Para ligar (uma vez só):
 1. Rode `license-server/sql/002_versoes.sql` no Supabase de **licenças**.
 2. Atualize a stack do servidor de licenças (**Re-pull image**) para ele ter as rotas novas.
 3. No GitHub: **Settings → Secrets and variables → Actions → Secrets → New repository secret**
-   `LICENSE_ADMIN_TOKEN` = o mesmo `ADMIN_TOKEN` do servidor de licenças.
+   `ADMIN_TOKEN` = o mesmo valor do `ADMIN_TOKEN` da stack do servidor de licenças.
    Sem ele o build continua funcionando, mas a versão não é publicada (aviso amarelo no Action).
 
 Corrigir o texto de uma versão (ou publicar uma à mão):
