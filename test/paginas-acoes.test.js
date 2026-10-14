@@ -469,9 +469,9 @@ test('aviso de nova versão: vai nas telas do sistema e leva para a aba Atualiza
   assert.match(dashboard, /https:\/\/painel\.cliente\.com\/adminpannel#atualizacoes/);
   assert.doesNotMatch(loginHtml, /hubAvisoVersao/);
   // Aba Atualizações: consulta a versão ao entrar e ensina a rodar o setup.
-  // (id="..." no HTML; id:"..." na marcação compilada da tela em Vue)
-  assert.match(admin, /id[=:]"atualizacoes-tab"/);
-  assert.match(admin, /id[=:]"atualizacoes-content"/);
+  // (id="..." no HTML; id:`...` na marcação compilada da tela em Vue)
+  assert.match(admin, /id[=:]["`]atualizacoes-tab["`]/);
+  assert.match(admin, /id[=:]["`]atualizacoes-content["`]/);
   assert.match(admin, /https:\/\/painel\.cliente\.com\/sistema\/versao/);
   assert.match(admin, /setup-hublabel\.sh/);
   assert.match(admin, /#atualizacoes/);
