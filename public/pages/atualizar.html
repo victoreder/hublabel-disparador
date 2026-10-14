@@ -94,6 +94,8 @@
 
         .aviso { font-size: 13px; color: var(--texto-2); background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 12px 14px; margin-top: 16px; }
 
+        .verificado { margin-top: 4px; font-size: 12px; color: var(--texto-2); }
+
         .oculto { display: none; }
 
         @media (max-width: 520px) {
@@ -120,6 +122,7 @@
                 <div class="versao" id="caixaUltima"><span>Mais recente</span><strong id="versaoUltima">—</strong></div>
             </div>
             <p class="status" id="status">Verificando...</p>
+            <p class="verificado oculto" id="verificado"></p>
         </div>
 
         <div class="cartao oculto" id="cartaoNovidades">
@@ -198,6 +201,13 @@
                         return;
                     }
                     texto('versaoUltima', v.ultima || '—');
+                    if (v.verificadoEm) {
+                        var quando = new Date(v.verificadoEm);
+                        var verificado = document.getElementById('verificado');
+                        verificado.textContent = 'Última verificação: ' + quando.toLocaleDateString('pt-BR') + ' às ' +
+                            quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                        verificado.classList.remove('oculto');
+                    }
                     if (!v.ultima) {
                         status('Não foi possível consultar a versão mais recente agora' + (v.erro ? ' (' + v.erro + ').' : '.'));
                         return;
