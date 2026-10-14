@@ -80,7 +80,7 @@ export function fixturesPadrao() {
       setorId: null,
       idConexao: 1,
       pausado: false,
-      contato: { nome, fotoPerfil: null },
+      contato: { nome, fotoPerfil: null, telefone, validado: true, contaId: CONTA_ID },
       'SAAS_Conexões': { idAgente: null, NomeConexao: 'Conexão Teste', Telefone: '5511900000000', apiOficial: false, SAAS_AgentesIA: null },
       SAAS_AgentesIA: null,
       setor: null,
@@ -207,10 +207,101 @@ function filtrar(rows, params) {
   return limit != null ? out.slice(offset, offset + Number(limit)) : out.slice(offset);
 }
 
+// ---- Funções do setup (mesma lógica do SQL em setup-hublabel/sql/criar-tabelas.sql) ----
+
+const ts = (v) => (v == null ? -Infinity : Date.parse(v));
+
+function ultimaMensagem(fx, conversaId) {
+  return (fx.SAAS_Mensagens || [])
+    .filter((m) => m.conversaId === conversaId && !m.apagada)
+    .sort((a, b) => ts(b.created_at) - ts(a.created_at) || b.id - a.id)[0];
+}
+
+function rpcLatestMessages(fx, ids) {
+  return [...new Set(ids)].flatMap((id) => {
+    const m = ultimaMensagem(fx, id);
+    return m ? [{ conversaId: id, mensagem: m.mensagem, tipoMensagem: m.tipoMensagem, created_at: m.created_at, fromMe: m.fromMe }] : [];
+  });
+}
+
+function rpcChatLista(fx, p) {
+  const ilike = (v, alvo) => v != null && String(v).toLowerCase() === alvo;
+  const st = (c) => String(c.statusAtendimento ?? '').toLowerCase();
+  const busca = String(p.p_search ?? '').trim();
+  const termo = busca.toLowerCase();
+  const digitos = busca.replace(/\D/g, '');
+  const contem = (v, t) => t !== '' && String(v ?? '').toLowerCase().includes(t);
+  const contatos = new Map((fx.SAAS_Contatos || []).map((c) => [c.id, c]));
+  const vazio = (a) => !a || a.length === 0;
+  const base = (fx.SAAS_Conversas_Agentes || []).filter((c) => {
+    if (String(c.contaId) !== String(p.p_conta_id)) return false;
+    if (!vazio(p.p_conexao_ids) && !p.p_conexao_ids.includes(c.idConexao)) return false;
+    if (!vazio(p.p_setor_ids) && !p.p_setor_ids.includes(c.setorId)) return false;
+    if (!vazio(p.p_contato_ids) && !p.p_contato_ids.includes(c.contatoId)) return false;
+    if (busca) {
+      const ct = contatos.get(c.contatoId);
+      const ok =
+        contem(c.telefone, termo) ||
+        (digitos && contem(c.telefone, digitos)) ||
+        (ct && (contem(ct.nome, termo) || contem(ct.telefone, termo) || (digitos && contem(ct.telefone, digitos))));
+      if (!ok) return false;
+    }
+    return true;
+  });
+  const naAba = {
+    aberto: (c) => st(c) === 'aberto',
+    aguardando: (c) => st(c) === 'aguardando' && c.idAgente == null,
+    fechado: (c) => st(c) === 'fechado',
+    'agente-ia': (c) => c.idAgente != null && st(c) !== 'aberto',
+  };
+  const status = String(p.p_status ?? 'aberto').toLowerCase();
+  const filtro = naAba[status] ?? ((c) => ilike(c.statusAtendimento, status));
+  const limite = Math.max(1, Math.min(p.p_limit ?? 20, 200));
+  const offset = Math.max(0, p.p_offset ?? 0);
+  const todas = base
+    .filter(filtro)
+    .filter((c) => !p.p_somente_nao_lidas || c.lida === false)
+    .sort((a, b) => ts(b.ultimaMensagem) - ts(a.ultimaMensagem) || b.id - a.id);
+  const pagina = todas.slice(offset, offset + limite + 1);
+  const etiquetas = new Map((fx.SAAS_Etiquetas || []).map((e) => [e.id, e]));
+  const conversations = pagina.slice(0, limite).map((c) => {
+    const m = ultimaMensagem(fx, c.id);
+    const ct = contatos.get(c.contatoId);
+    return {
+      ...Object.fromEntries(Object.entries(c).filter(([, v]) => v === null || typeof v !== 'object')),
+      atendente_usuario: c.atendente_usuario ?? null,
+      setor: c.setor ?? null,
+      contato: ct ? { nome: ct.nome, fotoPerfil: ct.fotoPerfil ?? null } : null,
+      SAAS_AgentesIA: c.SAAS_AgentesIA ?? null,
+      'SAAS_Conexões': c['SAAS_Conexões'] ?? null,
+      ultimaMensagemTexto: m?.mensagem ?? null,
+      ultimaMensagemTipo: m?.tipoMensagem ?? null,
+      ultimaMensagemData: m?.created_at ?? null,
+      ultimaMensagemFromMe: m?.fromMe ?? null,
+      etiquetasPreview: (fx.SAAS_Contatos_Etiquetas || [])
+        .filter((ce) => ce.contatoId === c.contatoId && etiquetas.has(ce.etiquetaId))
+        .map((ce) => {
+          const e = etiquetas.get(ce.etiquetaId);
+          return { nome: e.nome || 'Sem nome', cor: /^#[0-9a-f]{6}$/i.test(String(e.cor || '').trim()) ? String(e.cor).trim() : '#6b7280' };
+        }),
+      crmPreview: [],
+    };
+  });
+  const conta = (f) => base.filter(f).length;
+  return {
+    counts: { aberto: conta(naAba.aberto), aguardando: conta(naAba.aguardando), fechado: conta(naAba.fechado), agente_ia: conta(naAba['agente-ia']) },
+    conversations,
+    has_more: pagina.length > limite,
+    next_offset: offset + Math.min(limite, pagina.length),
+  };
+}
+
 export function criarSupabaseFalso({ fixtures = fixturesPadrao(), now = Date.now() } = {}) {
   const chamadas = [];
   /** Atraso artificial nas respostas do banco (para testar telas ainda carregando). */
-  const opcoes = { latenciaMs: 0 };
+  // rpcsDoSetup: responde as funções do criar-tabelas.sql usadas pelo chat (get_chat_lista,
+  // get_chat_latest_messages), como numa instalação com o SQL atualizado.
+  const opcoes = { latenciaMs: 0, rpcsDoSetup: process.env.TELAS_RPCS_SETUP === '1' };
 
   async function handler(route) {
     const req = route.request();
@@ -259,6 +350,13 @@ export function criarSupabaseFalso({ fixtures = fixturesPadrao(), now = Date.now
     if (path.startsWith('/functions/')) return json(200, {});
 
     // Funções (RPC) não existem neste banco falso: o mesmo erro de uma instalação sem a função.
+    if (opcoes.rpcsDoSetup && path === '/rest/v1/rpc/get_chat_latest_messages') {
+      const { p_conversa_ids: ids = [] } = JSON.parse(req.postData() || '{}');
+      return json(200, rpcLatestMessages(fixtures, ids));
+    }
+    if (opcoes.rpcsDoSetup && path === '/rest/v1/rpc/get_chat_lista') {
+      return json(200, rpcChatLista(fixtures, JSON.parse(req.postData() || '{}')));
+    }
     if (path.startsWith('/rest/v1/rpc/')) {
       return json(404, { code: 'PGRST202', message: 'Could not find the function (teste)' });
     }

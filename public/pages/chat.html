@@ -9557,8 +9557,10 @@
          * Filtro avançado (etiqueta/CRM) + texto de busca para lista/contagens de conversas.
          * @returns {Object} contatoIds/searchOr
          */
-        async function resolveConversationListFilters() {
+        async function resolveConversationListFilters(opcoes) {
             const accountId = currentUserId;
+            // semBusca: a get_chat_lista faz a busca no banco; o filtro .or(...) só é montado se precisar do caminho antigo.
+            const semBusca = !!(opcoes && opcoes.semBusca);
             let contatoIds = null;
             if (hasConversationAdvancedFilters()) {
                 contatoIds = await resolveFilteredContatoIdsForChat();
@@ -9567,7 +9569,7 @@
                 }
             }
             let searchOr = null;
-            if (hasConversationsSearchFilter()) {
+            if (!semBusca && hasConversationsSearchFilter()) {
                 try {
                     searchOr = await buildConversationsSearchOrFilter(accountId);
                 } catch (e) {
@@ -10245,21 +10247,68 @@
          * Retorna a função do usuário logado (admin | membro).
          * @returns {Promise<string|null>} 'admin', 'membro' ou null
          */
-        /** SAAS_Usuarios (id/funcao) do usuário logado, por auth_user_id (não muda durante a sessão). */
+        /**
+         * Consultas iguais disparadas ao mesmo tempo (ex.: cabeçalho e painel do contato ao abrir
+         * uma conversa) viram uma só. Nada fica guardado depois: a próxima chamada busca de novo.
+         */
+        const consultasEmAndamento = new Map();
+        function juntarConsulta(chave, fn) {
+            if (consultasEmAndamento.has(chave)) return consultasEmAndamento.get(chave);
+            const promessa = Promise.resolve().then(fn).finally(() => {
+                if (consultasEmAndamento.get(chave) === promessa) consultasEmAndamento.delete(chave);
+            });
+            consultasEmAndamento.set(chave, promessa);
+            return promessa;
+        }
+
+        /**
+         * Listas da conta que o chat só lê e quase não mudam (setores, agentes, usuários, etiquetas,
+         * conexão): guardadas por 60 s em vez de buscadas a cada conversa aberta. Resposta com erro
+         * não fica guardada. Devolve { data, error } como o supabase-js (data é cópia).
+         */
+        const LISTAS_CONTA_TTL_MS = 60000;
+        const listasContaCache = new Map();
+        function listaDaConta(chave, consulta) {
+            const agora = performance.now();
+            const c = listasContaCache.get(chave);
+            if (!c || agora - c.em >= LISTAS_CONTA_TTL_MS) {
+                const promessa = Promise.resolve().then(consulta).then((res) => {
+                    if (!res || res.error) listasContaCache.delete(chave);
+                    return res;
+                }, (err) => {
+                    listasContaCache.delete(chave);
+                    throw err;
+                });
+                listasContaCache.set(chave, { em: agora, promessa });
+            }
+            return listasContaCache.get(chave).promessa.then((res) => ({
+                ...res,
+                data: Array.isArray(res?.data) ? res.data.slice() : res?.data
+            }));
+        }
+
+        /** Linha de SAAS_Usuarios do usuário logado (id, função, nome): uma consulta por sessão. */
         const usuarioLogadoCache = new Map();
         async function getUsuarioLogadoCampo(campo) {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user?.id) return null;
-            const chave = user.id + '|' + campo;
-            if (usuarioLogadoCache.has(chave)) return usuarioLogadoCache.get(chave);
-            const { data } = await supabase
-                .from('SAAS_Usuarios')
-                .select(campo)
-                .eq('auth_user_id', user.id)
-                .single();
-            const valor = data?.[campo] ?? null;
-            if (valor != null) usuarioLogadoCache.set(chave, valor);
-            return valor;
+            if (!usuarioLogadoCache.has(user.id)) {
+                const promessa = supabase
+                    .from('SAAS_Usuarios')
+                    .select('id, funcao, nome')
+                    .eq('auth_user_id', user.id)
+                    .single()
+                    .then(({ data, error }) => {
+                        if (error || !data) usuarioLogadoCache.delete(user.id);
+                        return data || null;
+                    }, () => {
+                        usuarioLogadoCache.delete(user.id);
+                        return null;
+                    });
+                usuarioLogadoCache.set(user.id, promessa);
+            }
+            const linha = await usuarioLogadoCache.get(user.id);
+            return linha?.[campo] ?? null;
         }
 
         async function getCurrentUserFuncao() {
@@ -10481,11 +10530,11 @@
             const needsProvedor = !currentConversationApiOficial && !currentConversationIsUazapi;
             if (!(hasApiFlag && !needsName && !needsPhone && !needsProvedor)) {
                 try {
-                    const { data: conn, error } = await supabase
+                    const { data: conn, error } = await listaDaConta('conexao|' + conversaRow.idConexao, () => supabase
                         .from('SAAS_Conexões')
                         .select('apiOficial, NomeConexao, Telefone, instanceName, "provedorApi", "urlApi"')
                         .eq('id', conversaRow.idConexao)
-                        .maybeSingle();
+                        .maybeSingle());
                     if (!error && conn) {
                         if (!hasApiFlag) currentConversationApiOficial = isApiOficialTruthy(conn.apiOficial);
                         applyConexaoDisplayFromConn(conn);
@@ -10680,7 +10729,7 @@
                     if (selectSeq !== selectConversationSeq) return;
                     const resp = await supabase
                         .from('SAAS_Conversas_Agentes')
-                        .select('id, telefone, fotoPerfil, statusAtendimento, idConexao, nota, contatoId, atendente, setorId, idAgente, contaId, contato:SAAS_Contatos!contatoId(nome, validado, telefone, fotoPerfil), atendente_usuario:SAAS_Usuarios!atendente(nome), setor:SAAS_Setores!setorId(nome, cor), SAAS_AgentesIA!idAgente(id, nome), SAAS_Conexões!idConexao(NomeConexao, Telefone, apiOficial)')
+                        .select('id, telefone, fotoPerfil, statusAtendimento, idConexao, nota, contatoId, atendente, setorId, idAgente, contaId, contato:SAAS_Contatos!contatoId(nome, validado, telefone, fotoPerfil, contaId), atendente_usuario:SAAS_Usuarios!atendente(nome), setor:SAAS_Setores!setorId(nome, cor), SAAS_AgentesIA!idAgente(id, nome), SAAS_Conexões!idConexao(NomeConexao, Telefone, apiOficial)')
                         .eq('id', conversaIdNum)
                         .single();
                     if (selectSeq !== selectConversationSeq) return;
@@ -10702,11 +10751,22 @@
                         let validado = !!(r.contato && r.contato.validado === true);
                         let nomeContato = (r.contato && r.contato.nome != null) ? String(r.contato.nome).trim() : '';
 
-                        // "Tem mensagens?" não depende do contato: sai junto com a busca do contato.
-                        const hasMsgsPromise = conversationHasMessages(conversaIdNum);
-                        hasMsgsPromise.catch(() => {});
+                        // O contato (da mesma conta) já vem na consulta da conversa — mesma linha que
+                        // fetchFreshContatoTelefoneForChat buscaria. Só busca de novo se não veio.
+                        const contatoEmbutido = !!(r.contato && r.contato.telefone !== undefined
+                            && r.contato.contaId != null && String(r.contato.contaId) === String(contaIdOpen));
+                        let hasMsgsPromise = null;
+                        const iniciarHasMsgs = () => {
+                            if (!hasMsgsPromise) {
+                                hasMsgsPromise = conversationHasMessages(conversaIdNum);
+                                hasMsgsPromise.catch(() => {});
+                            }
+                            return hasMsgsPromise;
+                        };
+                        // Sem o contato embutido, "tem mensagens?" sai junto com a busca do contato.
+                        if (!contatoEmbutido) iniciarHasMsgs();
                         if (contaIdOpen && contatoIdAtual) {
-                            const ctFresh = await fetchFreshContatoTelefoneForChat(contaIdOpen, contatoIdAtual);
+                            const ctFresh = contatoEmbutido ? r.contato : await fetchFreshContatoTelefoneForChat(contaIdOpen, contatoIdAtual);
                             if (selectSeq !== selectConversationSeq) return;
                             if (ctFresh) {
                                 if (ctFresh.telefone) telefoneAtual = String(ctFresh.telefone).trim();
@@ -10726,7 +10786,8 @@
                             }
                         }
 
-                        const hasMsgs = await hasMsgsPromise;
+                        // "Tem mensagens?" só decide algo para número ainda não validado.
+                        const hasMsgs = (contaIdOpen && !validado && telefoneAtual) ? await iniciarHasMsgs() : true;
                         if (selectSeq !== selectConversationSeq) return;
                         if (contaIdOpen && !hasMsgs && !validado && telefoneAtual) {
                             const preCheck = await ensureContactPhoneValidatedChat(contaIdOpen, {
@@ -13652,12 +13713,8 @@
             try {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (!user) return 'Usuário';
-                const { data: u } = await supabase
-                    .from('SAAS_Usuarios')
-                    .select('nome')
-                    .eq('auth_user_id', user.id)
-                    .single();
-                const n = (u?.nome || user.user_metadata?.full_name || user.user_metadata?.name || user.email || 'Usuário').trim();
+                const nomeSaas = await getUsuarioLogadoCampo('nome');
+                const n = (nomeSaas || user.user_metadata?.full_name || user.user_metadata?.name || user.email || 'Usuário').trim();
                 return n || 'Usuário';
             } catch (e) {
                 return 'Usuário';
@@ -17428,6 +17485,12 @@
         };
 
         async function fetchCrmCardsForChatContactDetails(contatoId, telefoneOpt) {
+            const chave = 'crm|' + contatoId + '|' + (telefoneOpt || currentConversationPhone || '');
+            const cards = await juntarConsulta(chave, () => fetchCrmCardsForChatContactDetailsAgora(contatoId, telefoneOpt));
+            return Array.isArray(cards) ? cards.slice() : cards;
+        }
+
+        async function fetchCrmCardsForChatContactDetailsAgora(contatoId, telefoneOpt) {
             const cidNum = Number(contatoId);
             const hasCid = Number.isFinite(cidNum) && cidNum > 0;
             let cards = [];
@@ -17539,18 +17602,26 @@
         }
 
         async function fetchChatContactEtiquetasBundle(contatoId, contaId) {
+            const b = await juntarConsulta('etiquetas|' + contatoId + '|' + contaId, () => fetchChatContactEtiquetasBundleAgora(contatoId, contaId));
+            return { all: b.all.slice(), linkedIds: new Set(b.linkedIds) };
+        }
+
+        async function fetchChatContactEtiquetasBundleAgora(contatoId, contaId) {
             try {
-                const { data: allE, error: e1 } = await supabase
-                    .from('SAAS_Etiquetas')
-                    .select('id, nome, cor')
-                    .eq('contaId', contaId)
-                    .order('nome');
+                // Etiquetas da conta (o chat não cria etiquetas) e vínculos do contato (sempre atualizados), juntos.
+                const [{ data: allE, error: e1 }, { data: links, error: e2 }] = await Promise.all([
+                    listaDaConta('etiquetas|' + contaId, () => supabase
+                        .from('SAAS_Etiquetas')
+                        .select('id, nome, cor')
+                        .eq('contaId', contaId)
+                        .order('nome')),
+                    supabase
+                        .from('SAAS_Contatos_Etiquetas')
+                        .select('etiquetaId')
+                        .eq('contatoId', contatoId)
+                        .eq('contaId', contaId)
+                ]);
                 if (e1) throw e1;
-                const { data: links, error: e2 } = await supabase
-                    .from('SAAS_Contatos_Etiquetas')
-                    .select('etiquetaId')
-                    .eq('contatoId', contatoId)
-                    .eq('contaId', contaId);
                 if (e2) throw e2;
                 const linkedIds = new Set((links || []).map(r => String(r.etiquetaId)));
                 return { all: allE || [], linkedIds };
@@ -18064,7 +18135,7 @@
                     const [bundle, cfHtml, quadrosConta] = await Promise.all([
                         fetchChatContactEtiquetasBundle(cid, contaId),
                         fetchChatContactCustomFieldsHtml(cid, contaId),
-                        supabase.from('SAAS_Quadros').select('id').eq('contaId', contaId).limit(1)
+                        listaDaConta('temQuadro|' + contaId, () => supabase.from('SAAS_Quadros').select('id').eq('contaId', contaId).limit(1))
                     ]);
                     if (!stillCurrent()) return;
                     chipsEl.innerHTML = buildChatContactDetailsEtiquetasChipsHtml(bundle.all, bundle.linkedIds);
@@ -18133,11 +18204,11 @@
 
             let members;
             try {
-                const { data, error } = await supabase
+                const { data, error } = await listaDaConta('usuarios|' + currentUserId, () => supabase
                     .from('SAAS_Usuarios')
                     .select('id, nome, Email')
                     .eq('contaId', currentUserId)
-                    .order('nome', { ascending: true });
+                    .order('nome', { ascending: true }));
                 if (error) throw error;
                 members = data || [];
             } catch (e) {
@@ -18337,11 +18408,11 @@
 
             let setores;
             try {
-                const { data, error } = await supabase
+                const { data, error } = await listaDaConta('setores|' + currentUserId, () => supabase
                     .from('SAAS_Setores')
                     .select('id, nome, cor')
                     .eq('contaId', currentUserId)
-                    .order('nome', { ascending: true });
+                    .order('nome', { ascending: true }));
                 if (error) throw error;
                 setores = data || [];
             } catch (e) {
@@ -18505,11 +18576,11 @@
 
             let agentes;
             try {
-                const { data, error } = await supabase
+                const { data, error } = await listaDaConta('agentes|' + currentUserId, () => supabase
                     .from('SAAS_AgentesIA')
                     .select('id, nome, ativo')
                     .eq('contaId', currentUserId)
-                    .order('nome', { ascending: true });
+                    .order('nome', { ascending: true }));
                 if (error) throw error;
                 agentes = (data || []).filter(a => {
                     if (!a) return false;
@@ -20624,11 +20695,11 @@
         async function loadChatFilterSetoresUi() {
             if (!currentUserId) return;
             try {
-                const { data, error } = await supabase
+                const { data, error } = await listaDaConta('setores|' + currentUserId, () => supabase
                     .from('SAAS_Setores')
                     .select('id, nome, cor')
                     .eq('contaId', currentUserId)
-                    .order('nome', { ascending: true });
+                    .order('nome', { ascending: true }));
                 if (error) {
                     console.warn('Erro ao carregar setores (filtro):', error);
                     const wrapErr = document.getElementById('setorFilterList');
@@ -20684,13 +20755,18 @@
                     await ensureContaUsuariosNomeCache(currentUserId);
                     enrichConversationsAtendenteNomes(sorted);
                 }
-                const [tagPreview, crmPreview, fotoPerfilMap] = currentUserId
-                    ? await Promise.all([
+                const buscarPrevias = () => currentUserId
+                    ? Promise.all([
                         fetchContatoEtiquetasPreviewMapForList(currentUserId, sorted),
                         fetchContatoCrmPreviewMapForList(currentUserId, sorted),
                         fetchContatoFotoPerfilMapForList(currentUserId, sorted)
                     ])
-                    : [{ idsSet: new Set(), byContatoId: new Map() }, { idsSet: new Set(), byContatoId: new Map() }, new Map()];
+                    : Promise.resolve([{ idsSet: new Set(), byContatoId: new Map() }, { idsSet: new Set(), byContatoId: new Map() }, new Map()]);
+                // Prévias guardadas com o cache (mesma carga da lista); sem elas, busca como antes.
+                const [tagPreview, crmPreview, fotoPerfilMap] = cache.previews
+                    ? await cache.previews.catch(buscarPrevias)
+                    : await buscarPrevias();
+                if (filter !== currentConversationsStatusFilter) return true;
                 const listOpts = { showAgenteIaTag: filter === 'agente-ia', fotoPerfilMap };
                 const html = sorted.map(conv => renderConversationItemHtml(conv, cache.ultimaMensagemMap || {}, tagPreview.idsSet, tagPreview.byContatoId, crmPreview.idsSet, crmPreview.byContatoId, listOpts)).join('');
                 scrollEl.innerHTML = html;
@@ -20817,6 +20893,50 @@
         }
         let chatOverviewRpcAusente = false;
         let chatLatestMessagesRpcAusente = false;
+
+        let chatListaRpcAusente = false;
+
+        /** get_chat_lista (setup-hublabel/sql): null se a função não existir ou falhar (a tela usa o caminho antigo). */
+        async function fetchChatListaRpc(params) {
+            if (chatListaRpcAusente) return null;
+            try {
+                const { data, error } = await supabase.rpc('get_chat_lista', params);
+                if (isRpcAusenteError(error)) {
+                    chatListaRpcAusente = true;
+                    return null;
+                }
+                if (error) throw error;
+                if (!data || !Array.isArray(data.conversations)) return null;
+                return data;
+            } catch (e) {
+                console.warn('get_chat_lista indisponível, usando consultas separadas:', e);
+                return null;
+            }
+        }
+
+        /** Mesmo formato de fetchContatoEtiquetasPreviewMapForList / CrmPreview / FotoPerfil, a partir das linhas da get_chat_lista. */
+        function previewsFromChatListaRows(rows) {
+            const tags = { idsSet: new Set(), byContatoId: new Map() };
+            const crm = { idsSet: new Set(), byContatoId: new Map() };
+            const fotos = new Map();
+            (rows || []).forEach(row => {
+                if (!row || row.contatoId == null) return;
+                const cid = String(row.contatoId);
+                const etiquetas = Array.isArray(row.etiquetasPreview) ? row.etiquetasPreview : [];
+                if (etiquetas.length && !tags.byContatoId.has(cid)) {
+                    tags.idsSet.add(cid);
+                    tags.byContatoId.set(cid, etiquetas.map(e => ({ nome: String(e.nome || 'Sem nome'), cor: e.cor })));
+                }
+                const cards = Array.isArray(row.crmPreview) ? row.crmPreview : [];
+                if (cards.length && !crm.byContatoId.has(cid)) {
+                    crm.idsSet.add(cid);
+                    crm.byContatoId.set(cid, cards.map(c => ({ quadroNome: c.quadroNome, etapaNome: c.etapaNome, etapaTipo: c.etapaTipo ?? null })));
+                }
+                const foto = String((row.contato && row.contato.fotoPerfil) || '').trim();
+                if (foto) fotos.set(cid, foto);
+            });
+            return [tags, crm, fotos];
+        }
 
         async function fetchChatOverviewRpc(params) {
             // Sem a função no banco não adianta perguntar de novo a cada carga (era 1 ida e volta perdida).
@@ -21015,8 +21135,10 @@
 
                 let filteredContatoIds = null;
                 let searchOr = null;
+                // Com a get_chat_lista a busca vai para o banco junto com a lista.
+                const listaPrevista = !chatListaRpcAusente && !chatFilterUltimaMensagemCliente;
                 try {
-                    const listFilters = await resolveConversationListFilters();
+                    const listFilters = await resolveConversationListFilters({ semBusca: listaPrevista });
                     filteredContatoIds = listFilters.contatoIds;
                     searchOr = listFilters.searchOr;
                 } catch (filtErr) {
@@ -21055,13 +21177,49 @@
 
                 let rawData;
                 let usedOverviewRpc = false;
+                // Prévias (etiquetas/CRM/foto) que já vieram junto com a lista (get_chat_lista).
+                let previewsDaLista = null;
                 let error = null;
                 let paginationOffsetAfterLoad;
                 let paginationHasMoreAfterLoad;
                 const searchRaw = getConversationSearchRawTerm();
+                // Lista completa numa chamada (página + contagens + última mensagem + prévias).
+                // Sem a função no banco (ou com o filtro "última mensagem do cliente"), segue o caminho antigo.
+                if (!chatFilterUltimaMensagemCliente) {
+                    const listaData = await fetchChatListaRpc({
+                        p_conta_id: currentUserId,
+                        p_status: filter,
+                        p_limit: pageSize,
+                        p_offset: onlyCache ? 0 : (doAppend ? conversationsPaginationState.offset : 0),
+                        p_conexao_ids: (currentConversationsConexaoIds && currentConversationsConexaoIds.length > 0) ? currentConversationsConexaoIds : null,
+                        p_setor_ids: (currentConversationsSetorIds && currentConversationsSetorIds.length > 0) ? currentConversationsSetorIds : null,
+                        p_contato_ids: (filteredContatoIds && filteredContatoIds.length > 0) ? filteredContatoIds : null,
+                        p_search: searchRaw,
+                        p_somente_nao_lidas: chatFilterSomenteNaoLidas === true
+                    });
+                    if (!listaData && listaPrevista && hasConversationsSearchFilter()) {
+                        // A função não respondeu: monta a busca para o caminho antigo.
+                        try {
+                            searchOr = await buildConversationsSearchOrFilter(currentUserId);
+                        } catch (e) {
+                            console.warn('buildConversationsSearchOrFilter:', e);
+                        }
+                    }
+                    if (listaData) {
+                        rawData = listaData.conversations;
+                        usedOverviewRpc = true;
+                        previewsDaLista = previewsFromChatListaRows(rawData);
+                        paginationOffsetAfterLoad = Number(listaData.next_offset || 0);
+                        paginationHasMoreAfterLoad = listaData.has_more === true;
+                        if (!doAppend && !onlyCache && listaData.counts) {
+                            setConversationStatusCounts(listaData.counts);
+                            shouldRefreshCountsFallback = false;
+                        }
+                    }
+                }
                 try {
                     const hasSetorFilter = currentConversationsSetorIds && currentConversationsSetorIds.length > 0;
-                    if (!hasConversationQuickFilters() && !hasSetorFilter && filter !== 'aberto' && filter !== 'agente-ia') {
+                    if (rawData == null && !hasConversationQuickFilters() && !hasSetorFilter && filter !== 'aberto' && filter !== 'agente-ia') {
                         const rpcData = await fetchChatOverviewRpc({
                             p_conta_id: currentUserId,
                             p_status: filter,
@@ -21246,7 +21404,9 @@
                 }
 
                 // Prévias (etiquetas/CRM/foto) só dependem dos contatos: começam junto com a última mensagem.
-                const previewsPromise = (!onlyCache && currentUserId)
+                const previewsPromise = previewsDaLista
+                    ? Promise.resolve(previewsDaLista)
+                    : (!onlyCache && currentUserId)
                     ? Promise.all([
                         fetchContatoEtiquetasPreviewMapForList(currentUserId, data),
                         fetchContatoCrmPreviewMapForList(currentUserId, data),
@@ -21310,9 +21470,10 @@
                         const mergedData = (prev.data || []).concat(data);
                         const mergedMap = Object.assign({}, prev.ultimaMensagemMap || {}, ultimaMensagemMap);
                         const sortedMerged = sortConversationsByLastMessage(mergedData, mergedMap);
-                        conversationsCacheByStatus[filter] = { data: sortedMerged, ultimaMensagemMap: mergedMap, offset: cacheOffset, hasMore: cacheHasMore };
+                        conversationsCacheByStatus[filter] = { data: sortedMerged, ultimaMensagemMap: mergedMap, offset: cacheOffset, hasMore: cacheHasMore, previews: null };
                     } else {
-                        conversationsCacheByStatus[filter] = { data: sortedData.slice(), ultimaMensagemMap: Object.assign({}, ultimaMensagemMap), offset: cacheOffset, hasMore: cacheHasMore };
+                        // Guarda as prévias junto: mostrar a aba pelo cache não precisa buscá-las de novo.
+                        conversationsCacheByStatus[filter] = { data: sortedData.slice(), ultimaMensagemMap: Object.assign({}, ultimaMensagemMap), offset: cacheOffset, hasMore: cacheHasMore, previews: previewsPromise };
                     }
                 }
 

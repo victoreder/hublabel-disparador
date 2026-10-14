@@ -199,7 +199,9 @@ O HTML em `public/pages` fica como está; a otimização acontece ao servir (`sr
 - Passar o mouse num item do menu já pré-carrega a próxima tela.
 - `TELAS_OTIMIZAR=0` na stack desliga tudo isso e serve as telas exatamente como estão no repositório.
 
-**Teste A/B das telas** (`npm run test:telas`): abre cada tela no Chromium com um Supabase simulado (banco + Realtime), servida do jeito antigo e do jeito otimizado, e compara erros de JavaScript, texto, screenshot e chamadas ao banco. `npm run test:telas -- --base=HEAD chat` compara com as telas de um commit (útil ao mexer no HTML). Inclui cenários: rajada de mensagens no chat pelo Realtime e troca de aba do admin durante o carregamento.
+**Teste A/B das telas** (`npm run test:telas`): abre cada tela no Chromium com um Supabase simulado (banco + Realtime), servida do jeito antigo e do jeito otimizado, e compara erros de JavaScript, texto, screenshot e chamadas ao banco. `npm run test:telas -- --base=HEAD chat` compara com as telas de um commit (útil ao mexer no HTML). Inclui cenários: abrir conversa, rajada de mensagens pelo Realtime, troca de aba e busca no chat, e troca de aba do admin durante o carregamento. Com `TELAS_RPCS_SETUP=1` o banco simulado responde as funções do setup usadas pelo chat (`get_chat_lista`, `get_chat_latest_messages`); sem ela, simula uma instalação que ainda não rodou o SQL novo.
+
+**Chat e banco:** com a função `get_chat_lista` (SQL do setup) a lista do chat — página, contagens das abas, última mensagem e prévias de etiquetas/CRM/foto — vem numa chamada só, respeitando a RLS (membro vê as conversas dele, as do setor dele sem atendente e as sem setor e sem atendente). Sem a função, a tela usa as consultas separadas de antes.
 
 **Banco:** o schema (tabelas, RLS, funções e índices) vem do [`criar-tabelas.sql` do setup](https://raw.githubusercontent.com/victoreder/setup-hublabel/main/sql/criar-tabelas.sql). `scripts/otimizacao-telas-indices.sql` tem dois índices opcionais que ainda não estão lá (busca por telefone e lista de contatos).
 
