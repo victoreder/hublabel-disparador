@@ -191,13 +191,18 @@ O serviço `disparador-inbound` (`node src/inbound.js`) serve **todas as telas**
 
 ### Telas em Vue (`web/`)
 
-As telas estão sendo migradas do HTML de `public/pages` para **Vue 3** (build com Vite):
+As telas foram migradas do HTML de `public/pages` para **Vue 3** (build com Vite), sem mudar o visual nem o comportamento:
 
-- Código em `web/`: `web/telas/<slug>/` (uma pasta por tela: `index.html`, `main.js`, `Tela.vue`, CSS e lógica), `web/componentes/` (peças reutilizáveis, como o menu lateral) e `web/nucleo/` (Supabase, sessão, tema...).
-- `npm run build:web` gera `public/app/` (fora do git; o Dockerfile faz o build na imagem). Uma tela com build em `public/app/telas/<slug>/index.html` é servida no lugar de `public/pages/<slug>.html`, com o mesmo tratamento (placeholders `__HUB_*__`, sessão, troca de senha, aviso de atualização). Os JS/CSS do build também levam os placeholders: saem em `BACK_URL/app/<versão>/assets/...`, com a versão mudando junto com a personalização, e cache de 1 ano.
+- Código em `web/`:
+  - `web/telas/<slug>/`: uma pasta por tela — `index.html` (cabeçalho), `main.js` (ordem de carga), `Tela.vue` (marcação), `estilo.css`, `logica/*.js` (o código da tela, um arquivo por `<script>` do HTML antigo) e, nas que usavam o Tailwind do CDN, `tailwind.config.cjs` + `tailwind.css`;
+  - `web/componentes/`: `AppSidebar.vue` (menu lateral, antes copiado em 18 telas) e `MenuMobile.vue`;
+  - `web/nucleo/`: Supabase (o mesmo supabase-js 2.95.0 com cache de sessão), funções do menu e cookies que eram iguais em várias telas, Chart.js e a ponte com o código antigo (`legado.js`).
+- `npm run build:web` gera `public/app/` (fora do git; o Dockerfile faz o build na imagem). Vue, Supabase e Chart.js saem em arquivos próprios, que o navegador guarda e reaproveita entre as telas. Uma tela com build em `public/app/telas/<slug>/index.html` é servida no lugar de `public/pages/<slug>.html`, com o mesmo tratamento (placeholders `__HUB_*__`, sessão, troca de senha, aviso de atualização). Os JS/CSS do build também levam os placeholders: saem em `BACK_URL/app/<versão>/assets/...`, com a versão mudando junto com a personalização, e cache de 1 ano.
 - **Plano B:** o HTML antigo continua no repositório. `TELAS_VUE=0` na stack volta todas as telas para ele; `TELAS_VUE_DESLIGADAS=chat,crm` volta só as listadas; `?legado=1` no endereço abre o HTML antigo só naquela visita. Sem o build (rodando do código-fonte sem `npm run build:web`) tudo sai do HTML antigo.
-- Enquanto o plano B existir, correção numa tela migrada vale para as duas versões (a de `web/` e a de `public/pages`).
-- `npm run test:telas -- --vue [telas...]` faz o build e compara, no Chromium, a tela em Vue com o HTML antigo: erros de JS, texto, screenshot e chamadas ao banco têm que ser iguais.
+- Enquanto o plano B existir, correção numa tela vale para as duas versões (a de `web/` e a de `public/pages`).
+- **Como o código antigo roda no Vue:** a marcação da tela é o template do `Tela.vue` (estática: o Vue monta uma vez e o código da tela mexe no DOM como antes). Cada `<script>` virou um módulo em `logica/`, executado na mesma ordem do HTML. O que o script deixava global (funções chamadas por `onclick="..."`, variáveis usadas por outros scripts) continua no `window` por `exporNoWindow` (`web/nucleo/legado.js`). A tela de promover o primeiro super admin (`asnn883b28d23dmifbudom`) já está reescrita em Vue "de verdade" (estado reativo, sem `getElementById`): é o modelo para ir convertendo as outras aos poucos.
+- `scripts/migrar-tela-vue.mjs <slug>` gera a pasta da tela a partir do HTML antigo e lista o que revisar (usado na migração).
+- Teste A/B no Chromium, HTML antigo × Vue (`npm run test:telas -- --vue [telas...]`, faz o build antes): erros de JS, texto, screenshot e chamadas ao banco têm que ser iguais. Modos extras: `--mobile` (celular, com o menu aberto), `--explorar` (clica um por um nos botões/abas/itens da tela e compara chamadas, erros, texto e URL a cada clique), `--menu` (navega por cada item do menu lateral). Diferenças de propósito ficam em `DIFERENCAS_ACEITAS` em `test/telas/comparar.mjs`, com o motivo.
 
 ### Desempenho das telas
 

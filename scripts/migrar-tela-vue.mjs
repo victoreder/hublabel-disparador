@@ -242,7 +242,8 @@ function serializarFilhos(n, nivel) {
       }
       const sair = achar(c, (x) => x.tagName === 'a' && /(^|\s)logout-item(\s|$)/.test(attrs(x).class ?? ''));
       const sairId = sair && !attrs(sair).onclick ? attrs(sair).id : null;
-      out.push(`<AppSidebar ativo="${idAtivo}"${a.id ? ` sidebar-id="${a.id}"` : ''}${sairId ? ` logout-id="${sairId}"` : ''} />`);
+      const ativoNavega = Boolean(ativo && attrs(ativo).onclick && idAtivo !== 'adminpannel');
+      out.push(`<AppSidebar ativo="${idAtivo}"${ativoNavega ? ' ativo-navega' : ''}${a.id ? ` sidebar-id="${a.id}"` : ''}${sairId ? ` logout-id="${sairId}"` : ''} />`);
       continue;
     }
     if (c.tagName) {

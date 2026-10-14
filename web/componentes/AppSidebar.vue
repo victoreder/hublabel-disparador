@@ -12,6 +12,11 @@ defineProps({
   ativo: { type: String, default: '' },
   /** id do <div class="sidebar"> que o código da tela procura (algumas usam 'sidebar', outras 'sidebarEl'). */
   sidebarId: { type: String, default: null },
+  /**
+   * O item ativo continua navegando (telas "filhas": em crm-etapas, clicar em CRM volta para a lista
+   * do CRM; nos detalhes/criação de disparo, Disparos volta para a lista). Sem isso, não faz nada.
+   */
+  ativoNavega: { type: Boolean, default: false },
   /** Tela que liga o "Sair" pelo id (o painel admin): o item sai com esse id e sem onclick. */
   logoutId: { type: String, default: null },
 });
@@ -53,7 +58,7 @@ const onclickDe = (id) => `navigateToPage('${BACK}/${id}')`;
             <nav class="sidebar-menu">
                 <template v-for="item in itens" :key="item.id || 'divisor'">
                 <div v-if="item.divisor" class="sidebar-nav-divider"></div>
-                <a v-else href="#" :class="['menu-item', { active: item.id === ativo }]" :data-menu-id="item.id" :onclick="item.id === ativo ? undefined : onclickDe(item.id)">
+                <a v-else href="#" :class="['menu-item', { active: item.id === ativo }]" :data-menu-id="item.id" :onclick="item.id === ativo && !ativoNavega ? undefined : onclickDe(item.id)">
                     <span class="menu-icon">
                         <svg v-if="item.engrenagem" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="12" cy="12" r="3"></circle>

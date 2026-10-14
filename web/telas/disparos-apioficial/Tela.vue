@@ -10,7 +10,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
 
     <div class="app-layout">
         <!-- Sidebar (Dashboard Style) -->
-        <AppSidebar ativo="disparos" />
+        <AppSidebar ativo="disparos" ativo-navega />
 
         <!-- Main Content Wrapper -->
         <div class="main-content-wrapper">

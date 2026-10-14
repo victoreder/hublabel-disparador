@@ -8,7 +8,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
     <MenuMobile />
 
     <div class="app-layout">
-        <AppSidebar ativo="ajuda" />
+        <AppSidebar ativo="ajuda" ativo-navega />
 
         <!-- Main Content -->
         <div class="main-content">
