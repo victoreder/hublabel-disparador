@@ -23,7 +23,8 @@ if (createPublicKey(publicKeyPem).asymmetricKeyType !== 'ed25519') {
   process.exit(1);
 }
 
-const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+// APP_VERSION vem do CI (ex.: 1.0.57, uma por build); sem ela, a versão do package.json.
+const version = process.env.APP_VERSION?.trim() || JSON.parse(readFileSync('package.json', 'utf8')).version;
 
 // Mesmos caminhos do código-fonte, para que as stacks existentes (node src/inbound.js, ...) sigam funcionando.
 const entryPoints = ['src/index.js', 'src/inbound.js', 'src/workers/evolution.js', 'src/all.js'];

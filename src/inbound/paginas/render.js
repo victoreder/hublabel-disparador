@@ -6,6 +6,7 @@ import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import { config } from '../../config.js';
 import { logger } from '../../logger.js';
 import { buildAuthScript, chaveSessaoSupabase, injectAuthScript } from './authScript.js';
+import { buildAvisoAtualizacaoScript } from './avisoAtualizacaoScript.js';
 import { otimizarTela } from './otimizar.js';
 import { corParaRgb, getPersonalizacao } from './personalizacao.js';
 import { compilarTailwind, usaTailwindCdn } from './tailwind.js';
@@ -172,14 +173,10 @@ async function montarTela(slug, template, replacements, inboundConfig, personali
     buildAuthScript(inboundConfig.backUrl),
   );
   if (!TELAS_SEM_TROCA_SENHA.has(slug)) {
-    html = injectTrocaSenhaScript(
-      html,
-      buildTrocaSenhaScript({
-        backUrl: inboundConfig.backUrl,
-        sessionKey: chaveSessaoSupabase(),
-        cor: personalizacao.cor,
-      }),
-    );
+    const opcoes = { backUrl: inboundConfig.backUrl, sessionKey: chaveSessaoSupabase(), cor: personalizacao.cor };
+    // A própria tela /atualizar já mostra a versão: sem o cartão de aviso nela.
+    const aviso = slug === 'atualizar' ? '' : buildAvisoAtualizacaoScript(opcoes);
+    html = injectTrocaSenhaScript(html, buildTrocaSenhaScript(opcoes) + aviso);
   }
   if (!otimizacaoLigada()) return { html, assets: [] };
   try {
