@@ -12,7 +12,8 @@ import { registerSyncTemplatesRoutes } from '../inbound/routes/syncTemplates.js'
 import { registerAcoesRoutes } from '../inbound/routes/acoes.js';
 import { registerPaginasRoutes } from '../inbound/routes/paginas.js';
 import { aplicarSeguranca, registrar404 } from '../inbound/seguranca/middlewares.js';
-import { ensureLicense } from '../license.js';
+import { iniciarVerificacaoAtualizacao } from '../atualizacao.js';
+import { APP_VERSION, ensureLicense } from '../license.js';
 import { logger } from '../logger.js';
 import { getSupabaseKeyInfo, validateSupabaseConnection, fetchOpenAIApiKey } from '../supabase.js';
 
@@ -93,6 +94,7 @@ export async function startInbound() {
     res.status(200).json({
       ok: true,
       service: 'hublabel-disparador-inbound',
+      versao: APP_VERSION,
       startedAt,
       agentQueue: getAgentQueueSize(),
       backUrl: inboundConfig.backUrl,
@@ -168,6 +170,7 @@ export async function startInbound() {
 
   startMetaTokenRenewalCron(inboundConfig);
   startFollowupCron();
+  iniciarVerificacaoAtualizacao();
 
   startAgentQueueLoop(async (job) => {
     await processAgentJob(job);
