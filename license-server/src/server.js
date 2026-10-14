@@ -153,7 +153,7 @@ let versoesCache = { em: 0, lista: [] };
 async function listarVersoes() {
   if (Date.now() - versoesCache.em < 60_000) return versoesCache.lista;
   const { data, error } = await db
-    .from('versoes')
+    .from('licenca_versoes')
     .select('versao, notas, publicada_em')
     .order('publicada_em', { ascending: false })
     .limit(100);
@@ -298,7 +298,7 @@ admin.post('/versoes', async (req, res) => {
   if (!VERSAO_RE.test(versao)) return res.status(400).json({ ok: false, error: 'versao invalida (ex.: 1.0.57)' });
   const notas = String(req.body?.notas ?? '').trim().slice(0, 2000) || null;
   const { data, error } = await db
-    .from('versoes')
+    .from('licenca_versoes')
     .upsert({ versao, notas }, { onConflict: 'versao' })
     .select('*')
     .single();
