@@ -101,6 +101,7 @@ cp .env.example .env
 # edite .env
 
 npm install
+npm run build:web   # telas em Vue (opcional: sem ele as telas saem do HTML antigo)
 npm start
 ```
 
@@ -187,6 +188,16 @@ O serviço `disparador-inbound` (`node src/inbound.js`) serve **todas as telas**
 - Valores por cliente viram placeholders preenchidos ao servir: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BACK_URL` e `EVOLUTION_BASE_URL` vêm da stack.
 - **White-label** (nome, cor, telefone de suporte, logo, favicon) vem da tabela `SAAS_Personalizacao` e é aplicado no servidor — a tela já chega personalizada, sem piscar. A aba *Personalização* do admin grava nela (`POST /personalizar-saas`). Vídeos continuam em `SAAS_VideosAjuda`.
 - Para reextrair as telas de um export do n8n: `npm run extrair-telas -- caminho/do/workflow.json`.
+
+### Telas em Vue (`web/`)
+
+As telas estão sendo migradas do HTML de `public/pages` para **Vue 3** (build com Vite):
+
+- Código em `web/`: `web/telas/<slug>/` (uma pasta por tela: `index.html`, `main.js`, `Tela.vue`, CSS e lógica), `web/componentes/` (peças reutilizáveis, como o menu lateral) e `web/nucleo/` (Supabase, sessão, tema...).
+- `npm run build:web` gera `public/app/` (fora do git; o Dockerfile faz o build na imagem). Uma tela com build em `public/app/telas/<slug>/index.html` é servida no lugar de `public/pages/<slug>.html`, com o mesmo tratamento (placeholders `__HUB_*__`, sessão, troca de senha, aviso de atualização). Os JS/CSS do build também levam os placeholders: saem em `BACK_URL/app/<versão>/assets/...`, com a versão mudando junto com a personalização, e cache de 1 ano.
+- **Plano B:** o HTML antigo continua no repositório. `TELAS_VUE=0` na stack volta todas as telas para ele; `TELAS_VUE_DESLIGADAS=chat,crm` volta só as listadas; `?legado=1` no endereço abre o HTML antigo só naquela visita. Sem o build (rodando do código-fonte sem `npm run build:web`) tudo sai do HTML antigo.
+- Enquanto o plano B existir, correção numa tela migrada vale para as duas versões (a de `web/` e a de `public/pages`).
+- `npm run test:telas -- --vue [telas...]` faz o build e compara, no Chromium, a tela em Vue com o HTML antigo: erros de JS, texto, screenshot e chamadas ao banco têm que ser iguais.
 
 ### Desempenho das telas
 

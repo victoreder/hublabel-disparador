@@ -4,6 +4,7 @@ import { personalizarPaginaIa } from '../acoes/ia.js';
 import { buscarPaginaVendas, criarPaginaVendas, salvarPaginaVendas } from '../paginas/paginaVendas.js';
 import { salvarPersonalizacao } from '../paginas/personalizacao.js';
 import {
+  getAppAsset,
   getAsset,
   getVendor,
   loadPageTemplates,
@@ -28,7 +29,9 @@ export function registerPaginasRoutes(app, { inboundConfig }) {
   for (const slug of slugs) {
     app.get(`/${slug}`, async (req, res, next) => {
       try {
-        const entry = await renderPage(slug, inboundConfig);
+        // ?legado=1: HTML antigo da tela (as telas em Vue mantêm o original como plano B).
+        const legado = req.query?.legado === '1';
+        const entry = await renderPage(slug, inboundConfig, { legado });
         if (!entry) return next();
         return sendHtml(req, res, entry);
       } catch (error) {
@@ -42,6 +45,18 @@ export function registerPaginasRoutes(app, { inboundConfig }) {
     const entry = getAsset(req.params.nome);
     if (!entry) return res.status(404).type('text/plain').send('Arquivo não encontrado.');
     return sendImutavel(req, res, entry);
+  });
+
+  // Arquivos do build das telas em Vue (web/ → public/app), com os placeholders trocados.
+  app.get('/app/:versao/assets/:nome', async (req, res, next) => {
+    try {
+      const entry = await getAppAsset(req.params.versao, `assets/${req.params.nome}`, inboundConfig);
+      if (!entry) return res.status(404).type('text/plain').send('Arquivo não encontrado.');
+      // Versão desconhecida sai com os valores atuais, revalidando (sendHtml = no-cache).
+      return entry.imutavel ? sendImutavel(req, res, entry) : sendHtml(req, res, entry);
+    } catch (error) {
+      return next(error);
+    }
   });
 
   app.get('/vendor/:nome', async (req, res, next) => {

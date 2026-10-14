@@ -8,6 +8,8 @@
 // Uso: npm run test:telas [-- chat dashboard ...]   (sem argumentos = todas as telas)
 //      npm run test:telas -- --base=HEAD chat         (original = telas do commit HEAD, sem otimizar;
 //                                                     otimizado = telas atuais, otimizadas)
+//      npm run test:telas -- --vue chat               (original = HTML antigo otimizado, como em produção com
+//                                                     TELAS_VUE=0; novo = a tela em Vue, de web/; faz o build antes)
 // Saída: test/telas/.saida/ (screenshots, diffs e relatorio.json)
 
 import { execFileSync, fork } from 'node:child_process';
@@ -49,6 +51,7 @@ const todas = readdirSync(join(raiz, 'public/pages'))
   .sort();
 const args = process.argv.slice(2);
 const baseRef = args.find((a) => a.startsWith('--base='))?.slice('--base='.length) ?? null;
+const modoVue = args.includes('--vue');
 const nomes = args.filter((a) => !a.startsWith('--'));
 const telas = nomes.length ? nomes : todas;
 
@@ -65,6 +68,7 @@ function extrairTelasDoCommit(ref) {
   return destino;
 }
 const pastaBase = baseRef ? extrairTelasDoCommit(baseRef) : null;
+if (modoVue) execFileSync('npm', ['run', '--silent', 'build:web'], { cwd: raiz, stdio: 'inherit' });
 
 // Supabase do lado do servidor (personalização): erro → personalização padrão.
 const supaServidor = http
@@ -76,7 +80,15 @@ const supaServidor = http
 
 function subirServidor(otimizar, porta, pastaTelas = null) {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, PORT: String(porta), SUPABASE_URL, TELAS_OTIMIZAR: otimizar ? '1' : '0', LOG_LEVEL: 'error' };
+    // --vue: os dois lados otimizados; o "otimizado" é a tela em Vue. Sem --vue as duas variantes usam o HTML antigo.
+    const env = {
+      ...process.env,
+      PORT: String(porta),
+      SUPABASE_URL,
+      TELAS_OTIMIZAR: otimizar || modoVue ? '1' : '0',
+      TELAS_VUE: modoVue && otimizar ? '1' : '0',
+      LOG_LEVEL: 'error',
+    };
     if (pastaTelas) env.TELAS_PAGES_DIR = pastaTelas;
     // TELAS_SERVIDOR_OTIMIZADO: outro servidor para a variante otimizada (ex.: o bundle de produção).
     const script = otimizar && process.env.TELAS_SERVIDOR_OTIMIZADO ? process.env.TELAS_SERVIDOR_OTIMIZADO : join(aqui, 'servidor.mjs');
@@ -301,6 +313,7 @@ async function abrir(browser, backUrl, slug) {
   await page.waitForTimeout(300);
 
   const texto = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+  const emVue = await page.evaluate(() => !!document.querySelector('[data-v-app]')).catch(() => false);
   const png = await page.screenshot({ animations: 'disabled', caret: 'hide' }).catch(() => null);
   const urlFinal = page.url().replace(backUrl, '');
   const timing = await page
@@ -323,6 +336,7 @@ async function abrir(browser, backUrl, slug) {
     cenario,
     verificacao,
     mudaComportamento: cen?.mudaComportamento === true,
+    emVue,
   };
 }
 
@@ -556,7 +570,7 @@ try {
     const textoIgual = a.texto === b.texto;
     // Com --base as telas mudaram de propósito (ex.: menos consultas): chamadas só são relatadas.
     // Cenário que corrige um bug muda a tela de propósito: vale a verificação da versão nova.
-    const ok = b.mudaComportamento
+    let ok = b.mudaComportamento
       ? erros.soB.length === 0 && b.verificacao?.ok === true
       : erros.soB.length === 0 &&
         textoIgual &&
@@ -564,6 +578,8 @@ try {
         png.razao < 0.001 &&
         (baseRef != null || chamadas.soB.length === 0) &&
         (b.verificacao == null || b.verificacao.ok === true);
+    // --vue: a tela nova tem que ter saído mesmo em Vue (build presente e chave ligada).
+    if (modoVue && !b.emVue) ok = false;
     if (!ok) falhas += 1;
     const linha = {
       slug,
@@ -589,7 +605,7 @@ try {
     console.log(
       `${ok ? 'OK  ' : 'FALHA'} ${slug.padEnd(28)} pixels=${String(png.pixels ?? '-').padStart(6)} texto=${textoIgual ? 'igual' : 'DIFERENTE'} ` +
         `supabase=${a.chamadas.length}->${b.chamadas.length} erros+=${erros.soB.length} erros-=${erros.soA.length} ` +
-        `reqServidor=${a.servidor.requisicoes}->${b.servidor.requisicoes}`,
+        `reqServidor=${a.servidor.requisicoes}->${b.servidor.requisicoes}${b.emVue ? ' [vue]' : ''}`,
     );
     if (a.cenario || b.cenario) {
       const resumo = (c) => {

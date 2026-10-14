@@ -1,0 +1,4 @@
+/* Raiz das telas em Vue: não gera caixa, os filhos se comportam como filhos do <body> (igual ao HTML antigo). */
+#app {
+    display: contents;
+}

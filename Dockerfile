@@ -9,6 +9,10 @@ RUN npm ci
 COPY src ./src
 COPY scripts/build.mjs ./scripts/build.mjs
 
+# Telas em Vue (web/ → public/app). Sem elas o servidor usa as telas em HTML de public/pages.
+COPY web ./web
+RUN npm run build:web
+
 ARG LICENSE_PUBLIC_KEY
 ARG LICENSE_SERVER_URL
 ARG APP_VERSION
@@ -26,6 +30,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /build/dist/src ./src
 COPY public ./public
+COPY --from=build /build/public/app ./public/app
 
 ENV NODE_ENV=production
 ENV PORT=3080
