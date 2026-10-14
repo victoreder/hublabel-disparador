@@ -39,6 +39,10 @@ const STORAGE_KEY = 'sb-127-auth-token';
 /** Telas abertas sem sessão (são as de login/cadastro/textos públicos). */
 const SEM_SESSAO = new Set(['login', 'cadastrar', 'redefinir-senha', 'termos-de-uso', 'politica-de-privacidade']);
 
+/** Parâmetros na URL de telas que precisam deles para abrir. */
+const QUERY_TELA = { 'crm-etapas': '?quadroId=1' };
+const urlTela = (backUrl, slug) => `${backUrl}/${slug}${QUERY_TELA[slug] ?? ''}`;
+
 const todas = readdirSync(join(raiz, 'public/pages'))
   .filter((f) => f.endsWith('.html') && f !== 'pv.html')
   .map((f) => f.slice(0, -5))
@@ -274,7 +278,7 @@ async function abrir(browser, backUrl, slug) {
   const def = process.env.SEM_CENARIOS ? null : CENARIOS[slug];
   const cen = typeof def === 'function' ? { depois: def } : def ? { depois: def.depois, ...def } : null;
   const inicio = Date.now();
-  const nav = page.goto(`${backUrl}/${slug}`, { waitUntil: 'load', timeout: 60_000 }).catch((e) => erros.push(`goto: ${e.message}`));
+  const nav = page.goto(urlTela(backUrl, slug), { waitUntil: 'load', timeout: 60_000 }).catch((e) => erros.push(`goto: ${e.message}`));
   if (cen?.aoAbrir) await cen.aoAbrir({ page, supa, realtime }).catch((e) => erros.push(`cenário: ${e.message}`));
   await nav;
   const tLoad = Date.now() - inicio;
@@ -412,7 +416,7 @@ async function medir(browser, backUrl, slug) {
   const visitar = async () => {
     const inicio = Date.now();
     ultimaResposta = inicio;
-    await page.goto(`${backUrl}/${slug}`, { waitUntil: 'load', timeout: 90_000 });
+    await page.goto(urlTela(backUrl, slug), { waitUntil: 'load', timeout: 90_000 });
     const nav = await page.evaluate(() => {
       const n = performance.getEntriesByType('navigation')[0];
       return { dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) };
@@ -426,6 +430,66 @@ async function medir(browser, backUrl, slug) {
   const retorno = await visitar().catch(() => vazio);
   await context.close();
   return { primeira, retorno };
+}
+
+/**
+ * --cascata: quantas idas ao banco em sequência cada tela faz para abrir. Toda chamada ao
+ * Supabase (auth, tabelas, rpc) leva 100 ms; a "ida" de uma chamada é em que múltiplo de 100 ms
+ * ela saiu, contado da primeira. Mede a tela aberta direto (aba nova) e vindo do dashboard
+ * (troca de tela na mesma aba).
+ */
+const CASCATA_MS = 100;
+async function cascata(browser, backUrl, slug) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR', serviceWorkers: 'block' });
+  const supa = criarSupabaseFalso({ now: AGORA.getTime() });
+  const realtime = criarRealtimeFalso();
+  await context.addInitScript(
+    ({ key, session }) => {
+      try {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(session));
+      } catch {}
+    },
+    { key: STORAGE_KEY, session: fakeSession(AGORA.getTime()) },
+  );
+  let saidas = [];
+  await context.route(`${SUPABASE_URL}/**`, async (route) => {
+    const req = route.request();
+    if (req.method() !== 'OPTIONS') {
+      const u = new URL(req.url());
+      saidas.push({ t: Date.now(), nome: `${req.method() === 'GET' ? '' : `${req.method()} `}${decodeURIComponent(u.pathname.replace(/^\/(rest|auth)\/v1\//, ''))}` });
+    }
+    await dormir(CASCATA_MS);
+    await supa.handler(route);
+  });
+  await context.routeWebSocket(/\/realtime\/v1\/websocket/, realtime.handler);
+  await context.route(/^https?:\/\//, async (route) => {
+    const url = route.request().url();
+    if (url.startsWith(backUrl.replace(/\/webhook$/, '')) || url.startsWith(SUPABASE_URL)) return route.fallback();
+    const cdn = CDN[url];
+    if (cdn) return route.fulfill({ status: 200, contentType: cdn.tipo, headers: { 'access-control-allow-origin': '*' }, body: cdn.arquivo ? readFileSync(cdn.arquivo) : cdn.corpo });
+    if (/fonts\.googleapis\.com|font-awesome/.test(url)) return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+    if (/connect\.facebook\.net/.test(url)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+    return route.abort();
+  });
+  const page = await context.newPage();
+  const visitar = async (s) => {
+    saidas = [];
+    const inicio = Date.now();
+    await page.goto(urlTela(backUrl, s), { waitUntil: 'load', timeout: 60_000 }).catch(() => {});
+    await esperarQuieto(supa, inicio);
+    const t0 = saidas[0]?.t ?? inicio;
+    const idas = [];
+    for (const c of saidas) {
+      const n = Math.floor((c.t - t0) / CASCATA_MS);
+      (idas[n] ??= []).push(c.nome);
+    }
+    return { chamadas: saidas.length, idas: idas.map((l) => l ?? []) };
+  };
+  const direto = await visitar(slug);
+  await visitar('dashboard');
+  const vindo = await visitar(slug);
+  await context.close();
+  return { direto, vindo };
 }
 
 const [orig, otim] = await Promise.all([
@@ -451,6 +515,30 @@ if (args.includes('--medir')) {
     linhas.push({ slug, original: a, otimizado: b });
   }
   writeFileSync(join(saida, 'medicao.json'), JSON.stringify(linhas, null, 2));
+  await browser.close();
+  orig.filho.kill();
+  otim.filho.kill();
+  supaServidor.close();
+  process.exit(0);
+}
+
+if (args.includes('--cascata')) {
+  const linhas = [];
+  const resumo = (r) => `${String(r.idas.length).padStart(2)} idas, ${String(r.chamadas).padStart(3)} chamadas`;
+  console.log('tela                         | original: aberta direto / vindo do dashboard | otimizado: aberta direto / vindo do dashboard');
+  for (const slug of telas.filter((s) => !SEM_SESSAO.has(s))) {
+    const a = await cascata(browser, orig.backUrl, slug);
+    const b = await cascata(browser, otim.backUrl, slug);
+    console.log(`${slug.padEnd(28)} | ${resumo(a.direto)} / ${resumo(a.vindo)} | ${resumo(b.direto)} / ${resumo(b.vindo)}`);
+    if (args.includes('--detalhe')) {
+      for (const [nome, r] of [['original direto', a.direto], ['otimizado direto', b.direto], ['otimizado vindo', b.vindo]]) {
+        console.log(`    ${nome}:`);
+        r.idas.forEach((l, i) => console.log(`      ida ${i + 1}: ${l.join(', ') || '-'}`));
+      }
+    }
+    linhas.push({ slug, original: a, otimizado: b });
+  }
+  writeFileSync(join(saida, 'cascata.json'), JSON.stringify(linhas, null, 2));
   await browser.close();
   orig.filho.kill();
   otim.filho.kill();

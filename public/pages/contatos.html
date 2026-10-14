@@ -4667,7 +4667,8 @@
             }
         }
 
-        async function refreshGlobalCounts(contaId) {
+        /** `etiquetasProntas`: loadEtiquetas em andamento; a contagem por etiqueta espera por ela. */
+        async function refreshGlobalCounts(contaId, etiquetasProntas) {
             if (!contaId || !window.supabase) return;
             totalContactsCount = 0;
             totalContatosOnlyCount = 0;
@@ -4690,6 +4691,7 @@
             if (!onlyGroupsErr) totalGroupsOnlyCount = Number(onlyGroupsCount || 0);
             if (!new7dErr) totalNew7dCount = Number(new7dCount || 0);
             if (!previous7dErr) totalPrevious7dCount = Number(previous7dCount || 0);
+            if (etiquetasProntas) await etiquetasProntas;
             etiquetaTotalCounts = await contarContatosPorEtiqueta(contaId);
         }
 
@@ -5036,7 +5038,7 @@
             try { contaId = await obterUserIdComStatus(); } catch (e) { if (e.message === 'STATUS_BLOQUEADO') return; throw e; }
             if (!contaId) { window.location.href = '__HUB_BACK_URL__/login'; return; }
 
-            await loadEtiquetas(contaId);
+            const etiquetasProntas = loadEtiquetas(contaId);
 
             const tbody = document.getElementById('contactsTableBody');
             bulkSelectedContactIds.clear();
@@ -5045,10 +5047,19 @@
             currentContaIdForContacts = contaId;
             contactsLastLoadedPage = 0;
             contactsFullyLoaded = false;
-            // Contagens e a 1ª página de contatos saem juntas (antes, uma depois da outra).
-            const [, { data: contatosData, error }] = await Promise.all([
-                refreshGlobalCounts(contaId),
-                fetchContatosPageByConta(contaId, 1)
+            // Etiquetas, contagens e a 1ª página de contatos saem juntas; as etiquetas e o CRM
+            // dos contatos da página saem assim que ela chega (antes, cada passo esperava o anterior).
+            const pagina = fetchContatosPageByConta(contaId, 1);
+            const detalhesPagina = pagina.then(({ data, error: e }) => e ? null : Promise.all([
+                enrichContactsFromRows(contaId, data || []),
+                window.supabase.from('SAAS_Quadros').select('id, nome').eq('contaId', contaId).order('nome', { ascending: true }),
+                refreshContactCrmQuadroMap(contaId, (data || []).map(c => c.id))
+            ]));
+            detalhesPagina.catch(() => {});
+            const [, , { data: contatosData, error }] = await Promise.all([
+                etiquetasProntas,
+                refreshGlobalCounts(contaId, etiquetasProntas),
+                pagina
             ]);
 
             if (error) {
@@ -5058,16 +5069,12 @@
                 populateCrmFilterSelect([], '');
                 void syncCrmEtapaFilterForSelection('');
             } else {
-                const [{ mapped, contatoIds }, { data: quadrosCrm }] = await Promise.all([
-                    enrichContactsFromRows(contaId, contatosData || []),
-                    window.supabase.from('SAAS_Quadros').select('id, nome').eq('contaId', contaId).order('nome', { ascending: true })
-                ]);
+                const [{ mapped }, { data: quadrosCrm }] = await detalhesPagina;
                 allContacts = mapped;
                 contactsLastLoadedPage = 1;
                 contactsFullyLoaded = allContacts.length >= totalContactsCount;
                 const prevCrm = (document.getElementById('crmQuadroFilter')?.value || '').trim();
                 const prevEtapa = (document.getElementById('crmEtapaFilter')?.value || '').trim();
-                await refreshContactCrmQuadroMap(contaId, contatoIds);
                 populateCrmFilterSelect(quadrosCrm || [], prevCrm);
                 await syncCrmEtapaFilterForSelection(prevEtapa);
             }

@@ -4642,9 +4642,9 @@
 
             verificarMostrarMenuAdmin();
             carregarVersao();
-            await aplicarVisibilidadeOpcaoApiOficialModal();
-            await aplicarVisibilidadeOpcaoEmailModal();
+            // A lista sai junto com as checagens de plano/API Oficial (antes, esperava as duas).
             loadDisparos();
+            await Promise.all([aplicarVisibilidadeOpcaoApiOficialModal(), aplicarVisibilidadeOpcaoEmailModal()]);
 
             // Realtime updates
             if (window.supabase) {
