@@ -551,7 +551,8 @@ async function abrir(browser, backUrl, slug) {
   await page.waitForTimeout(300);
 
   const texto = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
-  const emVue = await page.evaluate(() => !!document.querySelector('[data-v-app]')).catch(() => false);
+  // Tela do build em Vue: marca no <head> (web/build.mjs) ou app Vue montado.
+  const emVue = await page.evaluate(() => !!document.querySelector('meta[name="hub-tela"][content="vue"], [data-v-app]')).catch(() => false);
   const png = await page.screenshot({ animations: 'disabled', caret: 'hide' }).catch(() => null);
   const urlFinal = page.url().replace(backUrl, '');
   const timing = await page
@@ -611,7 +612,12 @@ function compararPng(a, b, nome) {
 }
 
 // As duas variantes rodam em portas diferentes: a porta não conta (ex.: redirect_to=http://127.0.0.1:<porta>/...).
-const chamadaStr = (c) => `${c.method} ${c.path}${c.query ? `?${c.query}` : ''}`.replace(/127\.0\.0\.1(:|%3A)\d+/g, '127.0.0.1$1PORTA');
+// A ordem dos ids em filtros in.(...) não muda o resultado (o banco devolve o mesmo conjunto) e varia
+// com o tempo dos eventos do Realtime: compara em ordem.
+const chamadaStr = (c) =>
+  `${c.method} ${c.path}${c.query ? `?${c.query}` : ''}`
+    .replace(/127\.0\.0\.1(:|%3A)\d+/g, '127.0.0.1$1PORTA')
+    .replace(/=in\.\(([^)]*)\)/g, (_, ids) => `=in.(${ids.split(',').sort().join(',')})`);
 
 /**
  * --medir: tempo de abertura de cada tela, 1ª visita (sem cache) e retorno (com cache), com
@@ -633,7 +639,9 @@ async function medir(browser, backUrl, slug) {
     { key: STORAGE_KEY, session: fakeSession(AGORA.getTime()), comSessao: !SEM_SESSAO.has(slug) },
   );
   let ultimaResposta = 0;
+  let primeiraChamada = 0;
   await context.route(`${SUPABASE_URL}/**`, async (route) => {
+    if (!primeiraChamada) primeiraChamada = Date.now();
     if (!route.request().url().includes('/rest/v1/')) await dormir(LATENCIA_MS);
     await supa.handler(route);
     ultimaResposta = Date.now();
@@ -656,6 +664,20 @@ async function medir(browser, backUrl, slug) {
     if (/connect\.facebook\.net/.test(url)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
     return route.abort();
   });
+  if (process.env.DEBUG_MEDIR) {
+    await context.addInitScript(() => {
+      window.__marcas = [];
+      const m = (n) => window.__marcas.push(`${n} ${Math.round(performance.now())}`);
+      window.addEventListener('supabase-ready', () => m('supabase-ready'));
+      document.addEventListener('DOMContentLoaded', () => m('DCL'));
+      const f = window.fetch;
+      let primeira = true;
+      window.fetch = function (...a) {
+        if (primeira && /\/(rest|auth)\/v1\//.test(String(a[0]?.url || a[0]))) { primeira = false; m('1º fetch'); }
+        return f.apply(this, a);
+      };
+    });
+  }
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
@@ -670,18 +692,39 @@ async function medir(browser, backUrl, slug) {
   const visitar = async () => {
     const inicio = Date.now();
     ultimaResposta = inicio;
+    primeiraChamada = 0;
     await page.goto(urlTela(backUrl, slug), { waitUntil: 'load', timeout: 90_000 });
     const nav = await page.evaluate(() => {
       const n = performance.getEntriesByType('navigation')[0];
       return { dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) };
     });
     await esperarQuieto(supa, inicio, { maxMs: 40_000 });
+    if (process.env.DEBUG_MEDIR) {
+      console.log(`    [${slug}] 1ª chamada ao banco em ${primeiraChamada ? primeiraChamada - inicio : '-'} ms`);
+      const linhas = await page.evaluate(() => {
+        const nav = performance.getEntriesByType('navigation')[0];
+        const r = performance
+          .getEntriesByType('resource')
+          .filter((e) => /\.(m?js|css)(\?|$)|\/rest\/v1\/|\/auth\/v1\//.test(e.name))
+          .slice(0, 14)
+          .map((e) => `${e.name.replace(/^https?:\/\/[^/]+/, '').slice(0, 60).padEnd(60)} ini ${Math.round(e.startTime)} fim ${Math.round(e.responseEnd)} ${e.transferSize === 0 ? '(cache)' : ''}`);
+        return [`marcas: ${(window.__marcas || []).join(' | ')}`, `domInteractive ${Math.round(nav.domInteractive)} DCL ${Math.round(nav.domContentLoadedEventStart)}-${Math.round(nav.domContentLoadedEventEnd)}`, ...r];
+      });
+      for (const l of linhas) console.log(`      ${l}`);
+    }
     return { ...nav, dados: Math.max(nav.load, ultimaResposta - inicio) };
   };
   const vazio = { dcl: NaN, load: NaN, dados: NaN };
   // Tela que redireciona sozinha (ex.: crm-etapas sem quadro → crm) não tem medição.
   const primeira = await visitar().catch(() => vazio);
-  const retorno = await visitar().catch(() => vazio);
+  // MEDIR_N=5: a volta à tela é medida N vezes e vale a mediana (a medição varia bastante entre visitas).
+  const voltas = [];
+  for (let i = 0; i < Number(process.env.MEDIR_N || 1); i++) voltas.push(await visitar().catch(() => vazio));
+  const mediana = (k) => {
+    const v = voltas.map((x) => x[k]).filter(Number.isFinite).sort((a, b) => a - b);
+    return v.length ? v[Math.floor(v.length / 2)] : NaN;
+  };
+  const retorno = { dcl: mediana('dcl'), load: mediana('load'), dados: mediana('dados') };
   await context.close();
   return { primeira, retorno };
 }

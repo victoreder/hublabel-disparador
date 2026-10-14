@@ -100,7 +100,8 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'vue', test: /node_modules[\\/]@?vue/ },
-            { name: 'supabase', test: /supabase|\0virtual:supabase-telas/ },
+            // Só a biblioteca (não os logica/supabase.js das telas, que criam o cliente de cada uma).
+            { name: 'supabase', test: /node_modules[\\/](supabase-js-telas|@supabase)[\\/]|\0virtual:supabase-telas/ },
             { name: 'chart', test: /node_modules[\\/]chart\.js/ },
           ],
         },

@@ -10,9 +10,10 @@ const LOGIN_URL = '__HUB_BACK_URL__/login';
 const DASHBOARD_URL = '__HUB_BACK_URL__/dashboard';
 const ADMIN_URL = '__HUB_BACK_URL__/adminpannel';
 
-const supabase = criarSupabase({
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-});
+// No build (pré-renderização) não há navegador nem sessão: o cliente só existe na página.
+const supabase = import.meta.env.SSR
+    ? null
+    : criarSupabase({ auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
 
 /** Mensagem na tela: { texto, tipo: 'error' | 'success' } ou null. */
 const mensagem = ref(null);

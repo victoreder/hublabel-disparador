@@ -20,8 +20,7 @@
     "dev:all": "node --watch src/all.js",
     "build:telas": "node scripts/build-telas.mjs",
     "test:telas": "node test/telas/comparar.mjs",
-    "build:web": "vite build --config web/vite.config.mjs",
-    "dev:web": "vite build --config web/vite.config.mjs --watch"
+    "build:web": "node web/build.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -1,17 +1,13 @@
-import { createApp } from 'vue';
-import './base.css';
+import { createSSRApp } from 'vue';
+import './base.js';
 
-// O menu lateral (AppSidebar) navega por navigateToPage(url). Quase toda tela define a sua; a que
-// não define (painel admin, que navegava com location.href direto) usa esta.
-if (typeof window !== 'undefined' && typeof window.navigateToPage !== 'function') {
-  window.navigateToPage = (url) => {
-    window.location.href = url;
-  };
-}
-
-/** Monta o componente da tela em #app. */
-export function montarTela(componente) {
-  const app = createApp(componente);
+/**
+ * A marcação de toda tela já vem pronta no HTML (pré-renderizada no build, ver web/build.mjs).
+ * Tela com estado reativo (ex.: asnn883b28d23dmifbudom) chama esta função para o Vue assumir a
+ * marcação que já está na página (hidratação), sem montar tudo de novo.
+ */
+export function hidratarTela(componente) {
+  const app = createSSRApp(componente);
   app.mount('#app');
   return app;
 }
