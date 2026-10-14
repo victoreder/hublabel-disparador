@@ -4,7 +4,8 @@
  * Pergunta a GET /sistema/versao (com a sessão — ver authScript.js); se houver
  * versão nova e quem está logado é o super admin, mostra um cartão no canto da
  * tela com link para /atualizar. "Agora não" esconde o aviso até sair a próxima
- * versão. A resposta fica 30 min no sessionStorage para não consultar a cada tela.
+ * versão. A resposta fica 10 min no sessionStorage para não consultar a cada tela
+ * (só quando veio completa: sem a última versão, a próxima tela pergunta de novo).
  */
 export function buildAvisoAtualizacaoScript({ backUrl, sessionKey, cor }) {
   const base = String(backUrl).replace(/\/+$/, '');
@@ -17,7 +18,7 @@ export function buildAvisoAtualizacaoScript({ backUrl, sessionKey, cor }) {
 
   return `<script>(function(){
 var C=${cfg};
-var CACHE='hub_versao',DISP='hub_versao_dispensada',TTL=30*60*1000;
+var CACHE='hub_versao',DISP='hub_versao_dispensada',TTL=10*60*1000;
 function ler(s,k){try{return s.getItem(k);}catch(e){return null;}}
 function gravar(s,k,v){try{s.setItem(k,v);}catch(e){}}
 function temSessao(){try{var s=JSON.parse(ler(localStorage,C.key)||'null');return !!(s&&(s.access_token||(s.currentSession&&s.currentSession.access_token)));}catch(e){return false;}}
@@ -46,7 +47,10 @@ function iniciar(){
 if(!temSessao())return;
 try{var c=JSON.parse(ler(sessionStorage,CACHE)||'null');if(c&&Date.now()-c.em<TTL)return mostrar(c.v);}catch(e){}
 fetch(C.url).then(function(r){return r.ok?r.json():null;}).then(function(v){
-if(!v)return;gravar(sessionStorage,CACHE,JSON.stringify({em:Date.now(),v:v}));mostrar(v);
+if(!v)return;
+// Só guarda resposta completa: sem a última versão (servidor fora), a próxima tela pergunta de novo.
+if(v.ultima||!v.superAdmin)gravar(sessionStorage,CACHE,JSON.stringify({em:Date.now(),v:v}));
+mostrar(v);
 }).catch(function(){});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar);else iniciar();
