@@ -149,7 +149,7 @@ Action (ex.: `1.0.57`). A imagem sai com as tags `latest`, o hash do commit e a 
 
 Depois do build, o Action registra a versão no servidor de licenças (`POST /admin/versoes`), com a
 mensagem do commit como "o que mudou" (no merge de PR, o título do PR). O sistema de cada cliente
-consulta `GET /v1/versao` na subida e a cada 6 h. Quando há versão nova, o **super admin** vê o cartão
+consulta `GET /v1/versao` na subida, a cada 1 h e ao abrir a tela `/atualizar` (no máximo 1x por minuto). Quando há versão nova, o **super admin** vê o cartão
 "Nova versão disponível" nas telas, com link para `BACK_URL/atualizar`. Essa página mostra a versão
 instalada, a mais recente e o que mudou, e ensina a rodar o setup na VPS (opção **1 — Atualizar**).
 Nada é atualizado sozinho.
