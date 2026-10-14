@@ -22,6 +22,9 @@ writeFileSync(
 );
 writeFileSync(join(app, 'assets/login-abc.js'), 'console.log("__HUB_BACK_URL__", "/__HUB_APP_BASE__/assets/x.js");');
 process.env.TELAS_APP_DIR = app;
+// Os testes ligam e desligam a chave por conta própria.
+delete process.env.TELAS_VUE;
+delete process.env.TELAS_VUE_DESLIGADAS;
 
 const { getAppAsset, renderPage } = await import('../src/inbound/paginas/render.js');
 const { versaoApp } = await import('../src/inbound/paginas/vue.js');
