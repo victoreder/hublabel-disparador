@@ -133,6 +133,36 @@ async function validar(body, ip) {
   return { resultado: { ok: true, cliente: licenca.cliente || licenca.email, validoAte } };
 }
 
+// ---------- Versões (aviso de atualização nos sistemas dos clientes) ----------
+
+const VERSAO_RE = /^\d+(\.\d+){0,3}$/;
+
+/** Compara "1.0.57" com "1.0.9" numericamente. Negativo se a < b. */
+function compararVersoes(a, b) {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+// Todos os clientes consultam a cada poucas horas: lista guardada por 1 minuto.
+let versoesCache = { em: 0, lista: [] };
+async function listarVersoes() {
+  if (Date.now() - versoesCache.em < 60_000) return versoesCache.lista;
+  const { data, error } = await db
+    .from('versoes')
+    .select('versao, notas, publicada_em')
+    .order('publicada_em', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  const lista = (data || []).sort((a, b) => compararVersoes(b.versao, a.versao));
+  versoesCache = { em: Date.now(), lista };
+  return lista;
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // só o Traefik na frente
@@ -168,6 +198,27 @@ app.post('/v1/validar', async (req, res) => {
     responder(resultado);
   } catch (error) {
     log('ERROR', 'Erro ao validar licença', { message: error.message });
+    res.status(503).json({ ok: false, error: 'indisponivel' });
+  }
+});
+
+// Última versão + o que mudou desde a versão do cliente (?atual=1.0.40). Público: não há segredo aqui.
+app.get('/v1/versao', async (req, res) => {
+  if (rateLimited(clientIp(req))) return res.status(429).json({ ok: false, error: 'muitas tentativas' });
+  try {
+    const lista = await listarVersoes();
+    const atual = String(req.query.atual || '');
+    const novidades = VERSAO_RE.test(atual)
+      ? lista.filter((v) => compararVersoes(v.versao, atual) > 0).slice(0, 20)
+      : lista.slice(0, 1);
+    const formatar = (v) => ({ versao: v.versao, notas: v.notas || '', publicadaEm: v.publicada_em });
+    res.set('Cache-Control', 'no-cache').json({
+      ok: true,
+      ultima: lista[0] ? formatar(lista[0]) : null,
+      novidades: novidades.map(formatar),
+    });
+  } catch (error) {
+    log('ERROR', 'Erro ao listar versões', { message: error.message });
     res.status(503).json({ ok: false, error: 'indisponivel' });
   }
 });
@@ -239,6 +290,30 @@ admin.post('/licencas/:email/status', async (req, res) => {
   if (!data) return res.status(404).json({ ok: false, error: 'licenca nao encontrada' });
   await registrarEvento(data.id, 'status', { ip: clientIp(req) }, status);
   res.json({ ok: true, licenca: data });
+});
+
+// Registra (ou corrige as notas de) uma versão. Chamado pelo GitHub Action a cada build.
+admin.post('/versoes', async (req, res) => {
+  const versao = String(req.body?.versao || '').trim();
+  if (!VERSAO_RE.test(versao)) return res.status(400).json({ ok: false, error: 'versao invalida (ex.: 1.0.57)' });
+  const notas = String(req.body?.notas ?? '').trim().slice(0, 2000) || null;
+  const { data, error } = await db
+    .from('versoes')
+    .upsert({ versao, notas }, { onConflict: 'versao' })
+    .select('*')
+    .single();
+  if (error) return res.status(500).json({ ok: false, error: error.message });
+  versoesCache = { em: 0, lista: [] };
+  log('INFO', 'Versão publicada', { versao });
+  res.status(201).json({ ok: true, versao: data });
+});
+
+admin.get('/versoes', async (_req, res) => {
+  try {
+    res.json({ ok: true, versoes: await listarVersoes() });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
 });
 
 app.use('/admin', admin);

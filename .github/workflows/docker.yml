@@ -35,6 +35,15 @@ jobs:
             exit 1
           fi
 
+      # Uma versão por build: major.minor do package.json + número da execução (ex.: 1.0.57).
+      # É ela que o sistema do cliente compara com a última para mostrar "nova versão disponível".
+      - name: Version
+        id: versao
+        run: |
+          BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          echo "versao=${BASE}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "Versão: ${BASE}.${{ github.run_number }}"
+
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
@@ -50,6 +59,7 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha,prefix=
+            type=raw,value=${{ steps.versao.outputs.versao }}
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -61,3 +71,27 @@ jobs:
           build-args: |
             LICENSE_PUBLIC_KEY=${{ vars.LICENSE_PUBLIC_KEY }}
             LICENSE_SERVER_URL=${{ vars.LICENSE_SERVER_URL }}
+            APP_VERSION=${{ steps.versao.outputs.versao }}
+
+      # Avisa o servidor de licenças: a partir daqui os sistemas dos clientes mostram o aviso.
+      # Novidades = mensagem do commit (no merge de PR, o título do PR).
+      - name: Publish version
+        env:
+          LICENSE_SERVER_URL: ${{ vars.LICENSE_SERVER_URL }}
+          ADMIN_TOKEN: ${{ secrets.LICENSE_ADMIN_TOKEN }}
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          if [ -z "$ADMIN_TOKEN" ]; then
+            echo "::warning::Secret LICENSE_ADMIN_TOKEN não definido — versão $VERSAO não foi publicada (os clientes não verão o aviso). Ver docs/LICENCIAMENTO.md."
+            exit 0
+          fi
+          ASSUNTO=$(git log -1 --format=%s)
+          if echo "$ASSUNTO" | grep -q '^Merge pull request'; then
+            NOTAS=$(git log -1 --format=%b | sed '/^\s*$/d' | head -1)
+          else
+            NOTAS="$ASSUNTO"
+          fi
+          BODY=$(VERSAO="$VERSAO" NOTAS="$NOTAS" node -e "console.log(JSON.stringify({versao:process.env.VERSAO,notas:process.env.NOTAS}))")
+          curl -fsS --retry 3 -X POST "${LICENSE_SERVER_URL%/}/admin/versoes" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d "$BODY" \
+            || echo "::warning::Não foi possível publicar a versão $VERSAO no servidor de licenças."

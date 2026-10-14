@@ -46,6 +46,7 @@ export const ROTAS_PROTEGIDAS = Object.freeze({
   '/enviar-template': NIVEL.LOGADO,
   '/inserir-conhecimento': NIVEL.LOGADO,
   '/auth/trocar-senha': NIVEL.LOGADO,
+  '/sistema/versao': NIVEL.LOGADO,
 });
 
 /** Middleware da rota conforme ROTAS_PROTEGIDAS (erro na subida se a rota não estiver lá). */

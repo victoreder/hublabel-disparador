@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { config } from '../../config.js';
 import { logger } from '../../logger.js';
 import { buildAuthScript, chaveSessaoSupabase, injectAuthScript } from './authScript.js';
+import { buildAvisoAtualizacaoScript } from './avisoAtualizacaoScript.js';
 import { corParaRgb, getPersonalizacao } from './personalizacao.js';
 import { buildTrocaSenhaScript, injectTrocaSenhaScript, TELAS_SEM_TROCA_SENHA } from './trocaSenhaScript.js';
 
@@ -136,14 +137,10 @@ export async function renderPage(slug, inboundConfig) {
     buildAuthScript(inboundConfig.backUrl),
   );
   if (!TELAS_SEM_TROCA_SENHA.has(slug)) {
-    html = injectTrocaSenhaScript(
-      html,
-      buildTrocaSenhaScript({
-        backUrl: inboundConfig.backUrl,
-        sessionKey: chaveSessaoSupabase(),
-        cor: personalizacao.cor,
-      }),
-    );
+    const opcoes = { backUrl: inboundConfig.backUrl, sessionKey: chaveSessaoSupabase(), cor: personalizacao.cor };
+    // A própria tela /atualizar já mostra a versão: sem o cartão de aviso nela.
+    const aviso = slug === 'atualizar' ? '' : buildAvisoAtualizacaoScript(opcoes);
+    html = injectTrocaSenhaScript(html, buildTrocaSenhaScript(opcoes) + aviso);
   }
   const body = Buffer.from(html, 'utf8');
   const entry = {

@@ -32,6 +32,14 @@ export class LicenseRejectedError extends Error {
   }
 }
 
+/** Versão desta imagem (gravada no build; 'dev' rodando do código-fonte). */
+export const APP_VERSION = VERSION;
+
+/** URL do servidor de licenças embutida no build ('' rodando do código-fonte). */
+export function licenseServerUrl() {
+  return EMBEDDED_SERVER.replace(/\/+$/, '');
+}
+
 export function isLicenseEnforced() {
   return Boolean(EMBEDDED_PUBKEY && EMBEDDED_SERVER);
 }

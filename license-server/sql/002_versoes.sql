@@ -1,0 +1,14 @@
+-- USO INTERNO DO VENDEDOR — rode no Supabase de licenças (o mesmo do 001_licencas.sql).
+-- Versões publicadas da imagem. O GitHub Action registra uma a cada build (POST /admin/versoes)
+-- e o sistema de cada cliente consulta GET /v1/versao para mostrar "nova versão disponível".
+
+create table if not exists public.versoes (
+  versao        text primary key,          -- ex.: 1.0.57
+  notas         text,                      -- o que mudou (mostrado ao cliente)
+  publicada_em  timestamptz not null default now()
+);
+
+create index if not exists versoes_publicada_idx on public.versoes (publicada_em desc);
+
+-- Só o service_role (servidor de licenças) acessa.
+alter table public.versoes enable row level security;

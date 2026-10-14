@@ -142,6 +142,37 @@ curl -X POST https://licenca.SEUDOMINIO.com.br/admin/licencas/cliente@empresa.co
 - `licencas`: `ultimo_check_em`, `ultimo_ip`, `ultimo_hostname`, `versao`, `instalacao`.
 - `licenca_eventos`: ativações, recusas (tentativas em outra instalação, com IP) e mudanças de IP.
 
+### Versões e aviso de atualização
+
+Cada build da `main` vira uma versão numerada: `major.minor` do `package.json` + número da execução do
+Action (ex.: `1.0.57`). A imagem sai com as tags `latest`, o hash do commit e a versão.
+
+Depois do build, o Action registra a versão no servidor de licenças (`POST /admin/versoes`), com a
+mensagem do commit como "o que mudou" (no merge de PR, o título do PR). O sistema de cada cliente
+consulta `GET /v1/versao` na subida e a cada 6 h. Quando há versão nova, o **super admin** vê o cartão
+"Nova versão disponível" nas telas, com link para `BACK_URL/atualizar`. Essa página mostra a versão
+instalada, a mais recente e o que mudou, e ensina a rodar o setup na VPS (opção **1 — Atualizar**).
+Nada é atualizado sozinho.
+
+Para ligar (uma vez só):
+
+1. Rode `license-server/sql/002_versoes.sql` no Supabase de **licenças**.
+2. Atualize a stack do servidor de licenças (**Re-pull image**) para ele ter as rotas novas.
+3. No GitHub: **Settings → Secrets and variables → Actions → Secrets → New repository secret**
+   `LICENSE_ADMIN_TOKEN` = o mesmo `ADMIN_TOKEN` do servidor de licenças.
+   Sem ele o build continua funcionando, mas a versão não é publicada (aviso amarelo no Action).
+
+Corrigir o texto de uma versão (ou publicar uma à mão):
+
+```bash
+curl -X POST https://licenca.SEUDOMINIO.com.br/admin/versoes \
+  -H "Authorization: Bearer SEU_ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"versao":"1.0.57","notas":"Novo aviso de atualização no sistema"}'
+```
+
+Listar: `GET /admin/versoes`. Instalações com imagem anterior a este recurso não mostram o aviso
+(atualize-as uma vez pelo setup). A coluna `versao` de `licencas` mostra em que versão cada cliente está.
+
 ---
 
 ## Desenvolvimento

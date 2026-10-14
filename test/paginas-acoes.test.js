@@ -433,6 +433,35 @@ test('popup de nova senha: vai nas telas do sistema, não no login', async () =>
   assert.match(loginHtml, /hub_trocar_senha/);
 });
 
+test('aviso de nova versão: vai nas telas do sistema, não no login nem na própria /atualizar', async () => {
+  const { renderPage } = await import('../src/inbound/paginas/render.js');
+  const { ROTAS_PROTEGIDAS, NIVEL } = await import('../src/inbound/auth/autenticar.js');
+  const cfg = { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' };
+  const dashboard = (await renderPage('dashboard', cfg)).body.toString('utf8');
+  const loginHtml = (await renderPage('login', cfg)).body.toString('utf8');
+  const atualizar = (await renderPage('atualizar', cfg)).body.toString('utf8');
+  assert.match(dashboard, /hubAvisoVersao/);
+  assert.match(dashboard, /https:\/\/painel\.cliente\.com\/sistema\/versao/);
+  assert.match(dashboard, /https:\/\/painel\.cliente\.com\/atualizar/);
+  assert.doesNotMatch(loginHtml, /hubAvisoVersao/);
+  assert.doesNotMatch(atualizar, /hubAvisoVersao/);
+  assert.match(atualizar, /setup-hublabel\.sh/);
+  assert.doesNotMatch(atualizar, /__HUB_[A-Z_]+__/);
+  // O token da sessão vai junto, mas qualquer usuário logado pode consultar (sem 403 no jail).
+  assert.equal(ROTAS_PROTEGIDAS['/sistema/versao'], NIVEL.LOGADO);
+});
+
+test('versões: comparação numérica e status sem servidor de licenças', async () => {
+  const { compararVersoes, statusAtualizacao } = await import('../src/atualizacao.js');
+  assert.ok(compararVersoes('1.0.10', '1.0.9') > 0);
+  assert.ok(compararVersoes('1.0.9', '1.1.0') < 0);
+  assert.equal(compararVersoes('1.0', '1.0.0'), 0);
+  // Rodando do código-fonte: versão 'dev' e nunca mostra aviso.
+  const status = statusAtualizacao();
+  assert.equal(status.atual, 'dev');
+  assert.equal(status.disponivel, false);
+});
+
 test('concorrência: excedente vai para fila e, com fila cheia, recebe 503', () => {
   const mw = limitarConcorrencia({ nome: 't', max: 1, fila: 1 });
   const novo = () => {
