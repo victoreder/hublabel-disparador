@@ -82,6 +82,7 @@ const body = achar(doc, (n) => n.tagName === 'body');
 // ---------------------------------------------------------------- <head>, estilos e scripts
 const headLinhas = [];
 const estilos = [];
+const estilosBody = [];
 const scripts = [];
 let temaAntesDaPintura = null;
 let estiloJaVisto = false;
@@ -188,7 +189,7 @@ function serializar(n, pre = false) {
   if (!n.tagName) return '';
   if (n.tagName === 'script') return '';
   if (n.tagName === 'style') {
-    estilos.push(conteudo(n));
+    estilosBody.push(conteudo(n));
     return '';
   }
   const temChaves = (x) => filhos(x).some((c) => (c.nodeName === '#text' && /\{\{/.test(c.value)) || (c.tagName && temChaves(c)));
@@ -248,7 +249,6 @@ function serializarFilhos(n, nivel) {
 }
 
 const atributosBody = attrs(body);
-if (Object.keys(atributosBody).length) avisar(`<body> com atributos ${JSON.stringify(atributosBody)}: aplicar no index.html`);
 let template = serializarFilhos(body, 0)
   .replace(/^\s+/, '')
   .replace(/\s+$/, '')
@@ -526,9 +526,10 @@ function removerDeclaracoesRepetidas(s, base) {
   return out;
 }
 
-function desindentar(texto) {
+function desindentar(texto, ignorarPrimeira = false) {
   const linhas = texto.replace(/\r\n/g, '\n').split('\n');
-  const ind = Math.min(...linhas.filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length));
+  const medidas = ignorarPrimeira ? linhas.slice(1) : linhas;
+  const ind = Math.min(...medidas.filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length));
   return Number.isFinite(ind) && ind > 0 ? linhas.map((l) => l.slice(Math.min(ind, l.match(/^[ \t]*/)[0].length))).join('\n') : texto;
 }
 
@@ -539,7 +540,7 @@ mkdirSync(join(destino, 'logica'), { recursive: true });
 const externos = scripts.filter((s) => s.externo);
 const usaChart = externos.some((s) => s.tipo === 'chart');
 const usaTailwind = externos.some((s) => s.tipo === 'tailwind');
-if (usaTailwind) avisar('tela usa o Tailwind do CDN: configurar o Tailwind no build (tailwind.config + @tailwind no CSS)');
+const configTailwind = scripts.find((s) => s.tailwindConfig);
 const externosMantidos = externos.filter((s) => s.tipo === 'externo');
 
 const htmlAttrs = attrs(htmlEl);
@@ -561,15 +562,65 @@ function montarTagScript(a) {
   return `<script${Object.entries(a).map(([k, v]) => (v === '' ? ` ${k}` : ` ${k}="${escAttr(v)}"`)).join('')}></script>`;
 }
 
-writeFileSync(join(destino, 'index.html'), indexHtml);
-writeFileSync(join(destino, 'estilo.css'), `${estilos.map((e) => desindentar(e).trim()).join('\n\n')}\n`);
+const trocarCorArbitraria = (t) => (usaTailwind ? t.replace(/-\[#__HUB_COR__\]/g, '-hub-cor') : t);
+writeFileSync(join(destino, 'index.html'), trocarCorArbitraria(indexHtml));
+const juntarCss = (lista) => `${lista.map((e) => desindentar(e).trim()).join('\n\n')}\n`;
+// Ordem do CSS igual à das telas otimizadas: <style> do <head>, Tailwind (o CDN punha no fim do
+// <head>) e <style> do <body>.
+const arquivosCss = [];
+if (estilos.length) {
+  writeFileSync(join(destino, 'estilo.css'), juntarCss(estilos));
+  arquivosCss.push('estilo.css');
+}
+if (usaTailwind) {
+  let objeto = '{}';
+  if (configTailwind) {
+    const ast = acorn.parse(configTailwind.codigo, { ecmaVersion: 'latest' });
+    const atrib = ast.body[0]?.expression;
+    objeto = configTailwind.codigo.slice(atrib.right.start, atrib.right.end);
+  }
+  // '#__HUB_COR__' não é cor que o Tailwind entenda (ele só conhece o valor depois de trocado):
+  // rgba(..., <alpha-value>) mantém os modificadores de opacidade (ex.: ring-brand-500/10).
+  objeto = objeto.replace(/(['"])#__HUB_COR__\1/g, "'rgba(__HUB_COR_RGB__, <alpha-value>)'");
+  const corArbitraria = /-\[#__HUB_COR__\]/;
+  const usaCorArbitraria = [template, ...arquivos.map((a) => a.texto), JSON.stringify(atributosBody)].some((t) => corArbitraria.test(t));
+  writeFileSync(
+    join(destino, 'tailwind.config.cjs'),
+    [
+      '// Config do Tailwind da tela (era o tailwind.config do cdn.tailwindcss.com).',
+      `const config = ${desindentar(objeto.replace(/^\{\s*\n/, '{\n'), true).trim()};`,
+      ...(usaCorArbitraria
+        ? [
+            '',
+            '// Classes com a cor da personalização (antes text-[#__HUB_COR__], que o Tailwind só entendia com a',
+            '// cor já trocada) usam esta cor: text-hub-cor, bg-hub-cor...',
+            'config.theme = config.theme || {};',
+            'config.theme.extend = config.theme.extend || {};',
+            "config.theme.extend.colors = { ...(config.theme.extend.colors || {}), 'hub-cor': 'rgba(__HUB_COR_RGB__, <alpha-value>)' };",
+          ]
+        : []),
+      '',
+      'module.exports = {',
+      '    content: [`${__dirname}/**/*.{vue,js,html}`],',
+      '    ...config,',
+      '};',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(join(destino, 'tailwind.css'), '@config "./tailwind.config.cjs";\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
+  arquivosCss.push('tailwind.css');
+}
+if (estilosBody.length) {
+  writeFileSync(join(destino, 'estilo-body.css'), juntarCss(estilosBody));
+  arquivosCss.push('estilo-body.css');
+}
 
 const componentes = [];
 if (/<AppSidebar/.test(template)) componentes.push("import AppSidebar from '@/componentes/AppSidebar.vue';");
 if (/<MenuMobile/.test(template)) componentes.push("import MenuMobile from '@/componentes/MenuMobile.vue';");
 writeFileSync(
   join(destino, 'Tela.vue'),
-  `${componentes.length ? `<script setup>\n${componentes.join('\n')}\n</script>\n\n` : ''}<template>\n    ${template}\n</template>\n`,
+  `${componentes.length ? `<script setup>\n${componentes.join('\n')}\n</script>\n\n` : ''}<template>\n    ${trocarCorArbitraria(template)}\n</template>\n`,
 );
 writeFileSync(
   join(destino, 'montar.js'),
@@ -577,13 +628,13 @@ writeFileSync(
 );
 const classicos = arquivos.filter((a) => !a.modulo);
 const modulos = arquivos.filter((a) => a.modulo);
-for (const a of arquivos) writeFileSync(join(destino, 'logica', a.nome), a.texto);
+for (const a of arquivos) writeFileSync(join(destino, 'logica', a.nome), trocarCorArbitraria(a.texto));
 writeFileSync(
   join(destino, 'main.js'),
   [
     '// A ordem dos imports é a ordem de execução: estilo, a tela montada (DOM pronto) e o código',
     '// da tela na ordem do HTML antigo (scripts comuns e depois os <script type="module">).',
-    "import './estilo.css';",
+    ...arquivosCss.map((a) => `import './${a}';`),
     ...(usaChart ? ["import '@/nucleo/chart.js';"] : []),
     "import './montar.js';",
     ...[...classicos, ...modulos].map((a) => `import './logica/${a.nome}';`),

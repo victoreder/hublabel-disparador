@@ -1,0 +1,61 @@
+body { background-color: #ffffff; }
+.success-message, .error-message { display: none; }
+.success-message.show, .error-message.show { display: block; }
+.loading-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top: 2px solid white;
+    border-radius: 50%;
+    animation: spin-reset 1s linear infinite;
+    display: none;
+}
+.reset-btn.loading .loading-spinner { display: block; }
+@keyframes spin-reset {
+    to { transform: rotate(360deg); }
+}
+.bg-pattern {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+.strength-fill {
+    height: 100%;
+    width: 0%;
+    transition: all 0.3s ease;
+    border-radius: 2px;
+}
+.strength-weak { background: #ef4444; }
+.strength-medium { background: #f59e0b; }
+.strength-strong { background: #22c55e; }
+.strength-very-strong { background: #__HUB_COR__; }
+
+/* === Dropdowns <select>: fundo branco e texto preto (light e dark) === */
+body.light-mode select,
+body.dark-mode select,
+body:not(.light-mode) select {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+body.light-mode select option,
+body.dark-mode select option,
+body:not(.light-mode) select option,
+body.light-mode select optgroup,
+body.dark-mode select optgroup,
+body:not(.light-mode) select optgroup {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}
+body.light-mode select[class],
+body.dark-mode select[class],
+body:not(.light-mode) select[class] {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+body.light-mode select[class] option,
+body.dark-mode select[class] option,
+body:not(.light-mode) select[class] option {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}

@@ -54,6 +54,10 @@ const baseRef = args.find((a) => a.startsWith('--base='))?.slice('--base='.lengt
 const modoVue = args.includes('--vue');
 // --mobile: tela de celular (390x844, toque) e, havendo menu mobile, abre o menu antes da comparação.
 const modoMobile = args.includes('--mobile');
+// --explorar: depois de abrir, clica um por um nos botões/abas/itens clicáveis da tela (os que não saem
+// dela) e compara, a cada clique, as chamadas ao banco, os erros, o texto e a URL.
+const modoExplorar = args.includes('--explorar');
+const LIMITE_CLIQUES = Number(process.env.EXPLORAR_LIMITE || 80);
 const nomes = args.filter((a) => !a.startsWith('--'));
 const telas = nomes.length ? nomes : todas;
 
@@ -148,6 +152,20 @@ const CENARIOS = {
       return { ok: ativa === 'clientes-tab', detalhe: `aba ativa no fim: ${ativa}` };
     },
   },
+  // Login com e-mail e senha (o servidor de teste não tem /auth/login: a tela mostra o erro).
+  async login({ page, etapa }) {
+    etapa('entrar');
+    await page.fill('#email', 'teste@exemplo.com');
+    await page.fill('#password', 'senha-errada');
+    await page.click('#loginBtn');
+    // A mensagem de erro some sozinha em 5 s: espera sumir (o texto final não depende do tempo).
+    await page.waitForTimeout(6000);
+    etapa('esqueci minha senha');
+    await page.click('#forgotPasswordBtn');
+    await page.fill('#forgotPasswordEmail', 'teste@exemplo.com');
+    await page.click('#submitForgotPasswordBtn');
+    await page.waitForTimeout(1500);
+  },
   async chat({ page, supa, realtime, etapa }) {
     const fx = supa.fixtures;
     etapa('abrir conversa');
@@ -200,6 +218,151 @@ async function esperarQuieto(supa, inicio, { quietoMs = 1500, maxMs = 20_000 } =
       quieto = Date.now();
     }
   }
+}
+
+/** Chave estável de um elemento clicável (igual nas duas variantes da tela) e se ele navega para fora. */
+function scriptClicaveis() {
+  const visivel = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const st = getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0.05;
+  };
+  const sai = (el) => {
+    const oc = el.getAttribute('onclick') || '';
+    const href = el.tagName === 'A' ? el.getAttribute('href') || '' : '';
+    if (/navigateToPage|location\.(href|replace|assign)|window\.open|logout|sair/i.test(oc)) return true;
+    if (href && !href.startsWith('#') && !href.startsWith('javascript:')) return true;
+    if (el.closest('.sidebar, .mobile-menu-toggle, .sidebar-overlay')) return true;
+    if (el.matches('[type=file], [download]')) return true;
+    return /^(sair|logout)$/i.test((el.innerText || '').trim());
+  };
+  const chave = (el) =>
+    [
+      el.tagName.toLowerCase(),
+      el.id ? `#${el.id}` : '',
+      // text-[#25D366] (HTML) = text-hub-cor (Vue): mesma cor, nome de classe diferente.
+      [...el.classList].filter((c) => !/^(active|show|open|selected|is-|hover|focus)/.test(c)).map((c) => c.replace(/-\[#[0-9a-f]{6}\]$/i, '-hub-cor')).sort().join('.'),
+      (el.innerText || el.value || el.getAttribute('aria-label') || el.title || '').trim().replace(/\s+/g, ' ').slice(0, 40),
+      el.getAttribute('data-tab') || el.getAttribute('data-status') || el.getAttribute('data-days') || '',
+    ].join('|');
+  const lista = [
+    ...document.querySelectorAll(
+      'button, a, [onclick], [role=button], [role=tab], input[type=checkbox], input[type=radio], .tab, .nav-tab, [data-tab]',
+    ),
+  ];
+  const contagem = new Map();
+  const out = [];
+  for (const el of lista) {
+    if (el.disabled || !visivel(el) || sai(el)) continue;
+    const k = chave(el);
+    const n = contagem.get(k) || 0;
+    contagem.set(k, n + 1);
+    out.push(`${k}#${n}`);
+  }
+  return out;
+}
+
+/** Marca (data-explorar) o elemento da chave, se ainda estiver na tela. */
+function scriptMarcar(alvo) {
+  document.querySelectorAll('[data-explorar]').forEach((e) => e.removeAttribute('data-explorar'));
+  const visivel = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width >= 2 && r.height >= 2;
+  };
+  const chave = (el) =>
+    [
+      el.tagName.toLowerCase(),
+      el.id ? `#${el.id}` : '',
+      // text-[#25D366] (HTML) = text-hub-cor (Vue): mesma cor, nome de classe diferente.
+      [...el.classList].filter((c) => !/^(active|show|open|selected|is-|hover|focus)/.test(c)).map((c) => c.replace(/-\[#[0-9a-f]{6}\]$/i, '-hub-cor')).sort().join('.'),
+      (el.innerText || el.value || el.getAttribute('aria-label') || el.title || '').trim().replace(/\s+/g, ' ').slice(0, 40),
+      el.getAttribute('data-tab') || el.getAttribute('data-status') || el.getAttribute('data-days') || '',
+    ].join('|');
+  const contagem = new Map();
+  for (const el of document.querySelectorAll(
+    'button, a, [onclick], [role=button], [role=tab], input[type=checkbox], input[type=radio], .tab, .nav-tab, [data-tab]',
+  )) {
+    if (el.disabled || !visivel(el)) continue;
+    const k = chave(el);
+    const n = contagem.get(k) || 0;
+    contagem.set(k, n + 1);
+    if (`${k}#${n}` === alvo) {
+      el.setAttribute('data-explorar', '1');
+      return true;
+    }
+  }
+  return false;
+}
+
+async function explorar({ page, supa, erros, consoleErros, url }) {
+  const passos = [];
+  const chaves = (await page.evaluate(scriptClicaveis).catch(() => [])).slice(0, LIMITE_CLIQUES);
+  const recarregar = async () => {
+    const t = Date.now();
+    await page.goto(url, { waitUntil: 'load', timeout: 60_000 }).catch(() => {});
+    await esperarQuieto(supa, t, { quietoMs: 1000 });
+  };
+  for (const chave of chaves) {
+    const antes = { chamadas: supa.chamadas.length, erros: erros.length + consoleErros.length };
+    let resultado = 'ok';
+    if (!page.url().startsWith(url.split('?')[0])) await recarregar();
+    let achou = await page.evaluate(scriptMarcar, chave).catch(() => false);
+    if (achou) {
+      const alvo = page.locator('[data-explorar="1"]').first();
+      const pronto = await alvo.click({ trial: true, timeout: 1500 }).then(() => true, () => false);
+      if (!pronto) {
+        // Algo (modal aberto por um clique anterior) cobre o elemento: tela do zero.
+        await recarregar();
+        antes.chamadas = supa.chamadas.length;
+        achou = await page.evaluate(scriptMarcar, chave).catch(() => false);
+      }
+    }
+    if (!achou) resultado = 'sumiu';
+    else {
+      resultado = await page
+        .locator('[data-explorar="1"]')
+        .first()
+        .click({ timeout: 2500 })
+        .then(() => 'ok', () => 'falhou');
+      await page.waitForTimeout(250);
+      await esperarQuieto(supa, Date.now(), { quietoMs: 800, maxMs: 10_000 });
+    }
+    const texto = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+    passos.push({
+      chave,
+      resultado,
+      url: page.url().replace(/^https?:\/\/[^/]+/, ''),
+      chamadas: supa.chamadas.slice(antes.chamadas).map(chamadaStr),
+      erros: [...erros, ...consoleErros].slice(antes.erros),
+      texto,
+    });
+    await page.keyboard.press('Escape').catch(() => {});
+  }
+  return passos;
+}
+
+function compararPassos(a, b) {
+  const difs = [];
+  const n = Math.max(a?.length ?? 0, b?.length ?? 0);
+  for (let i = 0; i < n; i++) {
+    const x = a?.[i];
+    const y = b?.[i];
+    if (!x || !y || x.chave !== y.chave) {
+      difs.push({ passo: i, tipo: 'lista de clicáveis diferente', original: x?.chave, novo: y?.chave });
+      break;
+    }
+    const d = [];
+    if (x.resultado !== y.resultado) d.push(`clique: ${x.resultado} → ${y.resultado}`);
+    if (x.url !== y.url) d.push(`url: ${x.url} → ${y.url}`);
+    const ch = diferenca(x.chamadas, y.chamadas);
+    if (ch.soA.length || ch.soB.length) d.push(`chamadas: -[${ch.soA.join(' ; ')}] +[${ch.soB.join(' ; ')}]`);
+    const er = diferenca(x.erros, y.erros);
+    if (er.soB.length) d.push(`erros novos: ${er.soB.join(' ; ')}`);
+    if (x.texto !== y.texto) d.push('texto diferente');
+    if (d.length) difs.push({ passo: i, chave: x.chave, diferencas: d });
+  }
+  return difs;
 }
 
 async function abrir(browser, backUrl, slug) {
@@ -319,6 +482,7 @@ async function abrir(browser, backUrl, slug) {
     cenario = { chamadas: supa.chamadas.slice(antes), ms: Date.now() - t0, etapas };
   }
   const verificacao = cen?.verificar ? await cen.verificar({ page }).catch((e) => ({ ok: false, detalhe: e.message })) : null;
+  const passos = modoExplorar ? await explorar({ page, supa, erros, consoleErros, url: urlTela(backUrl, slug) }) : null;
   if (process.env.DEBUG_TELAS) console.log(`  [tempo] quieto ${Date.now() - inicio} ms (${supa.chamadas.length} chamadas)`);
   await page.waitForTimeout(300);
 
@@ -347,6 +511,7 @@ async function abrir(browser, backUrl, slug) {
     verificacao,
     mudaComportamento: cen?.mudaComportamento === true,
     emVue,
+    passos,
   };
 }
 
@@ -381,7 +546,8 @@ function compararPng(a, b, nome) {
   return { razao: n / (ia.width * ia.height), pixels: n };
 }
 
-const chamadaStr = (c) => `${c.method} ${c.path}${c.query ? `?${c.query}` : ''}`;
+// As duas variantes rodam em portas diferentes: a porta não conta (ex.: redirect_to=http://127.0.0.1:<porta>/...).
+const chamadaStr = (c) => `${c.method} ${c.path}${c.query ? `?${c.query}` : ''}`.replace(/127\.0\.0\.1(:|%3A)\d+/g, '127.0.0.1$1PORTA');
 
 /**
  * --medir: tempo de abertura de cada tela, 1ª visita (sem cache) e retorno (com cache), com
@@ -590,6 +756,8 @@ try {
         (b.verificacao == null || b.verificacao.ok === true);
     // --vue: a tela nova tem que ter saído mesmo em Vue (build presente e chave ligada).
     if (modoVue && !b.emVue) ok = false;
+    const difsPassos = modoExplorar ? compararPassos(a.passos, b.passos) : [];
+    if (difsPassos.length) ok = false;
     if (!ok) falhas += 1;
     const linha = {
       slug,
@@ -649,6 +817,11 @@ try {
     if (a.verificacao || b.verificacao) {
       console.log(`      verificação original:  ${a.verificacao?.ok ? 'ok' : 'NÃO'} (${a.verificacao?.detalhe})`);
       console.log(`      verificação otimizado: ${b.verificacao?.ok ? 'ok' : 'NÃO'} (${b.verificacao?.detalhe})`);
+    }
+    if (modoExplorar) {
+      console.log(`      explorar: ${a.passos?.length ?? 0} cliques (${a.passos?.filter((p) => p.chamadas.length).length ?? 0} com chamadas ao banco), ${difsPassos.length} diferença(s)`);
+      for (const d of difsPassos.slice(0, 15)) console.log(`      passo ${d.passo} ${d.chave ?? ''}: ${(d.diferencas ?? [d.tipo, d.original, d.novo]).join(' | ')}`);
+      linha.passos = { original: a.passos?.map(({ texto, ...p }) => p), novo: b.passos?.map(({ texto, ...p }) => p), diferencas: difsPassos };
     }
     for (const e of erros.soB) console.log(`      erro novo: ${e}`);
     for (const c of chamadas.soB.slice(0, 10)) console.log(`      chamada nova: ${c}`);

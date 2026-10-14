@@ -7,6 +7,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
+import autoprefixer from 'autoprefixer';
+import postcss from 'postcss';
+import tailwindcss from 'tailwindcss';
 import { defineConfig } from 'vite';
 import { buildSupabaseTelasModule } from '../src/inbound/paginas/supabaseTelas.js';
 
@@ -36,6 +39,25 @@ function supabaseTelas() {
   };
 }
 
+/**
+ * Tailwind só nos arquivos tailwind.css das telas que usavam o cdn.tailwindcss.com (cada um aponta a
+ * config da tela com @config). O resto do CSS das telas passa sem mudança, como no HTML.
+ */
+function tailwindDasTelas() {
+  return {
+    postcssPlugin: 'hub-tailwind-das-telas',
+    async Once(root, { result }) {
+      const arquivo = root.source?.input?.file ?? '';
+      if (!/[\\/]tailwind\.css$/.test(arquivo)) return;
+      const r = await postcss([tailwindcss(), autoprefixer({ remove: false })]).process(root.toString(), { from: arquivo });
+      root.removeAll();
+      root.append(r.root.nodes);
+      result.messages.push(...r.messages);
+    },
+  };
+}
+tailwindDasTelas.postcss = true;
+
 export default defineConfig({
   root: aqui,
   // Trocado pelo servidor por BACK_URL/app/<versão>/ (ver vue.js).
@@ -58,12 +80,17 @@ export default defineConfig({
   resolve: {
     alias: { '@': aqui },
   },
+  css: {
+    postcss: { plugins: [tailwindDasTelas()] },
+  },
   build: {
     outDir: join(raiz, 'public/app'),
     emptyOutDir: true,
     target: 'es2020',
     // esbuild preserva os placeholders (ex.: #__HUB_COR__) que o servidor troca depois.
     cssMinify: 'esbuild',
+    // Sem reescrever CSS para navegadores antigos: o CSS sai como estava nas telas.
+    cssTarget: 'esnext',
     assetsInlineLimit: 0,
     reportCompressedSize: false,
     rolldownOptions: {
