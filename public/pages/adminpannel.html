@@ -10238,7 +10238,7 @@
                     <span class="menu-badge-admin">Admin</span>
                 </a>
             </nav>
-            <div class="version-text" id="versaoAtualTexto">Versão atual: -</div>
+            <div class="version-text" id="versaoAtualTexto">Versão atual: __HUB_VERSAO__</div>
             <div class="sidebar-footer">
                 <div class="menu-item theme-toggle-item" onclick="event.stopPropagation();">
                     <span class="menu-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
@@ -13749,20 +13749,7 @@
         }
 
         async function carregarVersao() {
-            const el = document.getElementById('versaoAtualTexto');
-            if (!el || !supabase) return;
-            try {
-                const { data, error } = await supabase
-                    .from('SAAS_Versao')
-                    .select('versaoAtual')
-                    .order('ultimaAtualizacao', { ascending: false })
-                    .limit(1);
-                if (!error && data && data[0] && data[0].versaoAtual) {
-                    el.textContent = 'Versao atual: ' + data[0].versaoAtual;
-                }
-            } catch (e) {
-                console.warn('Nao foi possível carregar a versao:', e);
-            }
+            // Versão da imagem instalada: o servidor já escreve no HTML (render.js).
         }
 
         // Pagina de Vendas: ID do workflow atual

@@ -9,8 +9,13 @@ import { logger } from './logger.js';
 
 const INTERVALO_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 15_000;
+// Sem resposta (servidor fora, versão ainda não publicada): a tela /atualizar tenta de novo
+// após este intervalo, em vez de esperar as 6 h.
+const NOVA_TENTATIVA_MS = 60_000;
 
-let estado = { ultima: null, novidades: [], verificadoEm: null };
+let estado = { ultima: null, novidades: [], verificadoEm: null, erro: null };
+let ultimaTentativa = 0;
+let emAndamento = null;
 let timer = null;
 
 /** Compara "1.0.57" com "1.0.9" numericamente. Negativo se a < b. */
@@ -35,28 +40,49 @@ export function statusAtualizacao() {
     disponivel,
     novidades: disponivel ? estado.novidades : [],
     verificadoEm: estado.verificadoEm,
+    erro: estado.erro,
   };
 }
 
-async function verificar() {
+/** Como statusAtualizacao, mas consulta o servidor de novo se a última tentativa não trouxe a versão. */
+export async function statusAtualizacaoRecente() {
+  if (licenseServerUrl() && !estado.ultima && Date.now() - ultimaTentativa > NOVA_TENTATIVA_MS) {
+    await verificar();
+  }
+  return statusAtualizacao();
+}
+
+function verificar() {
+  emAndamento ??= consultar().finally(() => {
+    emAndamento = null;
+  });
+  return emAndamento;
+}
+
+async function consultar() {
   const servidor = licenseServerUrl();
   if (!servidor) return;
+  ultimaTentativa = Date.now();
   try {
     const res = await fetch(`${servidor}/v1/versao?atual=${encodeURIComponent(APP_VERSION)}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (res.status === 404) throw new Error('servidor de licenças sem a rota de versões (atualize a stack dele)');
+    if (res.status === 503) throw new Error('servidor de licenças não conseguiu ler as versões (o 002_versoes.sql foi rodado?)');
+    if (!res.ok) throw new Error(`servidor de licenças respondeu HTTP ${res.status}`);
     const body = await res.json();
     estado = {
       ultima: body.ultima ?? null,
       novidades: Array.isArray(body.novidades) ? body.novidades : [],
       verificadoEm: new Date().toISOString(),
+      erro: body.ultima ? null : 'nenhuma versão publicada ainda no servidor de licenças',
     };
     const status = statusAtualizacao();
     if (status.disponivel) logger.info('Nova versão disponível', { atual: status.atual, ultima: status.ultima });
   } catch (error) {
     // Só um aviso: sem resposta, a tela simplesmente não mostra nada.
-    logger.warn('[atualizacao] não foi possível verificar a última versão', { message: error.message });
+    estado = { ...estado, erro: error.name === 'TimeoutError' ? 'servidor de licenças sem resposta' : error.message };
+    logger.warn('[atualizacao] não foi possível verificar a última versão', { message: estado.erro });
   }
 }
 

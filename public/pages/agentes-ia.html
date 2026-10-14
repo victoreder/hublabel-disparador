@@ -11247,7 +11247,7 @@
                     <span class="menu-badge-admin">Admin</span>
                 </a>
             </nav>
-            <div class="version-text" id="versaoAtualTexto">Versão atual: -</div>
+            <div class="version-text" id="versaoAtualTexto">Versão atual: __HUB_VERSAO__</div>
             <div class="sidebar-footer">
                 <!-- Dark Mode Toggle -->
                 <div class="menu-item theme-toggle-item" onclick="event.stopPropagation();">
@@ -12355,20 +12355,7 @@
         }
 
         async function carregarVersao() {
-            const el = document.getElementById('versaoAtualTexto');
-            if (!el || !window.supabase) return;
-            try {
-                const { data, error } = await window.supabase
-                    .from('SAAS_Versao')
-                    .select('versaoAtual')
-                    .order('ultimaAtualizacao', { ascending: false })
-                    .limit(1);
-                if (!error && data && data[0] && data[0].versaoAtual) {
-                    el.textContent = 'Versao atual: ' + data[0].versaoAtual;
-                }
-            } catch (e) {
-                console.warn('Nao foi possível carregar a versao:', e);
-            }
+            // Versão da imagem instalada: o servidor já escreve no HTML (render.js).
         }
 
         async function checkAuth() {

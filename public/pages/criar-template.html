@@ -668,7 +668,7 @@
                     <span class="menu-badge-admin">Admin</span>
                 </a>
             </nav>
-            <div class="version-text" id="versaoAtualTexto">Versão atual: -</div>
+            <div class="version-text" id="versaoAtualTexto">Versão atual: __HUB_VERSAO__</div>
             <div class="sidebar-footer">
                 <div class="menu-item theme-toggle-item" onclick="event.stopPropagation();">
                     <span class="menu-icon">
@@ -1080,12 +1080,7 @@
         }
 
         async function carregarVersao() {
-            const el = document.getElementById('versaoAtualTexto');
-            if (!el || !window.supabase) return;
-            try {
-                const { data } = await window.supabase.from('SAAS_Versao').select('versaoAtual').order('ultimaAtualizacao', { ascending: false }).limit(1);
-                if (data?.[0]?.versaoAtual) el.textContent = 'Versão atual: ' + data[0].versaoAtual;
-            } catch (e) {}
+            // Versão da imagem instalada: o servidor já escreve no HTML (render.js).
         }
 
         async function verificarMostrarMenuAdmin() {

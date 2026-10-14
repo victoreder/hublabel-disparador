@@ -1,4 +1,4 @@
-import { statusAtualizacao } from '../../atualizacao.js';
+import { statusAtualizacaoRecente } from '../../atualizacao.js';
 import { logger } from '../../logger.js';
 import { personalizarPaginaIa } from '../acoes/ia.js';
 import { buscarPaginaVendas, criarPaginaVendas, salvarPaginaVendas } from '../paginas/paginaVendas.js';
@@ -90,7 +90,7 @@ export function registerPaginasRoutes(app, { inboundConfig }) {
   // vê a atualização; os demais recebem só a versão instalada, sem 403 (não conta no jail).
   app.get('/sistema/versao', protegida('/sistema/versao'), (req, res) =>
     responder(res, async () => {
-      const status = statusAtualizacao();
+      const status = await statusAtualizacaoRecente();
       if (req.usuario?.superAdmin) return { ok: true, superAdmin: true, ...status };
       return { ok: true, superAdmin: false, atual: status.atual, disponivel: false, novidades: [] };
     }),

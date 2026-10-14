@@ -458,6 +458,9 @@ test('aviso de nova versão: vai nas telas do sistema, não no login nem na pró
   assert.doesNotMatch(atualizar, /hubAvisoVersao/);
   assert.match(atualizar, /setup-hublabel\.sh/);
   assert.doesNotMatch(atualizar, /__HUB_[A-Z_]+__/);
+  // Menu lateral: versão da imagem (não mais a tabela SAAS_Versao).
+  assert.match(dashboard, /Versão atual: dev</);
+  assert.doesNotMatch(dashboard, /SAAS_Versao/);
   // O token da sessão vai junto, mas qualquer usuário logado pode consultar (sem 403 no jail).
   assert.equal(ROTAS_PROTEGIDAS['/sistema/versao'], NIVEL.LOGADO);
 });

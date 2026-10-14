@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import { config } from '../../config.js';
+import { APP_VERSION } from '../../license.js';
 import { logger } from '../../logger.js';
 import { buildAuthScript, chaveSessaoSupabase, injectAuthScript } from './authScript.js';
 import { buildAvisoAtualizacaoScript } from './avisoAtualizacaoScript.js';
@@ -124,6 +125,8 @@ export function buildReplacements({ inboundConfig, personalizacao }) {
     __HUB_COR__: personalizacao.cor,
     __HUB_NOME__: personalizacao.nome,
     __HUB_TELEFONE_SUPORTE__: personalizacao.telefoneSuporte,
+    // Versão da imagem (menu lateral "Versão atual"); antes vinha da tabela SAAS_Versao.
+    __HUB_VERSAO__: /^\d/.test(APP_VERSION) ? `v${APP_VERSION}` : APP_VERSION,
   };
 }
 
