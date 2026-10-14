@@ -198,7 +198,10 @@
                         return;
                     }
                     texto('versaoUltima', v.ultima || '—');
-                    if (!v.ultima) { status('Não foi possível consultar a versão mais recente agora.'); return; }
+                    if (!v.ultima) {
+                        status('Não foi possível consultar a versão mais recente agora' + (v.erro ? ' (' + v.erro + ').' : '.'));
+                        return;
+                    }
                     if (!v.disponivel) { status('Você já está na versão mais recente.', 'ok'); return; }
 
                     document.getElementById('caixaUltima').classList.add('nova');
