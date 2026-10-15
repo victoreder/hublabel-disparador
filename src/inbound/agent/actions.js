@@ -198,6 +198,12 @@ async function executarNotificarHumano(acao, ctx) {
       agente: ctx.agente,
       args: acao.dados ?? {},
       redisUrl: ctx.agentConfig?.redisUrl,
+      contexto: {
+        agentConfig: ctx.agentConfig,
+        history: ctx.history ?? [],
+        userMessage: ctx.userMessage ?? null,
+        respostaAgente: ctx.respostaAgente ?? null,
+      },
     });
     return resultado;
   } catch (error) {
