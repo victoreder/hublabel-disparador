@@ -150,6 +150,8 @@ export async function runAgentChat({
               agente,
               agentConfig,
               searchKnowledge: searchKnowledgeOnDemand,
+              history,
+              userMessage,
             });
           } catch (error) {
             logger.warn('Falha em tool do agente', {

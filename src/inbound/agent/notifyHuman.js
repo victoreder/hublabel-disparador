@@ -71,17 +71,89 @@ export function buildMensagemNotificacao(item, args, job) {
   };
 
   const mensagemInformada = String(args?.mensagem ?? '').trim();
-  if (mensagemInformada) return mensagemInformada;
+  const modelo = mensagemInformada || String(item?.modeloMensagem ?? '').trim();
+  if (!modelo) return 'Notificação de atendimento humano';
 
-  const modelo = String(item?.modeloMensagem ?? '').trim();
-  if (modelo) {
-    return modelo.replace(/\[([^\]]+)\]/g, (_, key) => {
-      const valor = vars[key.trim()];
-      return valor != null && String(valor).trim() !== '' ? String(valor) : `[${key}]`;
-    });
+  // {{nome}}, {nome} ou [nome]: substitui o que já se sabe sem IA; o resto fica para a IA.
+  return modelo.replace(/\{\{\s*([^{}]+?)\s*\}\}|\{([^{}]+)\}|\[([^\]]+)\]/g, (trecho, a, b, c) => {
+    const valor = vars[String(a ?? b ?? c).trim().toLowerCase()];
+    return valor != null && String(valor).trim() !== '' ? String(valor) : trecho;
+  });
+}
+
+const DICA_PREENCHIMENTO =
+  /[\[\]{}()]|\b(preench|complet|resum|coloque|colocar|insira|inserir|inclua|incluir|descrev|liste|listar|inform|escrev|substitu|variave)/i;
+
+/** Só chama a IA quando o texto tem cara de modelo (variáveis ou instruções de preenchimento). */
+export function mensagemPrecisaDeIa(texto) {
+  return DICA_PREENCHIMENTO.test(String(texto || ''));
+}
+
+function formatHistoricoNotificacao(history) {
+  return (history ?? [])
+    .filter((m) => m?.role === 'user' || m?.role === 'assistant')
+    .map((m) => `${m.role === 'assistant' ? 'Agente' : 'Cliente'}: ${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`)
+    .join('\n');
+}
+
+/**
+ * A mensagem do "Notificar humano" é um modelo escrito pelo usuário no painel:
+ * "Nome: [nome]", "{interesse}", "(preencha com o resumo da conversa)" etc.
+ * A IA lê a conversa e devolve o texto final, já preenchido.
+ */
+export async function preencherMensagemComIa(mensagem, { job, agente, agentConfig, history, userMessage, respostaAgente } = {}) {
+  const apiKey = agentConfig?.openaiApiKey;
+  if (!apiKey || !mensagemPrecisaDeIa(mensagem)) return { mensagem, totalTokens: 0 };
+
+  const partes = [
+    '## Modelo da mensagem',
+    mensagem,
+    '',
+    '## Dados do contato',
+    `Nome: ${job?.nomeContato || '(não cadastrado — procure na conversa)'}`,
+    `Telefone: ${telefoneFromJid(job?.telefone) || '(não cadastrado)'}`,
+    '',
+    '## Histórico da conversa',
+    formatHistoricoNotificacao(history) || '(sem histórico anterior)',
+  ];
+  if (userMessage) partes.push('', '## Última mensagem do cliente', String(userMessage));
+  if (respostaAgente) partes.push('', '## Resposta atual do agente', String(respostaAgente));
+
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    signal: AbortSignal.timeout(30_000),
+    body: JSON.stringify({
+      model: agente?.modelo || 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'system',
+          content: [
+            'Você prepara a mensagem que será enviada a um humano da equipe avisando sobre um atendimento.',
+            'Recebe um MODELO escrito pelo usuário e a conversa com o cliente. Devolva SOMENTE o texto final, pronto para enviar.',
+            '- Trechos entre [colchetes], {chaves}, {{chaves duplas}} ou (parênteses) que indiquem um dado ou uma instrução são variáveis: substitua pelo valor real tirado da conversa (ex.: "Nome: [nome]" vira "Nome: Maria").',
+            '- Instruções de preenchimento (ex.: "preencha com o resumo da conversa", "coloque o interesse do cliente") devem ser substituídas pelo conteúdo pedido, não repetidas.',
+            '- Mantenha todo o resto do texto, a ordem, os rótulos e as quebras de linha exatamente como no modelo.',
+            '- Parênteses que são só texto comum (não pedem dado) ficam como estão.',
+            '- Não invente dados. Se a informação não estiver na conversa, escreva "não informado".',
+            '- Não use colchetes, chaves, aspas ou comentários em volta do texto final.',
+          ].join('\n'),
+        },
+        { role: 'user', content: partes.join('\n') },
+      ],
+    }),
+  });
+
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(json?.error?.message || 'Falha ao preencher mensagem de notificação');
   }
 
-  return 'Notificação de atendimento humano';
+  const texto = String(json.choices?.[0]?.message?.content ?? '').trim();
+  return { mensagem: texto || mensagem, totalTokens: Number(json.usage?.total_tokens ?? 0) };
 }
 
 export async function sendNotificationEmail(smtpConfig, { to, subject, text }) {
@@ -205,7 +277,7 @@ function temDestinosExplicitosNoArgs(args) {
   return listWhatsappsRaw(args).length > 0 || listEmailsRaw(args).length > 0;
 }
 
-export async function executeNotificarHumano({ job, agente, args = {}, redisUrl = null }) {
+export async function executeNotificarHumano({ job, agente, args = {}, redisUrl = null, contexto = null }) {
   const url = redisUrl || process.env.REDIS_URL?.trim() || null;
   const acquired = await tryAcquireActionLock(url, job?.conversaId, 'notificar-humano', 5);
   if (!acquired) {
@@ -262,7 +334,18 @@ export async function executeNotificarHumano({ job, agente, args = {}, redisUrl 
     };
   }
 
-  const mensagem = buildMensagemNotificacao(base, args, job);
+  let mensagem = buildMensagemNotificacao(base, args, job);
+  let tokensExtras = 0;
+  try {
+    const preenchida = await preencherMensagemComIa(mensagem, { ...contexto, job, agente });
+    mensagem = preenchida.mensagem;
+    tokensExtras = preenchida.totalTokens;
+  } catch (error) {
+    logger.warn('Falha ao preencher mensagem de notificação com IA — envia o modelo', {
+      conversaId: job?.conversaId,
+      message: error.message,
+    });
+  }
   const assunto = String(base?.assuntoEmail ?? args?.assuntoEmail ?? 'Notificação de atendimento humano').trim();
 
   const resultado = {
@@ -271,6 +354,7 @@ export async function executeNotificarHumano({ job, agente, args = {}, redisUrl 
     whatsappsEnviados: [],
     emailsEnviados: [],
     erros: [],
+    tokensExtras,
   };
 
   for (const whatsapp of whatsapps) {

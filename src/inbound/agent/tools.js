@@ -60,7 +60,11 @@ export function buildToolDefinitions(job, agente) {
           parameters: {
             type: 'object',
             properties: {
-              mensagem: { type: 'string', description: 'mensagem para enviar aos humanos' },
+              mensagem: {
+                type: 'string',
+                description:
+                  'Mensagem para os humanos, seguindo o modelo das instruções com as variáveis ([nome], {resumo}, "preencha com...") já preenchidas com dados da conversa.',
+              },
               indice: { type: 'integer', description: 'índice do item em notificarHumano.itens' },
             },
             required: ['mensagem'],
@@ -110,7 +114,7 @@ export function buildToolDefinitions(job, agente) {
   return tools;
 }
 
-export async function executeTool(name, args, { job, agente, agentConfig, searchKnowledge }) {
+export async function executeTool(name, args, { job, agente, agentConfig, searchKnowledge, history = [], userMessage = null }) {
   if (name === 'consultar_conhecimento') {
     const retrievedDocs = filterCurrentAgentProductDocuments(
       await searchKnowledge(agentConfig, agente.id, args.pergunta),
@@ -140,6 +144,7 @@ export async function executeTool(name, args, { job, agente, agentConfig, search
       agente,
       args,
       redisUrl: agentConfig?.redisUrl,
+      contexto: { agentConfig, history, userMessage },
     });
     return JSON.stringify(resultado);
   }
