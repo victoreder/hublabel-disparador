@@ -15,6 +15,7 @@ import { runAgentChat } from '../openai.js';
 import { stripActionMarkers } from '../parseActions.js';
 import { buildSystemPrompt } from '../prompt.js';
 import { saveAgentTokenUsage } from '../tokens.js';
+import { resolverModeloAgente } from '../modelos.js';
 import { detectarPrazoFollowup, lerFollowupDinamico } from './dinamico.js';
 import {
   SLUG_ENCERRADO,
@@ -417,7 +418,7 @@ async function completarTextoIa({ job, agente, agentConfig, orientacao, motivo, 
     userMessage,
   });
   if (result.totalTokens > 0) {
-    await saveAgentTokenUsage(job.agenteId, result.totalTokens, agente.modelo);
+    await saveAgentTokenUsage(job.agenteId, result.totalTokens, resolverModeloAgente(agente.modelo));
   }
   return stripActionMarkers(result.content || '').trim();
 }

@@ -51,6 +51,7 @@ export function supportsCustomTemperature(model) {
   const m = String(model || '').toLowerCase();
   return !(
     m.startsWith('gpt-5') ||
+    m.startsWith('gpt-6') ||
     m.startsWith('o1') ||
     m.startsWith('o3') ||
     m.startsWith('o4')

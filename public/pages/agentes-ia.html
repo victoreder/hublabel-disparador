@@ -11457,13 +11457,10 @@
                                 <select id="modeloIASelect" class="wz-select" required>
                                     <option value="">Selecione</option>
                                     <option value="gpt-5-nano">GPT-5 nano</option>
+                                    <option value="gpt-6-luna">GPT-6 Luna</option>
                                     <option value="gpt-5-mini" selected>GPT-5 mini</option>
                                     <option value="gpt-5">GPT-5</option>
-                                    <option value="gpt-4.1-nano">GPT-4.1 nano</option>
-                                    <option value="gpt-4.1-mini">GPT-4.1 mini</option>
-                                    <option value="gpt-4.1">GPT-4.1</option>
-                                    <option value="gpt-4o-mini">GPT-4o mini</option>
-                                    <option value="gpt-4o">GPT-4o</option>
+                                    <option value="gpt-6-sol">GPT-6 Sol</option>
                                 </select>
                                 <i class="fa-solid fa-chevron-down wz-field-chevron" aria-hidden="true"></i>
                             </div>
@@ -12851,7 +12848,9 @@
                 
                 // Preencher modelo de IA
                 if (agenteData.modelo) {
-                    modeloIASelect.value = agenteData.modelo;
+                    // Modelos retirados da lista abrem já no substituto (mesmo mapa de src/inbound/agent/modelos.js)
+                    const modelosRetirados = { 'gpt-4.1-nano': 'gpt-5-nano', 'gpt-4o-mini': 'gpt-6-luna', 'gpt-4.1-mini': 'gpt-5-mini', 'gpt-4.1': 'gpt-5', 'gpt-4o': 'gpt-5' };
+                    modeloIASelect.value = modelosRetirados[agenteData.modelo] || agenteData.modelo;
                     // Disparar evento change para atualizar explicação
                     modeloIASelect.dispatchEvent(new Event('change'));
                 } else {
@@ -18482,40 +18481,19 @@
                 multiplicador: 5.00,
                 minCreditos: 5
             },
-            'gpt-4.1-nano': {
-                nome: 'GPT-4.1 nano',
-                descricao: 'Modelo mais leve e econômico do GPT-4.1',
-                consumo: '0.22x',
-                multiplicador: 0.22,
+            'gpt-6-luna': {
+                nome: 'GPT-6 Luna',
+                descricao: 'Modelo econômico da nova geração GPT-6, para atendimento do dia a dia',
+                consumo: '0.40x',
+                multiplicador: 0.40,
                 minCreditos: 1
             },
-            'gpt-4.1-mini': {
-                nome: 'GPT-4.1 mini',
-                descricao: 'Versao compacta do GPT-4.1 para tarefas simples',
-                consumo: '0.89x',
-                multiplicador: 0.89,
-                minCreditos: 1
-            },
-            'gpt-4.1': {
-                nome: 'GPT-4.1',
-                descricao: 'Modelo GPT-4.1 com excelente desempenho',
-                consumo: '4.44x',
-                multiplicador: 4.44,
-                minCreditos: 4
-            },
-            'gpt-4o-mini': {
-                nome: 'GPT-4o mini',
-                descricao: 'Versao otimizada e compacta do GPT-4o',
-                consumo: '0.33x',
-                multiplicador: 0.33,
-                minCreditos: 1
-            },
-            'gpt-4o': {
-                nome: 'GPT-4o',
-                descricao: 'Modelo GPT-4o otimizado com alto desempenho',
-                consumo: '5.56x',
-                multiplicador: 5.56,
-                minCreditos: 6
+            'gpt-6-sol': {
+                nome: 'GPT-6 Sol',
+                descricao: 'Modelo mais inteligente da nova geração GPT-6, para atendimentos complexos',
+                consumo: '8.00x',
+                multiplicador: 8.00,
+                minCreditos: 8
             }
         };
 
@@ -18543,7 +18521,7 @@
                 modeloExplanation.innerHTML = '';
             }
             if (modeloFerramentasAviso) {
-                const naoAtivaFerramentas = (modeloId === 'gpt-5-nano' || modeloId === 'gpt-4.1-nano');
+                const naoAtivaFerramentas = (modeloId === 'gpt-5-nano');
                 modeloFerramentasAviso.classList.toggle('hidden', !naoAtivaFerramentas);
             }
         });
