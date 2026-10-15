@@ -6416,7 +6416,9 @@
                 if (!response.ok) {
                     const errorText = await response.text();
                     console.error('❌ Erro na resposta:', errorText);
-                    throw new Error(`Erro na requisição: ${response.status} - ${errorText}`);
+                    let errorMsg = null;
+                    try { errorMsg = JSON.parse(errorText).error; } catch (_) { /* texto simples */ }
+                    throw new Error(errorMsg || `Erro na requisição: ${response.status} - ${errorText}`);
                 }
                 
                 const result = await response.json();

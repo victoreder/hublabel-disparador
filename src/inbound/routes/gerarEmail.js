@@ -70,7 +70,7 @@ async function gerarEmailFromBody(body = {}) {
   }
 
   const camposPersonalizados = await fetchCamposPersonalizados(contaId);
-  const gerado = await gerarEmailHtmlComIa({ instrucoes, camposPersonalizados, modelo });
+  const gerado = await gerarEmailHtmlComIa({ contaId, instrucoes, camposPersonalizados, modelo });
 
   let debito = null;
   try {

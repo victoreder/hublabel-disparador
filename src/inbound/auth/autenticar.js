@@ -38,6 +38,8 @@ export const ROTAS_PROTEGIDAS = Object.freeze({
   '/email-supabase': NIVEL.SUPER_ADMIN,
   '/alterar-credencial-smtp': NIVEL.SUPER_ADMIN,
   '/adicionar-usuario': NIVEL.ADMIN_CONTA,
+  '/salvar-chave-ia': NIVEL.ADMIN_CONTA,
+  '/config-ia-conta': NIVEL.LOGADO,
   '/uploadmedia': NIVEL.LOGADO,
   '/gerarmensagem-ia': NIVEL.LOGADO,
   '/criar-instrucao': NIVEL.LOGADO,
