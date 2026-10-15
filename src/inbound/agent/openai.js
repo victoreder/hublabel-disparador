@@ -1,7 +1,12 @@
 import { logger } from '../../logger.js';
 import { normalizeTipo } from './actions.js';
 import { supportsCustomTemperature } from './config.js';
-import { resolverModeloAgente } from './modelos.js';
+import {
+  exigeRaciocinioNoneComTools,
+  isErroRaciocinioComTools,
+  marcarSemRaciocinioComTools,
+  resolverModeloAgente,
+} from './modelos.js';
 import { extractActionsFromText } from './parseActions.js';
 import { executeTool, buildToolDefinitions } from './tools.js';
 import { shouldForceKnowledgeTool } from './knowledgeIntent.js';
@@ -93,7 +98,10 @@ export async function runAgentChat({
       body.temperature = Number(agente.criatividade ?? 0.7);
     }
 
-    if (tools.length) body.tools = tools;
+    if (tools.length) {
+      body.tools = tools;
+      if (exigeRaciocinioNoneComTools(model)) body.reasoning_effort = 'none';
+    }
     if (knowledgeRewriteRequested && tools.length) {
       body.tool_choice = 'none';
     } else if (
@@ -119,6 +127,22 @@ export async function runAgentChat({
 
     const json = await response.json().catch(() => ({}));
     if (!response.ok) {
+      // Modelo novo que recusa tools com raciocínio: repete a rodada com
+      // reasoning_effort 'none' em vez de deixar o cliente sem resposta.
+      if (
+        body.tools &&
+        !body.reasoning_effort &&
+        isErroRaciocinioComTools(json?.error?.message)
+      ) {
+        marcarSemRaciocinioComTools(model);
+        logger.warn('Agente IA: modelo recusou tools com raciocínio — repetindo com reasoning_effort none', {
+          model,
+          agenteId: agente?.id ?? null,
+          conversaId: job?.conversaId ?? null,
+        });
+        rounds -= 1;
+        continue;
+      }
       const error = new Error(json?.error?.message || 'Falha no chat OpenAI');
       error.code = json?.error?.code;
       error.status = response.status;

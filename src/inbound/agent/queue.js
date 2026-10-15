@@ -28,6 +28,8 @@ export async function drainAgentQueue(processor) {
           // eslint-disable-next-line no-console
           console.error('Agent queue: job falhou', {
             conversaId: job?.conversaId,
+            agenteId: job?.agenteId ?? job?.agente?.id ?? null,
+            modelo: job?.agente?.modelo ?? null,
             message: error?.message || String(error),
             stack: error?.stack,
           });
