@@ -6,6 +6,7 @@ import { logger } from '../../logger.js';
 import { fetchConfigEmails } from '../../supabase.js';
 import { enviarTemplate, verificarDonoTemplate } from '../acoes/enviarTemplate.js';
 import { criarInstrucao, gerarMensagensIa, testarOpenAi } from '../acoes/ia.js';
+import { salvarChaveConta, statusChaveConta } from '../ia/chaveConta.js';
 import { sincronizarEmailResetSupabase, sincronizarSmtpSupabase } from '../acoes/supabaseAuthConfig.js';
 import {
   adicionarMembro,
@@ -222,14 +223,23 @@ export function registerAcoesRoutes(app, { inboundConfig }) {
   postJson(
     app,
     '/criar-instrucao',
-    (req) => criarInstrucao(req.body),
+    (req) => criarInstrucao(req.body, req.usuario?.contaId),
     opcoes('/criar-instrucao', { middlewares: protecaoIa('criar-instrucao') }),
   );
   postJson(
     app,
     '/gerarmensagem-ia',
-    (req) => gerarMensagensIa(req.body),
+    (req) => gerarMensagensIa(req.body, req.usuario?.contaId),
     opcoes('/gerarmensagem-ia', { middlewares: protecaoIa('gerarmensagem-ia') }),
+  );
+
+  // Chave de IA da própria conta (planos com "iaChaveCliente"): a tela só vê os últimos dígitos.
+  postJson(app, '/config-ia-conta', (req) => statusChaveConta(req.usuario.contaId), opcoes('/config-ia-conta'));
+  postJson(
+    app,
+    '/salvar-chave-ia',
+    (req) => salvarChaveConta(req.usuario.contaId, req.body?.apikey),
+    opcoes('/salvar-chave-ia', { middlewares: protecaoIa('salvar-chave-ia') }),
   );
 
   // E-mail / Supabase Auth (super admin)

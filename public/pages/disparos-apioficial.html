@@ -6319,6 +6319,8 @@
 
         // Função para gerar mensagens com IA
         async function generateAIMessages() {
+            // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+            if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             const variationsCount = document.getElementById('aiVariationsCount').value;
             const instructions = document.getElementById('aiInstructions').value;
             const button = document.querySelector('.generate-ai-btn');
@@ -6416,7 +6418,9 @@
                 if (!response.ok) {
                     const errorText = await response.text();
                     console.error('❌ Erro na resposta:', errorText);
-                    throw new Error(`Erro na requisição: ${response.status} - ${errorText}`);
+                    let errorMsg = null;
+                    try { errorMsg = JSON.parse(errorText).error; } catch (_) { /* texto simples */ }
+                    throw new Error(errorMsg || `Erro na requisição: ${response.status} - ${errorText}`);
                 }
                 
                 const result = await response.json();
