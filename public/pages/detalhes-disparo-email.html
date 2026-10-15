@@ -773,21 +773,48 @@
     return cx;
   }
 
-  function mapUazStatusToEvolutionShape(statusPayload) {
-    var status = (statusPayload && (
-      statusPayload.status ||
-      (statusPayload.instance && statusPayload.instance.status) ||
-      statusPayload.state ||
-      statusPayload.connection ||
-      (statusPayload.instance && statusPayload.instance.state)
-    )) || '';
-    status = String(status).toLowerCase();
-    var open = (
+  function isTruthyConnectedFlag(v) {
+    return v === true || v === 1 || v === '1' || v === 'true';
+  }
+
+  function isUazOpenStatus(status) {
+    status = String(status || '').toLowerCase();
+    return (
       status === 'connected' ||
       status === 'open' ||
       status === 'online' ||
-      status === 'authenticated'
+      status === 'authenticated' ||
+      status === 'inchat' ||
+      status === 'in_chat'
     );
+  }
+
+  function extractUazStatusString(statusPayload) {
+    if (!statusPayload || typeof statusPayload !== 'object') return '';
+    if (isTruthyConnectedFlag(statusPayload.connected) || isTruthyConnectedFlag(statusPayload.loggedIn) || isTruthyConnectedFlag(statusPayload.loggedin)) {
+      return 'connected';
+    }
+    var inst = statusPayload.instance;
+    if (inst && typeof inst === 'object') {
+      if (isTruthyConnectedFlag(inst.connected) || isTruthyConnectedFlag(inst.loggedIn)) return 'connected';
+    }
+    var st = statusPayload.status;
+    if (st && typeof st === 'object') {
+      if (isTruthyConnectedFlag(st.connected) || isTruthyConnectedFlag(st.loggedIn)) return 'connected';
+      st = st.state || st.status || '';
+    }
+    if (!st && inst && typeof inst === 'object') {
+      st = inst.status || inst.state || '';
+    }
+    if (st && typeof st === 'object') st = st.state || st.status || '';
+    if (!st) st = statusPayload.state || statusPayload.connection || '';
+    if (st && typeof st === 'object') return '';
+    return String(st || '');
+  }
+
+  function mapUazStatusToEvolutionShape(statusPayload) {
+    var status = extractUazStatusString(statusPayload).toLowerCase();
+    var open = isUazOpenStatus(status);
     return {
       raw: statusPayload,
       instance: { state: open ? 'open' : status === 'connecting' ? 'connecting' : 'close' },
@@ -797,15 +824,17 @@
 
   function isOpenState(statusData) {
     if (!statusData) return false;
+    if (isTruthyConnectedFlag(statusData.connected) || isTruthyConnectedFlag(statusData.loggedIn) || isTruthyConnectedFlag(statusData.loggedin)) return true;
+    if (statusData.raw && (isTruthyConnectedFlag(statusData.raw.connected) || isTruthyConnectedFlag(statusData.raw.loggedIn))) return true;
+    if (isUazOpenStatus(extractUazStatusString(statusData.raw || statusData))) return true;
     var state = (
       (statusData.instance && statusData.instance.state) ||
       statusData.state ||
-      statusData.status ||
+      (typeof statusData.status === 'string' ? statusData.status : '') ||
       statusData.connectionState ||
       ''
     );
-    state = String(state).toLowerCase();
-    return state === 'open' || state === 'connected' || state === 'online' || state === 'authenticated';
+    return isUazOpenStatus(state);
   }
 
   async function connectionState(conexao, instanceName) {
