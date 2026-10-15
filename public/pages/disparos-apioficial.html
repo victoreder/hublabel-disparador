@@ -6319,6 +6319,8 @@
 
         // Função para gerar mensagens com IA
         async function generateAIMessages() {
+            // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+            if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             const variationsCount = document.getElementById('aiVariationsCount').value;
             const instructions = document.getElementById('aiInstructions').value;
             const button = document.querySelector('.generate-ai-btn');

@@ -3550,7 +3550,7 @@
             }
         }
 
-        function togglePainelEmailIA() {
+        async function togglePainelEmailIA() {
             if (creditosEmailIa.esgotado) {
                 showError('Seus créditos acabaram.');
                 return;
@@ -3558,6 +3558,8 @@
             const extra = document.getElementById('emailAiExtra');
             const btn = document.getElementById('emailAiBtn');
             if (!extra) return;
+            // Ao abrir: plano com a chave de IA do cliente e nenhuma cadastrada avisa e leva para Configurações.
+            if (!extra.classList.contains('is-open') && window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             const open = extra.classList.toggle('is-open');
             if (btn) btn.classList.toggle('is-open', open);
             if (open) {
@@ -3571,6 +3573,7 @@
                 showError('Seus créditos acabaram.');
                 return;
             }
+            if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             const btn = document.getElementById('emailAiGerarBtn');
             const btnText = document.getElementById('emailAiGerarBtnText');
             const ta = document.getElementById('emailHtmlContent');
@@ -6198,6 +6201,8 @@
 
         // Função para gerar mensagens com IA
         async function generateAIMessages() {
+            // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+            if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             const variationsCount = document.getElementById('aiVariationsCount').value;
             const instructions = document.getElementById('aiInstructions').value;
             const button = document.querySelector('.generate-ai-btn');

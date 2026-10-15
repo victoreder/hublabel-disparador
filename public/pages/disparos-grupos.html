@@ -4828,9 +4828,15 @@
 
 
         // Função para controlar o toggle de mensagens com IA
-        function toggleAIMessages() {
+        async function toggleAIMessages() {
             const toggle = document.getElementById('aiMessagesToggle');
             const aiSettingsContainer = document.getElementById('aiSettingsContainer');
+            // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+            if (toggle.checked && window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) {
+                toggle.checked = false;
+                aiSettingsContainer.style.display = 'none';
+                return;
+            }
             const isEnabled = toggle.checked;
             
             console.log(`🤖 IA para mensagens ${isEnabled ? 'ativada' : 'desativada'}`);
@@ -4851,6 +4857,8 @@
 
         // Função para gerar mensagens com IA para grupos
         async function generateAIMessagesForGroups() {
+            // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+            if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             const variationsCount = document.getElementById('aiVariationsCount').value;
             const instructions = document.getElementById('aiInstructions').value;
             const button = document.querySelector('.generate-ai-btn');

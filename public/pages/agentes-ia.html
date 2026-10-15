@@ -12814,6 +12814,7 @@
                 }
                 const patch = mapModeloAgenteParaFormulario(cfg);
                 if (patch) {
+                    if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
                     abrirModalCriarAgente(patch);
                     switchAgentTab('instrucao');
                 }
@@ -12824,12 +12825,16 @@
             }
         }
 
-        function abrirModalCriarAgente(agenteData = null) {
+        async function abrirModalCriarAgente(agenteData = null) {
             setAgenteModalLoading(false);
             const preencherDoModelo = agenteData && agenteData._fromModelo;
             if (!agenteData && !preencherDoModelo && window.limiteAgentesAtingido) {
                 showToast('Nao e possivel criar agente: limite do plano atingido.', 'info');
                 return;
+            }
+            if (!agenteData || preencherDoModelo) {
+                // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+                if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             }
             if (agenteData && !preencherDoModelo) {
                 agenteData = normalizarDadosAgenteParaEdicao(agenteData);
