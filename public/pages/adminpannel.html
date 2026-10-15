@@ -9010,7 +9010,9 @@
         #criar-plano-liberar-api-oficial:checked + .mdl-switch-slider,
         #editar-plano-liberar-api-oficial:checked + .mdl-switch-slider,
         #criar-plano-liberar-email:checked + .mdl-switch-slider,
-        #editar-plano-liberar-email:checked + .mdl-switch-slider {
+        #editar-plano-liberar-email:checked + .mdl-switch-slider,
+        #criar-plano-ia-chave-cliente:checked + .mdl-switch-slider,
+        #editar-plano-ia-chave-cliente:checked + .mdl-switch-slider {
             background: #22c55e;
         }
 
@@ -9020,7 +9022,9 @@
         body.dark-mode #criar-plano-liberar-api-oficial:checked + .mdl-switch-slider,
         body.dark-mode #editar-plano-liberar-api-oficial:checked + .mdl-switch-slider,
         body.dark-mode #criar-plano-liberar-email:checked + .mdl-switch-slider,
-        body.dark-mode #editar-plano-liberar-email:checked + .mdl-switch-slider {
+        body.dark-mode #editar-plano-liberar-email:checked + .mdl-switch-slider,
+        body.dark-mode #criar-plano-ia-chave-cliente:checked + .mdl-switch-slider,
+        body.dark-mode #editar-plano-ia-chave-cliente:checked + .mdl-switch-slider {
             background: #22c55e;
         }
 
@@ -9925,21 +9929,48 @@
     return cx;
   }
 
-  function mapUazStatusToEvolutionShape(statusPayload) {
-    var status = (statusPayload && (
-      statusPayload.status ||
-      (statusPayload.instance && statusPayload.instance.status) ||
-      statusPayload.state ||
-      statusPayload.connection ||
-      (statusPayload.instance && statusPayload.instance.state)
-    )) || '';
-    status = String(status).toLowerCase();
-    var open = (
+  function isTruthyConnectedFlag(v) {
+    return v === true || v === 1 || v === '1' || v === 'true';
+  }
+
+  function isUazOpenStatus(status) {
+    status = String(status || '').toLowerCase();
+    return (
       status === 'connected' ||
       status === 'open' ||
       status === 'online' ||
-      status === 'authenticated'
+      status === 'authenticated' ||
+      status === 'inchat' ||
+      status === 'in_chat'
     );
+  }
+
+  function extractUazStatusString(statusPayload) {
+    if (!statusPayload || typeof statusPayload !== 'object') return '';
+    if (isTruthyConnectedFlag(statusPayload.connected) || isTruthyConnectedFlag(statusPayload.loggedIn) || isTruthyConnectedFlag(statusPayload.loggedin)) {
+      return 'connected';
+    }
+    var inst = statusPayload.instance;
+    if (inst && typeof inst === 'object') {
+      if (isTruthyConnectedFlag(inst.connected) || isTruthyConnectedFlag(inst.loggedIn)) return 'connected';
+    }
+    var st = statusPayload.status;
+    if (st && typeof st === 'object') {
+      if (isTruthyConnectedFlag(st.connected) || isTruthyConnectedFlag(st.loggedIn)) return 'connected';
+      st = st.state || st.status || '';
+    }
+    if (!st && inst && typeof inst === 'object') {
+      st = inst.status || inst.state || '';
+    }
+    if (st && typeof st === 'object') st = st.state || st.status || '';
+    if (!st) st = statusPayload.state || statusPayload.connection || '';
+    if (st && typeof st === 'object') return '';
+    return String(st || '');
+  }
+
+  function mapUazStatusToEvolutionShape(statusPayload) {
+    var status = extractUazStatusString(statusPayload).toLowerCase();
+    var open = isUazOpenStatus(status);
     return {
       raw: statusPayload,
       instance: { state: open ? 'open' : status === 'connecting' ? 'connecting' : 'close' },
@@ -9949,15 +9980,17 @@
 
   function isOpenState(statusData) {
     if (!statusData) return false;
+    if (isTruthyConnectedFlag(statusData.connected) || isTruthyConnectedFlag(statusData.loggedIn) || isTruthyConnectedFlag(statusData.loggedin)) return true;
+    if (statusData.raw && (isTruthyConnectedFlag(statusData.raw.connected) || isTruthyConnectedFlag(statusData.raw.loggedIn))) return true;
+    if (isUazOpenStatus(extractUazStatusString(statusData.raw || statusData))) return true;
     var state = (
       (statusData.instance && statusData.instance.state) ||
       statusData.state ||
-      statusData.status ||
+      (typeof statusData.status === 'string' ? statusData.status : '') ||
       statusData.connectionState ||
       ''
     );
-    state = String(state).toLowerCase();
-    return state === 'open' || state === 'connected' || state === 'online' || state === 'authenticated';
+    return isUazOpenStatus(state);
   }
 
   async function connectionState(conexao, instanceName) {
@@ -11991,6 +12024,17 @@
                             </label>
                         </div>
 
+                        <div class="mdl-switch-row" style="margin-top: 1rem;">
+                            <div class="mdl-switch-info">
+                                <strong>IA com a chave do cliente</strong>
+                                <span>O cliente cadastra a própria API key da OpenAI em Configurações e usa a IA sem limite de créditos. A sua chave não é usada por essas contas.</span>
+                            </div>
+                            <label class="mdl-switch">
+                                <input type="checkbox" id="criar-plano-ia-chave-cliente" onchange="aplicarChaveIaClientePlano('criar', this.checked)">
+                                <span class="mdl-switch-slider"></span>
+                            </label>
+                        </div>
+
 
                     </div>
                     <div class="modal-np-divider modal-np-divider--section" aria-hidden="true"></div>
@@ -12097,9 +12141,10 @@
                                 <div class="modal-np-card-foot">
                                     <label class="modal-np-mini"><input type="checkbox" id="criar-plano-creditos-ilimitado" onchange="toggleUnlimited('criar-plano-creditos', this.checked)"> Ilimitado</label>
                                 </div>
+                                <p id="criar-plano-creditos-chave-cliente" class="personalizacao-help" style="margin-top: 0.35rem;" hidden>Sem limite: o cliente usa a própria chave de IA.</p>
                             </div>
                         </div>
-                        <div class="modal-np-creditos-extra">
+                        <div class="modal-np-creditos-extra" id="criar-plano-creditos-extra">
                             <div id="custo-creditos-criar" class="custo-creditos-tag"></div>
                             <div class="creditos-info-block" style="margin-top: 10px;">
                                 <span class="creditos-info-icon" aria-hidden="true">ℹ️</span>
@@ -12217,6 +12262,17 @@
                             </label>
                         </div>
 
+                        <div class="mdl-switch-row" style="margin-top: 1rem;">
+                            <div class="mdl-switch-info">
+                                <strong>IA com a chave do cliente</strong>
+                                <span>O cliente cadastra a própria API key da OpenAI em Configurações e usa a IA sem limite de créditos. A sua chave não é usada por essas contas.</span>
+                            </div>
+                            <label class="mdl-switch">
+                                <input type="checkbox" id="editar-plano-ia-chave-cliente" onchange="aplicarChaveIaClientePlano('editar', this.checked)">
+                                <span class="mdl-switch-slider"></span>
+                            </label>
+                        </div>
+
 
                     </div>
                     <div class="modal-np-divider modal-np-divider--section" aria-hidden="true"></div>
@@ -12323,9 +12379,10 @@
                                 <div class="modal-np-card-foot">
                                     <label class="modal-np-mini"><input type="checkbox" id="editar-plano-creditos-ilimitado" onchange="toggleUnlimited('editar-plano-creditos', this.checked)"> Ilimitado</label>
                                 </div>
+                                <p id="editar-plano-creditos-chave-cliente" class="personalizacao-help" style="margin-top: 0.35rem;" hidden>Sem limite: o cliente usa a própria chave de IA.</p>
                             </div>
                         </div>
-                        <div class="modal-np-creditos-extra">
+                        <div class="modal-np-creditos-extra" id="editar-plano-creditos-extra">
                             <div id="custo-creditos-editar" class="custo-creditos-tag"></div>
                             <div class="creditos-info-block" style="margin-top: 10px;">
                                 <span class="creditos-info-icon" aria-hidden="true">ℹ️</span>
@@ -14130,6 +14187,19 @@
             }
         }
 
+        // Plano com a chave de IA do cliente: sem limite de créditos (o campo fica travado).
+        function aplicarChaveIaClientePlano(prefixo, ativo) {
+            const input = document.getElementById(prefixo + '-plano-creditos');
+            const ilimitado = document.getElementById(prefixo + '-plano-creditos-ilimitado');
+            const aviso = document.getElementById(prefixo + '-plano-creditos-chave-cliente');
+            const extra = document.getElementById(prefixo + '-plano-creditos-extra');
+            if (aviso) aviso.hidden = !ativo;
+            if (extra) extra.hidden = ativo;
+            if (ilimitado) ilimitado.disabled = ativo;
+            if (input) input.disabled = ativo || (ilimitado && ilimitado.checked);
+        }
+        window.aplicarChaveIaClientePlano = aplicarChaveIaClientePlano;
+
         // Limpar e fechar modal Criar Plano
         function limparEFecharCriarPlanoModal() {
             document.getElementById('criar-plano-modal').style.display = 'none';
@@ -14142,6 +14212,9 @@
             if (liberarApiCriar) liberarApiCriar.checked = false;
             const liberarEmailCriar = document.getElementById('criar-plano-liberar-email');
             if (liberarEmailCriar) liberarEmailCriar.checked = false;
+            const iaChaveClienteCriar = document.getElementById('criar-plano-ia-chave-cliente');
+            if (iaChaveClienteCriar) iaChaveClienteCriar.checked = false;
+            aplicarChaveIaClientePlano('criar', false);
             const criarIds = ['criar-plano-conexoes', 'criar-plano-contatos', 'criar-plano-disparos', 'criar-plano-quadros-crm', 'criar-plano-agentes', 'criar-plano-creditos'];
             const criarDefaults = { 'criar-plano-conexoes': '1', 'criar-plano-contatos': '1000', 'criar-plano-disparos': '5000', 'criar-plano-quadros-crm': '1', 'criar-plano-agentes': '1', 'criar-plano-creditos': '1000' };
             criarIds.forEach(id => {
@@ -14169,6 +14242,9 @@
             if (liberarApiEdit) liberarApiEdit.checked = false;
             const liberarEmailEdit = document.getElementById('editar-plano-liberar-email');
             if (liberarEmailEdit) liberarEmailEdit.checked = false;
+            const iaChaveClienteEditar = document.getElementById('editar-plano-ia-chave-cliente');
+            if (iaChaveClienteEditar) iaChaveClienteEditar.checked = false;
+            aplicarChaveIaClientePlano('editar', false);
             document.getElementById('editar-plano-nome').value = '';
             document.getElementById('editar-plano-preco').value = '';
             document.getElementById('editar-plano-dias-validade').value = '30';
@@ -14354,7 +14430,8 @@
                     menu_ocultar: dadosPlano.menu_ocultar || [],
                     apiNaoOficial: dadosPlano.apiNaoOficial === 'uazapi' ? 'uazapi' : 'evolution',
                     liberarApiOficial: dadosPlano.liberarApiOficial === true,
-                    liberarEmail: dadosPlano.liberarEmail === true
+                    liberarEmail: dadosPlano.liberarEmail === true,
+                    iaChaveCliente: dadosPlano.iaChaveCliente === true
                 }).eq('id', dadosPlano.id ?? dadosPlano.idPlano);
                 if (error) throw error;
                 await fetchPlanos();
@@ -16072,7 +16149,8 @@
                     menu_ocultar: dadosPlano.menu_ocultar || [],
                     apiNaoOficial: dadosPlano.apiNaoOficial === 'uazapi' ? 'uazapi' : 'evolution',
                     liberarApiOficial: dadosPlano.liberarApiOficial === true,
-                    liberarEmail: dadosPlano.liberarEmail === true
+                    liberarEmail: dadosPlano.liberarEmail === true,
+                    iaChaveCliente: dadosPlano.iaChaveCliente === true
                 };
                 const { error } = await supabase.from('SAAS_Planos').insert(payload);
                 if (error) throw error;
@@ -19107,7 +19185,7 @@
                         </span>
                         <span class="plan-meta-item">
                             <i class="fa-solid fa-bolt meta-icon" style="color:#f59e0b;"></i>
-                            ${formatValue(plano.qntCreditos || 0)} Créditos
+                            ${plano.iaChaveCliente === true ? 'IA com a chave do cliente' : `${formatValue(plano.qntCreditos || 0)} Créditos`}
                         </span>
                     </div>
                 `;
@@ -19380,6 +19458,8 @@
                 if (liberarApiOficialEl) liberarApiOficialEl.checked = plano.liberarApiOficial === true;
                 const liberarEmailEl = document.getElementById('editar-plano-liberar-email');
                 if (liberarEmailEl) liberarEmailEl.checked = plano.liberarEmail === true;
+                const iaChaveClienteEl = document.getElementById('editar-plano-ia-chave-cliente');
+                if (iaChaveClienteEl) iaChaveClienteEl.checked = plano.iaChaveCliente === true;
                 
                 // Configurar conexoes
                 const conexoesIlimitado = plano.qntConexoes === 999999999999;
@@ -19439,6 +19519,7 @@
                 } else {
                     document.getElementById('custo-creditos-editar').textContent = '';
                 }
+                aplicarChaveIaClientePlano('editar', plano.iaChaveCliente === true);
 
                 // Configurar menu_ocultar
                 const menuOcultar = Array.isArray(plano.menu_ocultar) ? plano.menu_ocultar : [];
@@ -20868,6 +20949,7 @@
                 const quadrosCrmIlimitado = document.getElementById('criar-plano-quadros-crm-ilimitado').checked;
                 const agentesIlimitado = document.getElementById('criar-plano-agentes-ilimitado').checked;
                 const creditosIlimitado = document.getElementById('criar-plano-creditos-ilimitado').checked;
+                const iaChaveClienteCriar = document.getElementById('criar-plano-ia-chave-cliente')?.checked === true;
                 const usuariosIlimitado = document.getElementById('criar-plano-usuarios-ilimitado').checked;
 
                 const menuOcultar = [];
@@ -20890,11 +20972,13 @@
                     qntUsuarios: usuariosIlimitado ? '999999999999' : usuariosInput.value,
                     qntQuadrosCrm: quadrosCrmIlimitado ? '999999999999' : quadrosCrmInput.value,
                     qntAgentes: agentesIlimitado ? '999999999999' : agentesInput.value,
-                    qntCreditos: creditosIlimitado ? '999999999999' : creditosInput.value,
+                    // Chave do cliente: sem limite de créditos.
+                    qntCreditos: iaChaveClienteCriar ? null : (creditosIlimitado ? '999999999999' : creditosInput.value),
                     menu_ocultar: menuOcultar,
                     apiNaoOficial: (document.getElementById('criar-plano-api-nao-oficial')?.value === 'uazapi') ? 'uazapi' : 'evolution',
                     liberarApiOficial: document.getElementById('criar-plano-liberar-api-oficial')?.checked === true,
-                    liberarEmail: document.getElementById('criar-plano-liberar-email')?.checked === true
+                    liberarEmail: document.getElementById('criar-plano-liberar-email')?.checked === true,
+                    iaChaveCliente: iaChaveClienteCriar
                 };
 
                 // Desabilitar botao durante requisição
@@ -21063,6 +21147,7 @@
                 const quadrosCrmIlimitados = document.getElementById('editar-plano-quadros-crm-ilimitado').checked;
                 const agentesIlimitados = document.getElementById('editar-plano-agentes-ilimitado').checked;
                 const creditosIlimitados = document.getElementById('editar-plano-creditos-ilimitado').checked;
+                const iaChaveClienteEditar = document.getElementById('editar-plano-ia-chave-cliente')?.checked === true;
                 const usuariosIlimitados = document.getElementById('editar-plano-usuarios-ilimitado').checked;
                 
                 const qntConexoes = conexoesIlimitadas ? '999999999999' : parseInt(document.getElementById('editar-plano-conexoes').value);
@@ -21071,7 +21156,8 @@
                 const qntUsuarios = usuariosIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-usuarios').value);
                 const qntQuadrosCrm = quadrosCrmIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-quadros-crm').value);
                 const qntAgentes = agentesIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-agentes').value);
-                const qntCreditos = creditosIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-creditos').value);
+                // Chave do cliente: sem limite de créditos.
+                const qntCreditos = iaChaveClienteEditar ? null : (creditosIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-creditos').value));
 
                 // Permite preço 0, mas nao permite campo vazio ou NaN
                 if (!nome || precoInput === '' || isNaN(preco)) {
@@ -21113,7 +21199,7 @@
                     return;
                 }
 
-                if (!creditosIlimitados && !document.getElementById('editar-plano-creditos').value) {
+                if (!iaChaveClienteEditar && !creditosIlimitados && !document.getElementById('editar-plano-creditos').value) {
                     showError('Por favor, preencha a quantidade de créditos');
                     return;
                 }
@@ -21143,7 +21229,8 @@
                     menu_ocultar: menuOcultar,
                     apiNaoOficial: (document.getElementById('editar-plano-api-nao-oficial')?.value === 'uazapi') ? 'uazapi' : 'evolution',
                     liberarApiOficial: document.getElementById('editar-plano-liberar-api-oficial')?.checked === true,
-                    liberarEmail: document.getElementById('editar-plano-liberar-email')?.checked === true
+                    liberarEmail: document.getElementById('editar-plano-liberar-email')?.checked === true,
+                    iaChaveCliente: iaChaveClienteEditar
                 };
 
                 const botao = document.getElementById('salvar-editar-plano');

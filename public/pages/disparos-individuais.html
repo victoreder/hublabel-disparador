@@ -6007,9 +6007,15 @@
         // }
 
         // Função para controlar o toggle de mensagens com IA
-        function toggleAIMessages() {
+        async function toggleAIMessages() {
             const toggle = document.getElementById('aiMessagesToggle');
             const aiSettingsContainer = document.getElementById('aiSettingsContainer');
+            // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+            if (toggle.checked && window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) {
+                toggle.checked = false;
+                aiSettingsContainer.style.display = 'none';
+                return;
+            }
             const isEnabled = toggle.checked;
             
             console.log(`🤖 IA para mensagens ${isEnabled ? 'ativada' : 'desativada'}`);
@@ -6030,6 +6036,8 @@
 
         // Função para gerar mensagens com IA
         async function generateAIMessages() {
+            // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+            if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             const variationsCount = document.getElementById('aiVariationsCount').value;
             const instructions = document.getElementById('aiInstructions').value;
             const button = document.querySelector('.generate-ai-btn');
@@ -6127,7 +6135,9 @@
                 if (!response.ok) {
                     const errorText = await response.text();
                     console.error('❌ Erro na resposta:', errorText);
-                    throw new Error(`Erro na requisição: ${response.status} - ${errorText}`);
+                    let errorMsg = null;
+                    try { errorMsg = JSON.parse(errorText).error; } catch (_) { /* texto simples */ }
+                    throw new Error(errorMsg || `Erro na requisição: ${response.status} - ${errorText}`);
                 }
                 
                 const result = await response.json();

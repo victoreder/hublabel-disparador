@@ -12541,18 +12541,21 @@
                     return;
                 }
 
+                // '*': inclui iaChaveCliente (plano em que a conta usa a própria chave de IA).
                 const { data: planoRow } = await window.supabase
                     .from('vw_Contas_Com_Plano')
-                    .select('"planoQntCreditos", total_creditos')
+                    .select('*')
                     .eq('id', contaId)
                     .maybeSingle();
 
                 const creditosLiberados = planoRow && planoRow.planoQntCreditos != null ? Number(planoRow.planoQntCreditos) : 0;
                 const creditosUsados = planoRow && planoRow.total_creditos != null ? Number(planoRow.total_creditos) : 0;
+                const chaveCliente = !!(planoRow && planoRow.iaChaveCliente === true);
                 const data = {
                     creditosUsados,
                     creditosLiberados,
-                    LimiteAtingido: creditosLiberados > 0 && creditosUsados >= creditosLiberados
+                    chaveCliente,
+                    LimiteAtingido: !chaveCliente && creditosLiberados > 0 && creditosUsados >= creditosLiberados
                 };
                 atualizarExibicaoCreditos(data);
             } catch (error) {
@@ -12588,9 +12591,17 @@
             // Armazenar estado globalmente para usar na renderização dos cards
             window.limiteAtingido = limiteAtingido;
 
-            // Atualizar valores
-            creditosUsados.textContent = creditosUsadosValor;
-            creditosTotal.textContent = creditosTotalValor;
+            // Atualizar valores (chave do cliente: sem limite de créditos)
+            const divisor = creditosTotal.closest('.creditos-divisor');
+            const rotulo = creditosCard.querySelector('.creditos-pill-label');
+            if (data.chaveCliente) {
+                creditosUsados.textContent = 'Ilimitado';
+                if (divisor) divisor.style.display = 'none';
+                if (rotulo) rotulo.textContent = 'IA · SUA CHAVE';
+            } else {
+                creditosUsados.textContent = creditosUsadosValor;
+                creditosTotal.textContent = creditosTotalValor;
+            }
 
             // Mostrar/esconder alerta de limite atingido
             if (limiteAtingidoAlerta) {
@@ -12800,6 +12811,7 @@
                 }
                 const patch = mapModeloAgenteParaFormulario(cfg);
                 if (patch) {
+                    if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
                     abrirModalCriarAgente(patch);
                     switchAgentTab('instrucao');
                 }
@@ -12810,12 +12822,16 @@
             }
         }
 
-        function abrirModalCriarAgente(agenteData = null) {
+        async function abrirModalCriarAgente(agenteData = null) {
             setAgenteModalLoading(false);
             const preencherDoModelo = agenteData && agenteData._fromModelo;
             if (!agenteData && !preencherDoModelo && window.limiteAgentesAtingido) {
                 showToast('Nao e possivel criar agente: limite do plano atingido.', 'info');
                 return;
+            }
+            if (!agenteData || preencherDoModelo) {
+                // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+                if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             }
             if (agenteData && !preencherDoModelo) {
                 agenteData = normalizarDadosAgenteParaEdicao(agenteData);
@@ -21233,7 +21249,11 @@
                 },
                 body: JSON.stringify(dados)
             })
-            .then(response => response.json())
+            .then(async response => {
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || data.ok === false) throw new Error(data.error || 'Erro ao criar instruções.');
+                return data;
+            })
             .then(data => {
                 // Preencher o campo de instruções com a resposta
                 const editor = document.getElementById('instrucoesAgenteInput');
@@ -21254,7 +21274,7 @@
             })
             .catch(error => {
                 console.error('Erro ao criar instruções:', error);
-                showToast('Erro ao criar instruções. Tente novamente.', 'error');
+                showToast(error.message || 'Erro ao criar instruções. Tente novamente.', 'error');
                 loadingDiv.classList.remove('show');
                 conteudoDiv.style.display = 'block';
             });

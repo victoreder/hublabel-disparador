@@ -11,6 +11,7 @@ import { buildAvisoAtualizacaoScript } from './avisoAtualizacaoScript.js';
 import { otimizarTela } from './otimizar.js';
 import { corParaRgb, getPersonalizacao } from './personalizacao.js';
 import { compilarTailwind, usaTailwindCdn } from './tailwind.js';
+import { buildChaveIaScript, TELAS_COM_CHAVE_IA } from './chaveIaScript.js';
 import { buildTrocaSenhaScript, injectTrocaSenhaScript, TELAS_SEM_TROCA_SENHA } from './trocaSenhaScript.js';
 
 const gzipAsync = promisify(gzip);
@@ -178,6 +179,9 @@ async function montarTela(slug, template, replacements, inboundConfig, personali
   if (!TELAS_SEM_TROCA_SENHA.has(slug)) {
     const opcoes = { backUrl: inboundConfig.backUrl, sessionKey: chaveSessaoSupabase(), cor: personalizacao.cor };
     html = injectTrocaSenhaScript(html, buildTrocaSenhaScript(opcoes) + buildAvisoAtualizacaoScript(opcoes));
+  }
+  if (TELAS_COM_CHAVE_IA.has(slug)) {
+    html = injectTrocaSenhaScript(html, buildChaveIaScript({ backUrl: inboundConfig.backUrl, cor: personalizacao.cor }));
   }
   if (!otimizacaoLigada()) return { html, assets: [] };
   try {

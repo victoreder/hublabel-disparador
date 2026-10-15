@@ -1,4 +1,4 @@
-import { fetchOpenAIApiKey } from '../../supabase.js';
+import { chaveIaDaConta } from '../ia/chaveConta.js';
 import { supportsCustomTemperature } from '../agent/config.js';
 import { computeTokenCredits } from '../agent/tokens.js';
 import { HttpError } from '../meta/httpError.js';
@@ -107,8 +107,9 @@ function parseGeracao(content) {
   throw new HttpError('A IA não retornou um HTML de e-mail válido', 502);
 }
 
-export async function gerarEmailHtmlComIa({ instrucoes, camposPersonalizados, modelo }) {
-  const openaiApiKey = await fetchOpenAIApiKey();
+export async function gerarEmailHtmlComIa({ contaId, instrucoes, camposPersonalizados, modelo }) {
+  // Chave do plano da conta (admin ou a do próprio cliente).
+  const openaiApiKey = await chaveIaDaConta(contaId);
   const model = String(modelo || MODELO_PADRAO).trim() || MODELO_PADRAO;
 
   const body = {

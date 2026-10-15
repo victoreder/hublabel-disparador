@@ -8,7 +8,8 @@ import {
   isContaAtiva,
   supabase,
 } from '../../../supabase.js';
-import { getAgentConfig } from '../config.js';
+import { getAgentConfig, montarAgentConfig } from '../config.js';
+import { ChaveIaClienteAusenteError } from '../../ia/chaveConta.js';
 import { getInboundConfig } from '../../config.js';
 import { loadChatHistory } from '../memory.js';
 import { runAgentChat } from '../openai.js';
@@ -1007,6 +1008,21 @@ async function processarDinamico(row, agentConfig) {
     .eq('id', row.id);
 }
 
+/**
+ * Config da conta para o follow-up. Plano com chave do cliente sem chave
+ * cadastrada: segue sem IA (openaiApiKey nulo) — textos fixos ainda saem e as
+ * partes com IA já são puladas quando não há chave.
+ */
+async function configFollowup(contaId) {
+  try {
+    return await getAgentConfig(contaId);
+  } catch (error) {
+    if (!(error instanceof ChaveIaClienteAusenteError)) throw error;
+    logger.warn('Follow-up sem IA — plano usa a chave do cliente e a conta não cadastrou', { contaId });
+    return montarAgentConfig(null, true);
+  }
+}
+
 export async function processarFollowupsPendentes(limite = 25) {
   const { data: pendentes, error } = await supabase
     .from('FollowupExecucao')
@@ -1021,7 +1037,7 @@ export async function processarFollowupsPendentes(limite = 25) {
     return 0;
   }
 
-  const agentConfig = await getAgentConfig();
+  const configs = new Map();
   let processados = 0;
   for (const row of pendentes || []) {
     try {
@@ -1032,6 +1048,8 @@ export async function processarFollowupsPendentes(limite = 25) {
         });
         continue;
       }
+      if (!configs.has(row.idConta)) configs.set(row.idConta, await configFollowup(row.idConta));
+      const agentConfig = configs.get(row.idConta);
       if (String(row.tipo || 'cadencia') === 'dinamico') {
         await processarDinamico(row, agentConfig);
       } else {
