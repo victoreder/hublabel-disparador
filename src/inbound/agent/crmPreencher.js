@@ -1,4 +1,5 @@
 import { logger } from '../../logger.js';
+import { resolverModeloAgente } from './modelos.js';
 
 function formatHistory(history) {
   return (history ?? [])
@@ -104,7 +105,7 @@ export async function gerarPreenchimentoCrm({ agentConfig, agente, history, user
   const prompt = buildPrompt({ history, userMessage, respostaAgente, dados, textoContexto });
 
   const body = {
-    model: agente.modelo || 'gpt-4o-mini',
+    model: resolverModeloAgente(agente.modelo),
     messages: [
       {
         role: 'system',

@@ -6,6 +6,7 @@ import {
 } from '../../supabase.js';
 import { logger } from '../../logger.js';
 import { tryAcquireActionLock } from './redis.js';
+import { resolverModeloAgente } from './modelos.js';
 
 const QUOTA_NOTIFY_COOLDOWN_MS = 60 * 60 * 1000;
 let lastQuotaNotifyAt = 0;
@@ -127,7 +128,7 @@ export async function preencherMensagemComIa(mensagem, { job, agente, agentConfi
     },
     signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({
-      model: agente?.modelo || 'gpt-4o-mini',
+      model: resolverModeloAgente(agente?.modelo),
       messages: [
         {
           role: 'system',

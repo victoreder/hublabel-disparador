@@ -25,6 +25,7 @@ import { handleConversationTurn } from './conversationControl.js';
 import { analyzePendingCovered } from './pendingAnalysis.js';
 import { sendAgentChunk, notifyTokenUsage } from './sendReply.js';
 import { saveAgentTokenUsage } from './tokens.js';
+import { resolverModeloAgente } from './modelos.js';
 import { agendarFollowupsAposTurno, cancelarFollowup } from './followup/index.js';
 
 const TOOL_TO_ACAO = {
@@ -191,7 +192,7 @@ function prioritizeSegmentsForFastReply(segments) {
 function trackTokenUsageInBackground(agente, job, agentConfig, totalTokens) {
   Promise.resolve()
     .then(async () => {
-      await saveAgentTokenUsage(agente.id, totalTokens, agente.modelo);
+      await saveAgentTokenUsage(agente.id, totalTokens, resolverModeloAgente(agente.modelo));
       await notifyTokenUsage(job, agentConfig);
     })
     .catch((error) => {

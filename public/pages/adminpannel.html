@@ -11464,13 +11464,10 @@
                                 <div class="modal-nc-input-wrap">
                                     <select id="mdlModeloIA" class="modal-nc-select">
                                         <option value="gpt-5-nano">GPT-5 nano</option>
+                                        <option value="gpt-6-luna">GPT-6 Luna</option>
                                         <option value="gpt-5-mini" selected>GPT-5 mini</option>
                                         <option value="gpt-5">GPT-5</option>
-                                        <option value="gpt-4.1-nano">GPT-4.1 nano</option>
-                                        <option value="gpt-4.1-mini">GPT-4.1 mini</option>
-                                        <option value="gpt-4.1">GPT-4.1</option>
-                                        <option value="gpt-4o-mini">GPT-4o mini</option>
-                                        <option value="gpt-4o">GPT-4o</option>
+                                        <option value="gpt-6-sol">GPT-6 Sol</option>
                                     </select>
                                     <i class="fa-solid fa-chevron-down modal-nc-chevron" aria-hidden="true"></i>
                                 </div>
@@ -12163,14 +12160,11 @@
                                         <label class="form-label" style="font-size: 13px;">Modelo de IA</label>
                                         <select id="modelo-ia-criar">
                                             <option value="0.20">gpt-5-nano</option>
+                                            <option value="0.40">gpt-6-luna</option>
                                             <option value="1.00" selected>gpt-5-mini</option>
                                             <option value="5.00">gpt-5</option>
+                                            <option value="8.00">gpt-6-sol</option>
                                             <option value="60.00">gpt-5-pro</option>
-                                            <option value="0.31">gpt-4.1-nano</option>
-                                            <option value="1.22">gpt-4.1-mini</option>
-                                            <option value="6.12">gpt-4.1</option>
-                                            <option value="0.46">gpt-4o-mini</option>
-                                            <option value="7.65">gpt-4o</option>
                                         </select>
                                     </div>
                                     <div id="resultado-mensagens-criar" class="resultado-mensagens resultado-mensagens-destaque"></div>
@@ -12404,14 +12398,11 @@
                                         <label class="form-label" style="font-size: 13px;">Modelo de IA</label>
                                         <select id="modelo-ia-editar">
                                             <option value="0.20">gpt-5-nano</option>
+                                            <option value="0.40">gpt-6-luna</option>
                                             <option value="1.00" selected>gpt-5-mini</option>
                                             <option value="5.00">gpt-5</option>
+                                            <option value="8.00">gpt-6-sol</option>
                                             <option value="60.00">gpt-5-pro</option>
-                                            <option value="0.31">gpt-4.1-nano</option>
-                                            <option value="1.22">gpt-4.1-mini</option>
-                                            <option value="6.12">gpt-4.1</option>
-                                            <option value="0.46">gpt-4o-mini</option>
-                                            <option value="7.65">gpt-4o</option>
                                         </select>
                                     </div>
                                     <div id="resultado-mensagens-editar" class="resultado-mensagens resultado-mensagens-destaque"></div>
@@ -17565,7 +17556,9 @@
             if (typeof mdlDefinirConteudoInstrucoesEditor === 'function') {
                 mdlDefinirConteudoInstrucoesEditor(cfg.instrucoes || '');
             }
-            if (cfg.modelo) set('mdlModeloIA', cfg.modelo);
+            // Modelos retirados da lista abrem já no substituto (mesmo mapa de src/inbound/agent/modelos.js)
+            const modelosRetirados = { 'gpt-4.1-nano': 'gpt-5-nano', 'gpt-4o-mini': 'gpt-6-luna', 'gpt-4.1-mini': 'gpt-5-mini', 'gpt-4.1': 'gpt-5', 'gpt-4o': 'gpt-5' };
+            if (cfg.modelo) set('mdlModeloIA', modelosRetirados[cfg.modelo] || cfg.modelo);
             const cri = cfg.criatividade != null ? cfg.criatividade : 0.7;
             set('mdlCriatividade', String(cri));
             const criVal = document.getElementById('mdlCriatividadeVal');

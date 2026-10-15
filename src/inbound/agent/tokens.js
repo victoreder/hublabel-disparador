@@ -1,10 +1,19 @@
 import { logger } from '../../logger.js';
 import { addTokensUsuarioPorAgente } from '../../supabase.js';
 
-/** Multiplicador por modelo — mesma ordem do workflow n8n calcular-token. */
+/**
+ * Multiplicador por modelo, proporcional ao preço da OpenAI com o gpt-5-mini
+ * ($0.25 entrada / $2.00 saída por 1M tokens) valendo 1x. Quando entrada e
+ * saída dão proporções diferentes, vale a maior — o crédito nunca fica abaixo
+ * do custo. Ex.: gpt-6-sol ($2 / $10) → max(8x, 5x) = 8x.
+ * Os gpt-4.x saíram da tela, mas seguem aqui: rodam nas tarefas internas (ex.: classificador).
+ * Ordem importa: os nomes específicos vêm antes dos genéricos ('gpt-5-mini' antes de 'gpt-5').
+ */
 export function modelTokenMultiplier(modelRaw) {
   const model = String(modelRaw || '').toLowerCase();
 
+  if (model.includes('gpt-6-sol')) return 8;
+  if (model.includes('gpt-6-luna')) return 0.4;
   if (model.includes('gpt-5-pro')) return 60;
   if (model.includes('gpt-5-mini')) return 1;
   if (model.includes('gpt-5-nano')) return 0.2;

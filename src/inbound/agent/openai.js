@@ -1,6 +1,7 @@
 import { logger } from '../../logger.js';
 import { normalizeTipo } from './actions.js';
 import { supportsCustomTemperature } from './config.js';
+import { resolverModeloAgente } from './modelos.js';
 import { extractActionsFromText } from './parseActions.js';
 import { executeTool, buildToolDefinitions } from './tools.js';
 import { shouldForceKnowledgeTool } from './knowledgeIntent.js';
@@ -63,7 +64,7 @@ export async function runAgentChat({
     return knowledgeSearchCache.get(key);
   };
 
-  const model = agente.modelo || 'gpt-4o-mini';
+  const model = resolverModeloAgente(agente.modelo);
   const toolsExecuted = [];
   // A descrição da imagem sempre cita "imagem", "cor", etc. — não pode forçar a busca no
   // conhecimento como se o contato tivesse perguntado sobre produto.
