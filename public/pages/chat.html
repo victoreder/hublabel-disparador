@@ -8990,6 +8990,27 @@
         </div>
     </div>
 
+    <!-- Modal enviar evento ao pixel da Meta (detalhes do contato no chat) -->
+    <div class="chat-cf-modal-overlay" id="pixelEventoModalOverlay" onclick="if(event.target===this) window.closePixelEventoModal()">
+        <div class="chat-cf-modal-box" onclick="event.stopPropagation()">
+            <div class="chat-cf-modal-head">
+                <h3 class="chat-cf-modal-title">Enviar evento para o pixel</h3>
+                <button type="button" class="chat-cf-modal-close" onclick="window.closePixelEventoModal()" aria-label="Fechar">&times;</button>
+            </div>
+            <div class="chat-cf-modal-body">
+                <p class="chat-crm-add-contact-hint" id="pixelEventoContatoHint">Contato</p>
+                <label class="chat-cf-label" for="pixelEventoSelect">Evento</label>
+                <select id="pixelEventoSelect" class="chat-cf-select"></select>
+                <label class="chat-cf-label" for="pixelEventoValorInput" style="margin-top:12px;">Valor (opcional)</label>
+                <input type="text" id="pixelEventoValorInput" class="chat-cf-input" placeholder="R$ 0,00" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="chat-cf-modal-foot">
+                <button type="button" class="chat-cf-btn chat-cf-btn-secondary" onclick="window.closePixelEventoModal()">Cancelar</button>
+                <button type="button" class="chat-cf-btn chat-cf-btn-primary" id="pixelEventoEnviarBtn" onclick="window.enviarPixelEventoModal()">Enviar evento</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal editar CRM/etapa (detalhes do contato no chat) -->
     <div class="chat-cf-modal-overlay" id="contactDetailsCrmEditModalOverlay" onclick="if(event.target===this) window.closeContactDetailsCrmEditModal()">
         <div class="chat-cf-modal-box" onclick="event.stopPropagation()">
@@ -11192,6 +11213,10 @@
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
                                     Editar
                                 </button>
+                                <button type="button" class="contact-details-action-btn" id="contactDetailsPixelBtn" onclick="window.openPixelEventoModal()" title="Enviar evento para o pixel da Meta" hidden>
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                                    Pixel
+                                </button>
                             </div>
                             <div class="contact-details-section contact-details-section--after-actions">
                                 <h3 class="contact-details-section-heading">Conexao e atendimento</h3>
@@ -11295,6 +11320,7 @@
             updateChatHeaderNotaIndicator();
             void updateChatHeaderAtendentePill();
             void populateContactDetailsSidePanelExtras();
+            void atualizarBotaoPixelChat();
             setupContactDetailsNotaSaveVisibility();
 
             // Carregar metadados pesados do cabeçalho (etiquetas/CRM) em segundo plano
@@ -19398,6 +19424,98 @@
         window.closeContactDetailsCrmAddModal = closeContactDetailsCrmAddModal;
         window.onContactDetailsCrmAddQuadroChange = onContactDetailsCrmAddQuadroChange;
         window.saveContactDetailsCrmAddModal = saveContactDetailsCrmAddModal;
+
+        // Pixel da Meta: o botão só aparece quando a conta tem pixel ativo (Configurações > Pixel).
+        const PIXEL_EVENTO_NOMES = {
+            Purchase: 'Compra (Purchase)', Lead: 'Lead', CompleteRegistration: 'Cadastro concluído',
+            Contact: 'Contato', Schedule: 'Agendamento', SubmitApplication: 'Envio de formulário',
+            InitiateCheckout: 'Início de checkout', AddPaymentInfo: 'Dados de pagamento', AddToCart: 'Adicionar ao carrinho',
+            AddToWishlist: 'Lista de desejos', ViewContent: 'Visualização de conteúdo', Subscribe: 'Assinatura',
+            StartTrial: 'Início de teste', Search: 'Pesquisa', CustomizeProduct: 'Personalizar produto',
+            Donate: 'Doação', FindLocation: 'Encontrar localização'
+        };
+        let pixelChatStatusPromise = null;
+
+        function obterStatusPixelChat() {
+            if (!pixelChatStatusPromise) {
+                pixelChatStatusPromise = fetch('__HUB_BACK_URL__/pixel-meta/status', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: '{}'
+                })
+                    .then(r => r.ok ? r.json() : null)
+                    .catch(() => null)
+                    .then(info => {
+                        // Falhou: tenta de novo na próxima abertura de conversa.
+                        if (!info) pixelChatStatusPromise = null;
+                        return info;
+                    });
+            }
+            return pixelChatStatusPromise;
+        }
+
+        async function atualizarBotaoPixelChat() {
+            const info = await obterStatusPixelChat();
+            const btn = document.getElementById('contactDetailsPixelBtn');
+            if (btn) btn.hidden = !(info && info.configurado);
+        }
+
+        async function openPixelEventoModal() {
+            const overlay = document.getElementById('pixelEventoModalOverlay');
+            const select = document.getElementById('pixelEventoSelect');
+            const valorInput = document.getElementById('pixelEventoValorInput');
+            const hint = document.getElementById('pixelEventoContatoHint');
+            if (!overlay || !select || !currentConversationId) return;
+            const info = await obterStatusPixelChat();
+            if (!info || !info.configurado) {
+                showToast('Pixel da Meta não configurado. Cadastre em Configurações > Pixel.', 'error');
+                return;
+            }
+            const eventos = Array.isArray(info.eventos) && info.eventos.length ? info.eventos : ['Purchase', 'Lead'];
+            select.innerHTML = eventos.map(ev => '<option value="' + escapeHtml(ev) + '">' + escapeHtml(PIXEL_EVENTO_NOMES[ev] || ev) + '</option>').join('');
+            if (valorInput) valorInput.value = '';
+            if (hint) {
+                const header = document.querySelector('.chat-header-name, .chat-contact-name');
+                hint.textContent = (header && header.textContent.trim()) || currentConversationPhone || 'Contato';
+            }
+            overlay.classList.add('show');
+        }
+
+        function closePixelEventoModal() {
+            const overlay = document.getElementById('pixelEventoModalOverlay');
+            if (overlay) overlay.classList.remove('show');
+        }
+
+        async function enviarPixelEventoModal() {
+            const select = document.getElementById('pixelEventoSelect');
+            const valorInput = document.getElementById('pixelEventoValorInput');
+            const btn = document.getElementById('pixelEventoEnviarBtn');
+            if (!select || !currentConversationId) return;
+            const evento = select.value;
+            const valor = (valorInput && valorInput.value || '').trim();
+            const textoOriginal = btn ? btn.textContent : '';
+            try {
+                if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+                const res = await fetch('__HUB_BACK_URL__/pixel-meta/enviar-evento', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ conversaId: currentConversationId, evento, valor: valor || null })
+                });
+                let json = null;
+                try { json = await res.json(); } catch (_) { json = null; }
+                if (!res.ok || !json || json.ok === false) throw new Error((json && json.error) || 'Não foi possível enviar o evento.');
+                closePixelEventoModal();
+                showToast('Evento ' + (PIXEL_EVENTO_NOMES[evento] || evento) + ' enviado para o pixel.', 'success');
+            } catch (e) {
+                showToast(e.message || 'Não foi possível enviar o evento.', 'error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
+            }
+        }
+
+        window.openPixelEventoModal = openPixelEventoModal;
+        window.closePixelEventoModal = closePixelEventoModal;
+        window.enviarPixelEventoModal = enviarPixelEventoModal;
         window.chatCrmAddTarefaRow = chatCrmAddTarefaRow;
         window.openConversationSearch = openConversationSearch;
         window.closeConversationSearch = closeConversationSearch;
