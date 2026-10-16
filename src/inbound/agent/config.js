@@ -27,6 +27,7 @@ export function montarAgentConfig(openaiApiKey, chaveIaCliente = false) {
     redisUrl: process.env.REDIS_URL?.trim() || null,
     calcularTokenUrl: buildPublicWebhookUrl(parseBackUrl().backUrl, WEBHOOK_PATHS.calcularToken),
     metaGraphApiVersion: process.env.META_GRAPH_API_VERSION?.trim() || 'v25.0',
+    /** Leitura de mídia: fixa, não usa o modelo do agente (ver midiaModelos.js). */
     whisperModel: process.env.OPENAI_WHISPER_MODEL?.trim() || 'whisper-1',
     visionModel: process.env.OPENAI_VISION_MODEL?.trim() || 'gpt-4o-mini',
     embeddingModel: process.env.OPENAI_EMBEDDING_MODEL?.trim() || 'text-embedding-3-small',
