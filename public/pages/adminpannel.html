@@ -9307,6 +9307,12 @@
         .atz-comando button { flex: none; border: 0; padding: 0 1rem; cursor: pointer; background: #__HUB_COR__; color: #fff; font-weight: 700; font-size: 0.8rem; }
         .atz-opcao { display: inline-block; padding: 0 0.45rem; border-radius: 0.4rem; background: rgba(__HUB_COR_RGB__, 0.12); color: #__HUB_COR__; font-weight: 800; }
         .atz-aviso { margin: 1rem 0 0; font-size: 0.8rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 0.75rem; padding: 0.7rem 0.9rem; }
+        .atz-guia { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.75rem; align-items: start; }
+        .atz-video-titulo { display: block; margin-bottom: 0.6rem; font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; }
+        .atz-video-titulo i { color: #ef4444; margin-right: 0.3rem; }
+        .atz-video-frame { position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; background: #000; border-radius: 1rem; border: 1px solid rgba(15, 23, 42, 0.12); }
+        .atz-video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+        @media (max-width: 900px) { .atz-guia { grid-template-columns: 1fr; } }
         @media (max-width: 520px) { .atz-versoes { grid-template-columns: 1fr; } }
         body.dark-mode .atz-versao { border-color: #334155; }
         body.dark-mode .atz-versao strong, body.dark-mode .atz-passos > li, body.dark-mode .atz-novidades b { color: #f8fafc; }
@@ -11047,11 +11053,12 @@
                         <ul class="atz-novidades" id="atz-novidades"></ul>
                     </section>
 
-                    <section class="personalizacao-card" style="max-width: 720px;">
+                    <section class="personalizacao-card" style="max-width: 1180px;">
                         <h3 class="personalizacao-card-kicker">
                             <i class="fa-solid fa-terminal" aria-hidden="true"></i>
                             Como atualizar
                         </h3>
+                        <div class="atz-guia">
                         <ol class="atz-passos">
                             <li>
                                 Acesse a sua VPS pelo terminal (SSH)
@@ -11073,6 +11080,13 @@
                                 <p>Volte nesta aba e clique em <strong>Verificar agora</strong>: a versão instalada deve mostrar a mais recente.</p>
                             </li>
                         </ol>
+                        <div class="atz-video">
+                            <span class="atz-video-titulo"><i class="fa-brands fa-youtube" aria-hidden="true"></i> Vídeo tutorial da atualização</span>
+                            <div class="atz-video-frame">
+                                <iframe src="https://www.youtube.com/embed/vF1PcNEupQA" title="Vídeo tutorial da atualização" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                            </div>
+                        </div>
+                        </div>
                         <p class="atz-aviso">Durante a atualização o sistema fica fora do ar por alguns instantes. Prefira um horário sem disparos em andamento.</p>
                     </section>
                 </div>
