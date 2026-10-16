@@ -1,5 +1,6 @@
 import express from 'express';
 import { startFollowupCron } from '../inbound/agent/followup/index.js';
+import { startPixelCron } from '../inbound/pixel/metaPixel.js';
 import { processAgentJob } from '../inbound/agent/worker.js';
 import { drainAgentQueue, getAgentQueueSize, startAgentQueueLoop } from '../inbound/agent/queue.js';
 import { getInboundConfig } from '../inbound/config.js';
@@ -170,6 +171,7 @@ export async function startInbound() {
 
   startMetaTokenRenewalCron(inboundConfig);
   startFollowupCron();
+  startPixelCron();
   iniciarVerificacaoAtualizacao();
 
   startAgentQueueLoop(async (job) => {
