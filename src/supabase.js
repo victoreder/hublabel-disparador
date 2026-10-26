@@ -750,7 +750,7 @@ export async function fetchConexaoByContaAndInstance(contaId, instanceName) {
 export async function fetchContextoEnvioChat(idMensagem, idConexao) {
   const { data: mensagem, error: mensagemError } = await supabase
     .from('SAAS_Mensagens')
-    .select('id, contaId, conexaoId, conversaId')
+    .select('id, contaId, conexaoId, conversaId, mensagem, tipoMensagem, arquivoUrl, enviada')
     .eq('id', idMensagem)
     .maybeSingle();
 
@@ -811,6 +811,18 @@ export async function marcarMensagemChatEnviada(
 
   if (error) {
     throw mapSupabaseError(error, `Erro ao marcar mensagem ${idMensagem} como enviada`);
+  }
+}
+
+/** Grava o arquivo da mídia antes do envio, para o reenvio não depender do upload original. */
+export async function salvarArquivoMensagemChat(idMensagem, arquivoUrl) {
+  const { error } = await supabase
+    .from('SAAS_Mensagens')
+    .update({ arquivoUrl })
+    .eq('id', idMensagem);
+
+  if (error) {
+    throw mapSupabaseError(error, `Erro ao salvar arquivo da mensagem ${idMensagem}`);
   }
 }
 

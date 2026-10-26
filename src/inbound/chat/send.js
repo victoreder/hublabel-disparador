@@ -14,6 +14,7 @@ import {
   fetchContextoEnvioChat,
   isContaAtiva,
   marcarMensagemChatEnviada,
+  salvarArquivoMensagemChat,
 } from '../../supabase.js';
 import { invalidateChatHistory } from '../agent/memory.js';
 import {
@@ -22,6 +23,7 @@ import {
   mapEvolutionMediaTypeToUazapi,
 } from '../../uazapi/client.js';
 import { prepararAudioOficial } from './audioOficial.js';
+import { comRetryEnvio } from './retry.js';
 import { metaPost, metaUploadWhatsAppMedia } from '../meta/graph.js';
 import { HttpError } from '../meta/httpError.js';
 import {
@@ -102,6 +104,10 @@ async function carregarContexto(body) {
   if (!contexto || contexto.mensagem.contaId !== conexao.contaId) {
     throw new HttpError('Mensagem nao pertence a conexao informada.', 403);
   }
+  // Protege o "Reenviar" (e cliques repetidos) de duplicar mensagem no WhatsApp do cliente.
+  if (contexto.mensagem.enviada === true) {
+    throw new HttpError('Mensagem ja foi enviada.', 409);
+  }
 
   let contextoLegenda = null;
   if (body.idMensagem2 != null && body.idMensagem2 !== '') {
@@ -169,7 +175,13 @@ async function enviarEvolutionComFallback(enderecamento, enviar) {
     tentados.add(destino);
 
     try {
-      const response = await enviar(destino);
+      const response = await comRetryEnvio(() => enviar(destino), {
+        contexto: {
+          provedor: 'evolution',
+          instanceName,
+          enderecamento: isLidJid(destino) ? 'lid' : 'telefone',
+        },
+      });
       return { response, destino };
     } catch (error) {
       if (!isEnderecamentoFallbackError(error)) throw error;
@@ -242,6 +254,45 @@ async function uploadArquivo(file, inboundConfig, idMensagem) {
   };
 }
 
+function nomeDoArquivoSalvo(url) {
+  try {
+    const nome = decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+    // Chave do upload: chat/<id>/<uuid>-<nome original>
+    return nome.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/i, '') || 'arquivo';
+  } catch {
+    return 'arquivo';
+  }
+}
+
+async function baixarArquivoSalvo(contexto, inboundConfig) {
+  const url = String(contexto.mensagem.arquivoUrl ?? '').trim();
+  if (!url || url.startsWith('blob:')) throw new HttpError('Arquivo obrigatorio.', 400);
+  // Só baixa do próprio storage: arquivoUrl vem do banco e não pode virar fetch para qualquer host.
+  const base = `${String(inboundConfig.s3?.publicBaseUrl || '').replace(/\/+$/, '')}/`;
+  if (base === '/' || !url.startsWith(base)) {
+    throw new HttpError('Arquivo da mensagem fora do storage; envie de novo pelo chat.', 400);
+  }
+
+  const res = await fetch(url);
+  if (!res.ok) throw new HttpError(`Arquivo salvo indisponivel (HTTP ${res.status}).`, 502);
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (!buffer.length) throw new HttpError('Arquivo salvo esta vazio.', 502);
+
+  const nome = nomeDoArquivoSalvo(url);
+  const mimetype =
+    String(res.headers.get('content-type') || '').split(';')[0].trim() ||
+    'application/octet-stream';
+  return {
+    file: { buffer, originalname: nome, mimetype, size: buffer.length },
+    arquivo: { url, nome, mimetype },
+  };
+}
+
+function tipoMidiaDaMensagem(tipoMensagem) {
+  const tipo = String(tipoMensagem ?? '').toLowerCase();
+  return Object.keys(TIPOS_MIDIA).find((key) => key.toLowerCase() === tipo) ?? null;
+}
+
 function invalidarHistoricoAgente(contexto) {
   const conversaId = contexto?.conversa?.id ?? contexto?.mensagem?.conversaId;
   if (conversaId == null) return;
@@ -250,7 +301,7 @@ function invalidarHistoricoAgente(contexto) {
 
 export async function enviarMensagemChat(body, inboundConfig) {
   const { conexao, contexto, idMensagem } = await carregarContexto(body);
-  const mensagem = textoObrigatorio(body.mensagem, 'mensagem');
+  const mensagem = textoObrigatorio(body.mensagem ?? contexto.mensagem.mensagem, 'mensagem');
   const provedor = resolveProvedorApi(conexao);
   let response;
   let destino;
@@ -266,11 +317,15 @@ export async function enviarMensagemChat(body, inboundConfig) {
     const uazapi = clienteUazapi(conexao);
     destino = telefoneDigitsParaUazapi(telefoneContexto(contexto, body));
     if (!destino) throw new HttpError('Telefone do contato nao encontrado.', 400);
-    response = await uazapi.sendText(destino, mensagem, {
-      ...(body.mensagemRespondida
-        ? { quoted: String(body.mensagemRespondida) }
-        : {}),
-    });
+    response = await comRetryEnvio(
+      () =>
+        uazapi.sendText(destino, mensagem, {
+          ...(body.mensagemRespondida
+            ? { quoted: String(body.mensagemRespondida) }
+            : {}),
+        }),
+      { contexto: { provedor: 'uazapi', idMensagem } },
+    );
   } else {
     const evolution = clienteEvolution(conexao, inboundConfig);
     const enderecamento = await destinosEvolution({ evolution, conexao, contexto, body });
@@ -321,6 +376,8 @@ async function enviarLegendaAudio({
 }) {
   const legenda = String(body.caption ?? '').trim();
   if (!legenda) return null;
+  // Reenvio do áudio depois que só a legenda chegou: não manda a legenda de novo.
+  if (contextoLegenda?.mensagem.enviada === true) return null;
   const provedor = resolveProvedorApi(conexao);
 
   let response;
@@ -329,7 +386,9 @@ async function enviarLegendaAudio({
     response = await enviarMeta(conexao, inboundConfig, payloadMetaTexto(to, legenda));
   } else if (provedor === 'uazapi') {
     const number = telefoneDigitsParaUazapi(telefoneContexto(contexto, body));
-    response = await uazapi.sendText(number, legenda);
+    response = await comRetryEnvio(() => uazapi.sendText(number, legenda), {
+      contexto: { provedor: 'uazapi', legenda: true },
+    });
   } else {
     const resultado = await enviarEvolutionComFallback(enderecamento, (number) =>
       evolution.sendText(conexao.instanceName, number, legenda),
@@ -360,16 +419,28 @@ export async function enviarMidiaChat(body, file, inboundConfig) {
   if (!tipoMeta) throw new HttpError(`Tipo de midia nao suportado: ${tipoMensagem}`, 400);
 
   const provedor = resolveProvedorApi(conexao);
-  let arquivoFonte = file;
+  // Reenvio: sem arquivo no request, usa o que já foi salvo no S3 para esta mensagem.
+  const arquivoSalvo = file?.buffer?.length ? null : await baixarArquivoSalvo(contexto, inboundConfig);
+  let arquivoFonte = arquivoSalvo?.file ?? file;
   if (provedor === 'oficial' && tipoMensagem === 'audioMessage') {
-    arquivoFonte = await prepararAudioOficial(file);
+    const mimeOriginal = arquivoFonte?.mimetype || null;
+    arquivoFonte = await prepararAudioOficial(arquivoFonte);
     logger.info('[chat-envio] audio oficial preparado', {
-      mimeOriginal: file?.mimetype || null,
+      mimeOriginal,
       convertido: Boolean(arquivoFonte.convertido),
       bytes: arquivoFonte.buffer?.length || 0,
     });
   }
-  const arquivo = await uploadArquivo(arquivoFonte, inboundConfig, idMensagem);
+  const arquivo = arquivoSalvo?.arquivo ?? (await uploadArquivo(arquivoFonte, inboundConfig, idMensagem));
+  if (!arquivoSalvo) {
+    // Grava a URL antes de chamar o provedor: se o envio falhar, a mensagem ainda pode ser reenviada.
+    await salvarArquivoMensagemChat(idMensagem, arquivo.url).catch((error) => {
+      logger.warn('[chat-envio] nao foi possivel salvar arquivoUrl antes do envio', {
+        idMensagem,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
   let evolution = null;
   let uazapi = null;
   let enderecamento = null;
@@ -427,15 +498,19 @@ export async function enviarMidiaChat(body, file, inboundConfig) {
     destino = telefoneDigitsParaUazapi(telefoneContexto(contexto, body));
     if (!destino) throw new HttpError('Telefone do contato nao encontrado.', 400);
     const type = mapEvolutionMediaTypeToUazapi(tipoMensagem);
-    response = await uazapi.sendMedia({
-      number: destino,
-      type,
-      file: arquivo.url,
-      ...(body.caption && tipoMensagem !== 'audioMessage'
-        ? { text: String(body.caption) }
-        : {}),
-      ...(tipoMensagem === 'documentMessage' ? { docName: arquivo.nome } : {}),
-    });
+    response = await comRetryEnvio(
+      () =>
+        uazapi.sendMedia({
+          number: destino,
+          type,
+          file: arquivo.url,
+          ...(body.caption && tipoMensagem !== 'audioMessage'
+            ? { text: String(body.caption) }
+            : {}),
+          ...(tipoMensagem === 'documentMessage' ? { docName: arquivo.nome } : {}),
+        }),
+      { contexto: { provedor: 'uazapi', idMensagem } },
+    );
   } else if (tipoMensagem === 'audioMessage') {
     const resultado = await enviarEvolutionComFallback(enderecamento, (number) =>
       evolution.sendWhatsAppAudio(conexao.instanceName, number, arquivo.url),
@@ -484,4 +559,40 @@ export async function enviarMidiaChat(body, file, inboundConfig) {
           ? 'lid'
           : 'telefone',
   };
+}
+
+/**
+ * Reenvio manual pelo chat (botão "Reenviar" da mensagem que falhou): o conteúdo vem do banco —
+ * texto da coluna mensagem; mídia do arquivoUrl salvo antes da primeira tentativa.
+ */
+export async function reenviarMensagemChat(body, inboundConfig) {
+  const idConexao = inteiroObrigatorio(body.idConexao, 'idConexao');
+  const idMensagem = inteiroObrigatorio(body.idMensagem, 'idMensagem');
+  const contexto = await fetchContextoEnvioChat(idMensagem, idConexao);
+  if (!contexto) throw new HttpError('Mensagem nao pertence a conexao informada.', 403);
+
+  const tipoMidia = tipoMidiaDaMensagem(contexto.mensagem.tipoMensagem);
+  if (!tipoMidia) {
+    // Template, botões etc. têm fluxo próprio: reenviar como texto mandaria outra coisa.
+    const tipo = String(contexto.mensagem.tipoMensagem || 'conversation').toLowerCase();
+    if (tipo !== 'conversation' && tipo !== 'extendedtextmessage') {
+      throw new HttpError(`Tipo de mensagem nao pode ser reenviado: ${tipo}`, 400);
+    }
+    return enviarMensagemChat({ idConexao, idMensagem }, inboundConfig);
+  }
+
+  const legenda = String(contexto.mensagem.mensagem ?? '').trim();
+  return enviarMidiaChat(
+    {
+      idConexao,
+      idMensagem,
+      type: tipoMidia,
+      // No áudio a legenda é outra mensagem (reenviada à parte); nas demais vai como caption.
+      ...(legenda && tipoMidia !== 'audioMessage' && tipoMidia !== 'stickerMessage'
+        ? { caption: legenda }
+        : {}),
+    },
+    null,
+    inboundConfig,
+  );
 }
