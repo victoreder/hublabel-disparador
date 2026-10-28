@@ -1,7 +1,7 @@
 import { logger } from '../../logger.js';
 import { assertContaAtiva, saveMensagemIA, updateConversaUltimaMensagem } from '../../supabase.js';
 import { extractUazapiMessageId } from '../../uazapi/client.js';
-import { formatMenuAsTexto, labelsDoMenu } from './botoes.js';
+import { formatMenuAsTexto, itensDoMenu, labelsDoMenu } from './botoes.js';
 import { sendTextReply } from './sendReply.js';
 
 function telefoneDigits(remoteJid) {
@@ -58,49 +58,74 @@ async function enviarMenuUazapi(job, corpo, menu) {
   return json;
 }
 
+/** Objeto `interactive` da Cloud API para o menu do agente. */
+export function montarInteractiveMeta(corpo, menu) {
+  const itens = itensDoMenu(menu);
+  let interactive;
+  if (menu.tipo === 'list') {
+    interactive = {
+      type: 'list',
+      body: { text: corpo.slice(0, 1024) },
+      action: {
+        button: (menu.listButton || 'Ver opções').slice(0, 20),
+        sections: [
+          {
+            title: 'Opções',
+            rows: itens.slice(0, 10).map((o, i) => ({
+              id: String(o.id || i + 1).slice(0, 200),
+              title: String(o.label || '').slice(0, 24),
+            })),
+          },
+        ],
+      },
+    };
+  } else {
+    // Cloud API: "button" só aceita respostas (até 3) e "cta_url" leva um único
+    // link, sem misturar. Links que não cabem no botão vão no corpo do texto.
+    const respostas = itens.filter((o) => !o.url);
+    const links = itens.filter((o) => o.url);
+    const linkBotao = respostas.length ? null : links[0];
+    const linksNoTexto = links.filter((o) => o !== linkBotao);
+    const texto = [corpo, linksNoTexto.map((o) => `${o.label}: ${o.url}`).join('\n')]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, 1024);
+    interactive = linkBotao
+      ? {
+          type: 'cta_url',
+          body: { text: texto },
+          action: {
+            name: 'cta_url',
+            parameters: {
+              display_text: String(linkBotao.label || '').slice(0, 20),
+              url: linkBotao.url,
+            },
+          },
+        }
+      : {
+          type: 'button',
+          body: { text: texto },
+          action: {
+            buttons: respostas.slice(0, 3).map((o, i) => ({
+              type: 'reply',
+              reply: {
+                id: String(o.id || i + 1).slice(0, 256),
+                title: String(o.label || '').slice(0, 20),
+              },
+            })),
+          },
+        };
+  }
+  if (menu.footerText) interactive.footer = { text: menu.footerText };
+  return interactive;
+}
+
 async function enviarMenuMeta(job, corpo, menu, agentConfig) {
   const { accessToken, phoneNumberId } = job.envio ?? {};
   if (!accessToken || !phoneNumberId) throw new Error('Dados Meta ausentes');
   const to = telefoneDigits(job.telefone);
   const version = agentConfig?.metaGraphApiVersion || 'v25.0';
-  const interactive =
-    menu.tipo === 'list'
-      ? {
-          type: 'list',
-          body: { text: corpo },
-          action: {
-            button: (menu.listButton || 'Ver opções').slice(0, 20),
-            sections: [
-              {
-                title: 'Opções',
-                rows: menu.choices.slice(0, 10).map((c, i) => {
-                  const [title, id] = String(c).split('|');
-                  return {
-                    id: String(id || i + 1).slice(0, 200),
-                    title: String(title || '').slice(0, 24),
-                  };
-                }),
-              },
-            ],
-          },
-        }
-      : {
-          type: 'button',
-          body: { text: corpo },
-          action: {
-            buttons: menu.choices.slice(0, 3).map((c, i) => {
-              const [title, id] = String(c).split('|');
-              return {
-                type: 'reply',
-                reply: {
-                  id: String(id || i + 1).slice(0, 256),
-                  title: String(title || '').slice(0, 20),
-                },
-              };
-            }),
-          },
-        };
-  if (menu.footerText) interactive.footer = { text: menu.footerText };
+  const interactive = montarInteractiveMeta(corpo, menu);
 
   const res = await fetch(
     `https://graph.facebook.com/${version}/${phoneNumberId}/messages`,
@@ -127,8 +152,8 @@ async function enviarMenuMeta(job, corpo, menu, agentConfig) {
 /**
  * Envia menu do agente:
  * - API oficial → Meta interactive
- * - Uazapi → POST /send/menu
- * - Evolution → texto com "— opção" (sem botão nativo)
+ * - Uazapi → POST /send/menu (respostas e links podem ir juntos)
+ * - Evolution → texto com "— opção" / "— opção: link" (sem botão nativo)
  */
 export async function sendAgentMenu(job, texto, menu, agentConfig) {
   await assertContaAtiva(job?.contaId);

@@ -7464,6 +7464,45 @@
             background: rgba(255, 255, 255, 0.035);
             transition: border-color 0.15s, background 0.15s;
         }
+        .modal-acao-botoes-row { flex-wrap: wrap; }
+        .modal-acao-botoes-tipo {
+            flex-shrink: 0;
+            width: 32px;
+            height: 32px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: transparent;
+            color: rgba(148, 163, 184, 0.85);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: color 0.12s, background 0.12s, border-color 0.12s;
+        }
+        .modal-acao-botoes-tipo:hover { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
+        .modal-acao-botoes-row[data-tipo="url"] .modal-acao-botoes-tipo {
+            color: #7dd3fc;
+            border-color: rgba(56, 189, 248, 0.45);
+            background: rgba(56, 189, 248, 0.1);
+        }
+        .modal-acao-botoes-row .modal-acao-botao-url {
+            flex: 1 0 100%;
+            height: 34px;
+            margin-left: 34px;
+            max-width: calc(100% - 34px);
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(0, 0, 0, 0.15);
+            padding: 0 10px;
+            font-size: 0.8125rem;
+            color: inherit;
+        }
+        .modal-acao-botoes-row .modal-acao-botao-url:focus { outline: none; border-color: rgba(56, 189, 248, 0.5); }
+        .modal-acao-botoes-row .modal-acao-botao-url::placeholder { color: rgba(255, 255, 255, 0.28); }
+        .modal-acao-botoes-row:not([data-tipo="url"]) .modal-acao-botao-url,
+        .modal-acao-botoes-panel.is-lista .modal-acao-botao-url,
+        .modal-acao-botoes-panel.is-lista .modal-acao-botoes-tipo { display: none; }
+        .modal-acao-botoes-link-hint { margin: 2px 0 0; }
         .modal-acao-botoes-row:focus-within {
             border-color: rgba(__HUB_COR_RGB__, 0.4);
             background: rgba(__HUB_COR_RGB__, 0.05);
@@ -7573,6 +7612,10 @@
             border-color: rgba(__HUB_COR_RGB__, 0.35);
         }
         body.light-mode .modal-acao-botoes-remove { color: #94a3b8; }
+        body.light-mode .modal-acao-botoes-tipo { border-color: #e2e8f0; color: #94a3b8; }
+        body.light-mode .modal-acao-botoes-row[data-tipo="url"] .modal-acao-botoes-tipo { color: #0284c7; border-color: rgba(2, 132, 199, 0.4); background: rgba(56, 189, 248, 0.1); }
+        body.light-mode .modal-acao-botoes-row .modal-acao-botao-url { background: #fff; border-color: #e2e8f0; }
+        body.light-mode .modal-acao-botoes-row .modal-acao-botao-url::placeholder { color: #94a3b8; }
         .modal-prompt-acao-content.modal-prompt-acao--botoes { max-width: 440px; }
         .prompt-acao-chip { padding: 4px 12px; border-radius: 8px; font-size: 0.8rem; animation: abChipIn 0.25s ease; }
         @keyframes abChipIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
@@ -14521,6 +14564,7 @@
                     '<div id="modalAcaoBotoesRows"></div>' +
                     '<button type="button" class="modal-acao-botoes-add" id="modalAcaoBotoesAddBtn" onclick="addModalAcaoBotaoRow()">' +
                     '<i class="fa-solid fa-plus"></i> Adicionar botão</button>' +
+                    '<p class="wz-field-hint modal-acao-botoes-link-hint" id="modalAcaoBotoesLinkHint" style="display:none;"></p>' +
                     '</div>' +
                     '<div id="modalAcaoBotoesListButtonWrap" class="wz-field" style="display:none;">' +
                     '<label class="wz-field-label" for="modalAcaoBotoesListButton">Texto do botão do menu</label>' +
@@ -14635,7 +14679,13 @@
                 }
                 const label = String(item.label || item.titulo || item.title || item.texto || '').trim();
                 const id = String(item.id || item.valor || item.value || (i + 1)).trim();
-                return label ? { id: id || String(i + 1), label: label } : null;
+                if (!label) return null;
+                const op = { id: id || String(i + 1), label: label };
+                if (String(item.tipo || '').toLowerCase() === 'url' && item.url) {
+                    op.tipo = 'url';
+                    op.url = String(item.url);
+                }
+                return op;
             }).filter(Boolean);
         }
 
@@ -14678,7 +14728,45 @@
             }
             if (countEl) countEl.textContent = qtd + ' / ' + limites.max;
             renumerarModalAcaoBotoesRows();
+            atualizarHintLinkModalAcaoBotoes();
         }
+
+        // Regras de botão com link por API (ver src/inbound/agent/sendMenu.js).
+        function atualizarHintLinkModalAcaoBotoes() {
+            const hint = document.getElementById('modalAcaoBotoesLinkHint');
+            const wrap = document.getElementById('modalAcaoBotoesRows');
+            if (!hint || !wrap) return;
+            const rows = Array.from(wrap.querySelectorAll('.modal-acao-botoes-row'));
+            const links = rows.filter(function (r) { return r.dataset.tipo === 'url'; }).length;
+            if (obterEstiloModalAcaoBotoes() === 'lista' || !links) {
+                hint.style.display = 'none';
+                return;
+            }
+            const respostas = rows.length - links;
+            let msg;
+            if (respostas > 0) {
+                msg = 'Link + resposta juntos: na UazAPI o botão aparece só no celular (não no WhatsApp Web). ' +
+                    'Na API oficial não dá para misturar: vão os botões de resposta e o link segue no texto da mensagem.';
+            } else if (links > 1) {
+                msg = 'Na API oficial só cabe 1 botão de link: o primeiro vira botão e os outros seguem no texto. Na UazAPI vão todos como botão.';
+            } else {
+                msg = 'Botão de link funciona na UazAPI e na API oficial.';
+            }
+            hint.textContent = msg + ' Na Evolution os botões vão como texto.';
+            hint.style.display = '';
+        }
+
+        function alternarTipoModalAcaoBotao(btn) {
+            const row = btn && btn.closest('.modal-acao-botoes-row');
+            if (!row) return;
+            const url = row.dataset.tipo !== 'url';
+            row.dataset.tipo = url ? 'url' : 'resposta';
+            btn.innerHTML = '<i class="fa-solid ' + (url ? 'fa-link' : 'fa-reply') + '"></i>';
+            btn.title = url ? 'Botão de link (clique para virar resposta)' : 'Botão de resposta (clique para virar link)';
+            if (url) setTimeout(function () { row.querySelector('.modal-acao-botao-url')?.focus(); }, 0);
+            atualizarHintLinkModalAcaoBotoes();
+        }
+        window.alternarTipoModalAcaoBotao = alternarTipoModalAcaoBotao;
 
         function atualizarModalAcaoBotoes() {
             const estilo = obterEstiloModalAcaoBotoes();
@@ -14686,6 +14774,8 @@
             const listWrap = document.getElementById('modalAcaoBotoesListButtonWrap');
             if (listWrap) listWrap.style.display = estilo === 'lista' ? '' : 'none';
             const wrap = document.getElementById('modalAcaoBotoesRows');
+            const panel = wrap && wrap.closest('.modal-acao-botoes-panel');
+            if (panel) panel.classList.toggle('is-lista', estilo === 'lista');
             if (wrap) {
                 const rows = Array.from(wrap.querySelectorAll('.modal-acao-botoes-row'));
                 while (rows.length > limites.max) {
@@ -14704,7 +14794,7 @@
         }
         window.atualizarModalAcaoBotoes = atualizarModalAcaoBotoes;
 
-        function addModalAcaoBotaoRow(id, label) {
+        function addModalAcaoBotaoRow(id, label, url) {
             const estilo = obterEstiloModalAcaoBotoes();
             const limites = obterLimitesAcaoBotoes(estilo);
             const wrap = document.getElementById('modalAcaoBotoesRows');
@@ -14717,12 +14807,17 @@
             const row = document.createElement('div');
             row.className = 'modal-acao-botoes-row';
             row.dataset.opcaoId = String(id || idx);
+            row.dataset.tipo = url ? 'url' : 'resposta';
             row.innerHTML =
                 '<span class="modal-acao-botoes-num">' + idx + '</span>' +
+                '<button type="button" class="modal-acao-botoes-tipo" aria-label="Alternar resposta / link" title="' +
+                (url ? 'Botão de link (clique para virar resposta)' : 'Botão de resposta (clique para virar link)') +
+                '" onclick="alternarTipoModalAcaoBotao(this)"><i class="fa-solid ' + (url ? 'fa-link' : 'fa-reply') + '"></i></button>' +
                 '<input type="text" class="modal-acao-botao-label" maxlength="' + limites.labelMax + '" placeholder="' +
                 (estilo === 'lista' ? 'Ex.: Plano Pro' : 'Ex.: Comprar') + '" value="' + escapeHtml(label || '') + '">' +
                 '<button type="button" class="modal-acao-botoes-remove" title="Remover" aria-label="Remover" onclick="this.closest(\'.modal-acao-botoes-row\').remove(); syncModalAcaoBotoesAddBtn();">' +
-                '<i class="fa-solid fa-xmark"></i></button>';
+                '<i class="fa-solid fa-xmark"></i></button>' +
+                '<input type="url" class="modal-acao-botao-url" inputmode="url" placeholder="https://seusite.com.br" value="' + escapeAttrValor(url || '') + '">';
             wrap.appendChild(row);
             syncModalAcaoBotoesAddBtn();
             const input = row.querySelector('.modal-acao-botao-label');
@@ -14741,7 +14836,7 @@
             const limites = obterLimitesAcaoBotoes(estilo);
             if (opcoes.length) {
                 opcoes.slice(0, limites.max).forEach(function (op) {
-                    addModalAcaoBotaoRow(op.id, op.label);
+                    addModalAcaoBotaoRow(op.id, op.label, op.tipo === 'url' ? op.url : '');
                 });
             } else {
                 addModalAcaoBotaoRow('1', '');
@@ -14750,6 +14845,19 @@
             const listBtn = document.getElementById('modalAcaoBotoesListButton');
             if (listBtn && !listBtn.value) listBtn.value = 'Ver opções';
             atualizarModalAcaoBotoes();
+        }
+
+        function normalizarUrlBotaoAcao(raw) {
+            let url = String(raw || '').trim();
+            if (!url) return '';
+            if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+            try {
+                const u = new URL(url);
+                if (!/^https?:$/.test(u.protocol) || u.hostname.indexOf('.') < 0) return '';
+                return u.href;
+            } catch (_) {
+                return '';
+            }
         }
 
         function coletarDadosAcaoBotoes() {
@@ -14768,6 +14876,16 @@
                     return null;
                 }
                 const id = String(row.dataset.opcaoId || (i + 1)).trim() || String(i + 1);
+                if (estilo !== 'lista' && row.dataset.tipo === 'url') {
+                    const url = normalizarUrlBotaoAcao(row.querySelector('.modal-acao-botao-url')?.value);
+                    if (!url) {
+                        showToast('Informe um link válido (https://...) no botão "' + label + '".', 'error');
+                        row.querySelector('.modal-acao-botao-url')?.focus();
+                        return null;
+                    }
+                    opcoes.push({ id: id, label: label, tipo: 'url', url: url });
+                    continue;
+                }
                 opcoes.push({ id: id, label: label });
             }
             if (!opcoes.length) {

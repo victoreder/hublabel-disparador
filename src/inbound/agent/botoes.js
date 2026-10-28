@@ -11,6 +11,20 @@ export function corpoMenuBotoes(texto) {
     .trim();
 }
 
+/** URL http(s) válida para botão de link; senão null. */
+export function urlBotaoValida(raw) {
+  let url = String(raw || '').trim();
+  if (!url) return null;
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
 function asOpcao(item, index) {
   if (item == null) return null;
   if (typeof item === 'string') {
@@ -22,6 +36,12 @@ function asOpcao(item, index) {
     const label = String(item.label || item.texto || item.title || item.nome || '').trim();
     if (!label) return null;
     const id = String(item.id ?? item.value ?? index + 1).trim() || String(index + 1);
+    const tipo = String(item.tipo || item.type || '').trim().toLowerCase();
+    if (tipo === 'url' || tipo === 'link') {
+      const url = urlBotaoValida(item.url || item.link);
+      if (!url) return null;
+      return { id, label, url };
+    }
     return { id, label };
   }
   return null;
@@ -45,17 +65,20 @@ export function buildMenuPayload(dados = {}) {
     .replace(/[\u0300-\u036f]/g, '');
 
   const isLista = estiloRaw === 'lista' || estiloRaw === 'list';
-  const opcoes = normalizeOpcoes(dados);
+  // Lista não aceita link: só botões podem abrir URL.
+  const opcoes = normalizeOpcoes(dados).filter((o) => !isLista || !o.url);
   const max = isLista ? 10 : 3;
   const maxLabel = isLista ? 24 : 20;
   const sliced = opcoes.slice(0, max);
   if (!sliced.length) return null;
 
-  const choices = sliced.map((o, i) => {
+  const itens = sliced.map((o, i) => {
     const label = String(o.label).slice(0, maxLabel);
-    const id = String(o.id || i + 1).slice(0, isLista ? 200 : 256);
-    return `${label}|${id}`;
+    if (o.url) return { label, url: o.url };
+    return { label, id: String(o.id || i + 1).slice(0, isLista ? 200 : 256) };
   });
+  // UazAPI: "texto|id" = resposta; "texto|url:https://..." = link.
+  const choices = itens.map((o) => (o.url ? `${o.label}|url:${o.url}` : `${o.label}|${o.id}`));
 
   const footerText = String(dados.footerText || dados.footer || '').trim().slice(0, 60);
   const listButton = String(dados.listButton || dados.botaoLista || 'Ver opções')
@@ -65,6 +88,7 @@ export function buildMenuPayload(dados = {}) {
   return {
     tipo: isLista ? 'list' : 'button',
     choices,
+    itens,
     ...(footerText ? { footerText } : {}),
     ...(isLista ? { listButton: listButton || 'Ver opções' } : {}),
   };
@@ -73,17 +97,27 @@ export function buildMenuPayload(dados = {}) {
 /** Evolution: pergunta + opções em texto (sem botão nativo). */
 export function formatMenuAsTexto(corpo, menu) {
   const pergunta = String(corpo || '').trim() || 'Escolha uma opção:';
-  const lines = (menu?.choices || []).map((c) => {
-    const [title] = String(c).split('|');
-    return `— ${String(title || '').trim()}`.trim();
-  }).filter((l) => l.length > 1);
+  const lines = itensDoMenu(menu).map((o) => {
+    const title = String(o.label || '').trim();
+    if (!title) return '';
+    return o.url ? `— ${title}: ${o.url}` : `— ${title}`;
+  }).filter(Boolean);
   if (!lines.length) return pergunta;
   return `${pergunta}\n${lines.join('\n')}`;
 }
 
+/** Itens do menu ({ label, id } ou { label, url }); aceita menus antigos só com choices. */
+export function itensDoMenu(menu) {
+  if (Array.isArray(menu?.itens)) return menu.itens;
+  return (menu?.choices || []).map((c, i) => {
+    const [label, id] = String(c).split('|');
+    return { label: String(label || '').trim(), id: String(id || i + 1) };
+  });
+}
+
 export function labelsDoMenu(menu) {
-  return (menu?.choices || [])
-    .map((c) => String(c).split('|')[0].trim())
+  return itensDoMenu(menu)
+    .map((o) => String(o.label || '').trim())
     .filter(Boolean);
 }
 
