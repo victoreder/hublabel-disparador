@@ -4325,6 +4325,20 @@
             showToast(message, 'success');
         }
 
+        /** Intervalo entre mensagens: nenhum dos dois campos fica abaixo de 5s, e o máximo nunca abaixo do mínimo. */
+        function travarIntervaloMensagens(minEl, maxEl) {
+            if (!minEl || !maxEl) return;
+            const ajustar = () => {
+                const min = Math.max(5, parseInt(minEl.value, 10) || 30);
+                const max = Math.max(min, parseInt(maxEl.value, 10) || 60);
+                if (minEl.value !== String(min)) minEl.value = String(min);
+                if (maxEl.value !== String(max)) maxEl.value = String(max);
+                minEl.dispatchEvent(new Event('input'));
+            };
+            minEl.addEventListener('change', ajustar);
+            maxEl.addEventListener('change', ajustar);
+        }
+
         function showError(message) {
             // Nao exibir toast se o status estiver bloqueado (ja foi redirecionado)
             if (statusBloqueado) {
@@ -4821,6 +4835,7 @@
             if (scheduleDateTime) scheduleDateTime.addEventListener('change', updateStats);
             if (intervalMin) intervalMin.addEventListener('input', updateStatsDebounced);
             if (intervalMax) intervalMax.addEventListener('input', updateStatsDebounced);
+            travarIntervaloMensagens(intervalMin, intervalMax);
             if (pauseAfterMessages) pauseAfterMessages.addEventListener('input', updateStatsDebounced);
             if (pauseMinutes) pauseMinutes.addEventListener('input', updateStatsDebounced);
             if (startTime) startTime.addEventListener('change', updateStats);

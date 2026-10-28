@@ -4334,8 +4334,18 @@
             const elPauseMin = document.getElementById('editPauseMinutes');
             const elStart = document.getElementById('editStartTime');
             const elEnd = document.getElementById('editEndTime');
-            if (elMin) elMin.value = d.intervaloMin != null && d.intervaloMin !== '' ? String(d.intervaloMin) : '30';
-            if (elMax) elMax.value = d.intervaloMax != null && d.intervaloMax !== '' ? String(d.intervaloMax) : '60';
+            // Disparos antigos podem ter intervalo abaixo de 5s: a edição já abre com o piso de 5s.
+            const intervaloMin = Math.max(5, parseInt(d.intervaloMin, 10) || 30);
+            const intervaloMax = Math.max(intervaloMin, parseInt(d.intervaloMax, 10) || 60);
+            if (elMin) elMin.value = String(intervaloMin);
+            if (elMax) elMax.value = String(intervaloMax);
+            if (elMin && elMax) {
+                elMin.onchange = elMax.onchange = () => {
+                    const min = Math.max(5, parseInt(elMin.value, 10) || 30);
+                    elMin.value = String(min);
+                    elMax.value = String(Math.max(min, parseInt(elMax.value, 10) || 60));
+                };
+            }
             if (elPauseAfter) elPauseAfter.value = d.PausaAposMensagens != null && d.PausaAposMensagens !== '' ? String(d.PausaAposMensagens) : '20';
             if (elPauseMin) elPauseMin.value = d.PausaMinutos != null && d.PausaMinutos !== '' ? String(d.PausaMinutos) : '10';
             if (elStart) elStart.value = formatTimeForInput(d.StartTime) || '08:00';

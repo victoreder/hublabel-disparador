@@ -6106,6 +6106,20 @@
         const intervalMaxEl = document.getElementById('intervalMax');
         if (intervalMinEl) intervalMinEl.addEventListener('input', updateStats);
         if (intervalMaxEl) intervalMaxEl.addEventListener('input', updateStats);
+        /** Intervalo entre mensagens: nenhum dos dois campos fica abaixo de 5s, e o máximo nunca abaixo do mínimo. */
+        function travarIntervaloMensagens(minEl, maxEl) {
+            if (!minEl || !maxEl) return;
+            const ajustar = () => {
+                const min = Math.max(5, parseInt(minEl.value, 10) || 30);
+                const max = Math.max(min, parseInt(maxEl.value, 10) || 60);
+                if (minEl.value !== String(min)) minEl.value = String(min);
+                if (maxEl.value !== String(max)) maxEl.value = String(max);
+                minEl.dispatchEvent(new Event('input'));
+            };
+            minEl.addEventListener('change', ajustar);
+            maxEl.addEventListener('change', ajustar);
+        }
+        travarIntervaloMensagens(intervalMinEl, intervalMaxEl);
         const pauseAfterEl = document.getElementById('pauseAfterMessages');
         const pauseMinutesEl = document.getElementById('pauseMinutes');
         if (pauseAfterEl) pauseAfterEl.addEventListener('input', updateStats);
