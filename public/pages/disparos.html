@@ -3405,9 +3405,9 @@
                     <div class="schedule-section">
                         <div class="schedule-title"><span class="schedule-title-bar"></span>Intervalo entre mensagens</div>
                         <div class="interval-row">
-                            <input id="editIntervalMin" class="interval-input" type="number" min="1" value="30">
+                            <input id="editIntervalMin" class="interval-input" type="number" min="5" value="30">
                             <span class="interval-label">e</span>
-                            <input id="editIntervalMax" class="interval-input" type="number" min="1" value="60">
+                            <input id="editIntervalMax" class="interval-input" type="number" min="5" value="60">
                             <span class="interval-label">segundos</span>
                         </div>
                     </div>
@@ -4476,6 +4476,10 @@
             if (!mensagens.length) { await modalAlertaDisparo('Validação', 'Adicione pelo menos uma mensagem.'); return; }
             if (!selectedConnections.length) { await modalAlertaDisparo('Validação', 'Selecione pelo menos uma conexao.'); return; }
             if (!selectedDays.length) { await modalAlertaDisparo('Validação', 'Selecione ao menos um dia da semana.'); return; }
+            const editIntervalMin = parseInt(document.getElementById('editIntervalMin').value || '30', 10);
+            const editIntervalMax = parseInt(document.getElementById('editIntervalMax').value || '60', 10);
+            if (!Number.isFinite(editIntervalMin) || editIntervalMin < 5) { await modalAlertaDisparo('Validação', 'O intervalo mínimo entre mensagens é de 5 segundos.'); return; }
+            if (!Number.isFinite(editIntervalMax) || editIntervalMax < editIntervalMin) { await modalAlertaDisparo('Validação', 'O intervalo máximo deve ser maior ou igual ao mínimo.'); return; }
             let contaId;
             try { contaId = await obterUserIdComStatus(); } catch (err) { if (err.message === 'STATUS_BLOQUEADO') return; throw err; }
             if (!contaId) return;
@@ -4483,8 +4487,8 @@
                 scheduleData: (document.getElementById('editScheduleToggle')?.checked && (document.getElementById('editScheduleData').value || ''))
                     ? new Date(document.getElementById('editScheduleData').value).toISOString()
                     : null,
-                intervalMin: parseInt(document.getElementById('editIntervalMin').value || '30', 10),
-                intervalMax: parseInt(document.getElementById('editIntervalMax').value || '60', 10),
+                intervalMin: editIntervalMin,
+                intervalMax: editIntervalMax,
                 pauseAfterMessages: parseInt(document.getElementById('editPauseAfter').value || '20', 10),
                 pauseMinutes: parseInt(document.getElementById('editPauseMinutes').value || '10', 10),
                 startTime: document.getElementById('editStartTime').value || '08:00',

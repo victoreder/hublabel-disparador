@@ -2201,9 +2201,9 @@
                                                 <div class="schedule-section">
                                                     <div class="schedule-title"><span class="schedule-title-bar"></span>Intervalo entre mensagens</div>
                                                     <div class="interval-row">
-                                                        <input type="number" id="intervalMin" name="intervalMin" min="1" max="300" value="30" class="interval-input">
+                                                        <input type="number" id="intervalMin" name="intervalMin" min="5" max="300" value="30" class="interval-input">
                                                         <span class="interval-label">e</span>
-                                                        <input type="number" id="intervalMax" name="intervalMax" min="1" max="300" value="60" class="interval-input">
+                                                        <input type="number" id="intervalMax" name="intervalMax" min="5" max="300" value="60" class="interval-input">
                                                         <span class="interval-label">segundos</span>
                                                     </div>
                                                 </div>
@@ -5540,7 +5540,7 @@
             const scheduleToggle = document.getElementById('scheduleToggle');
             const scheduleDateTime = document.getElementById('scheduleDateTime')?.value;
 
-            const imin = Math.max(1, intervalMin);
+            const imin = Math.max(5, intervalMin);
             const imax = Math.max(imin, intervalMax);
             const avgGapSec = (imin + imax) / 2;
 
@@ -5686,7 +5686,7 @@
 
             const intervalMin = parseInt(document.getElementById('intervalMin')?.value || '30', 10);
             const intervalMax = parseInt(document.getElementById('intervalMax')?.value || '60', 10);
-            const imin = Math.max(1, intervalMin);
+            const imin = Math.max(5, intervalMin);
             const imax = Math.max(imin, intervalMax);
             const avgGapSec = (imin + imax) / 2;
 
@@ -5904,6 +5904,8 @@
                     const endTime = document.getElementById('endTime')?.value || '';
                     if (!Number.isInteger(intervalMin) || intervalMin < 1) {
                         warnings.push('Informe o intervalo mínimo entre mensagens');
+                    } else if (intervalMin < 5) {
+                        warnings.push('O intervalo mínimo entre mensagens é de 5 segundos');
                     }
                     if (!Number.isInteger(intervalMax) || intervalMax < 1) {
                         warnings.push('Informe o intervalo máximo entre mensagens');
