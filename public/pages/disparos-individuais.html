@@ -5857,6 +5857,20 @@
 
 
         // Update stats when interval changes
+        /** Intervalo entre mensagens: nenhum dos dois campos fica abaixo de 5s, e o máximo nunca abaixo do mínimo. */
+        function travarIntervaloMensagens(minEl, maxEl) {
+            if (!minEl || !maxEl) return;
+            const ajustar = () => {
+                const min = Math.max(5, parseInt(minEl.value, 10) || 30);
+                const max = Math.max(min, parseInt(maxEl.value, 10) || 60);
+                if (minEl.value !== String(min)) minEl.value = String(min);
+                if (maxEl.value !== String(max)) maxEl.value = String(max);
+                minEl.dispatchEvent(new Event('input'));
+            };
+            minEl.addEventListener('change', ajustar);
+            maxEl.addEventListener('change', ajustar);
+        }
+        travarIntervaloMensagens(document.getElementById('intervalMin'), document.getElementById('intervalMax'));
         document.getElementById('intervalMin').addEventListener('input', updateStats);
         document.getElementById('intervalMax').addEventListener('input', updateStats);
         document.getElementById('pauseAfterMessages').addEventListener('input', updateStats);
