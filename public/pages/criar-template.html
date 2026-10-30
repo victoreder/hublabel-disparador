@@ -208,6 +208,12 @@
             opacity: 0.92; cursor: default;
         }
         body.view-only-mode .media-upload-box { pointer-events: none; opacity: 0.85; }
+        body.view-only-mode .editor-form select.var-campo-select,
+        body.view-only-mode .editor-form select.btn-campo-select { opacity: 1; cursor: pointer; }
+        body.view-only-mode.vinculos-editaveis .media-upload-box { pointer-events: auto; opacity: 1; }
+        .var-campo-select.pendente, .btn-campo-select.pendente {
+            border-color: #f59e0b !important; box-shadow: 0 0 0 3px rgba(245,158,11,0.18);
+        }
         body.view-only-mode .btn-insert-var,
         body.view-only-mode #btnAddButton,
         body.view-only-mode .btn-remove { display: none !important; }
@@ -881,6 +887,7 @@
 
                         <div class="form-actions">
                             <button type="button" class="btn btn-secondary" onclick="cancelarFormulario()">Cancelar</button>
+                            <button type="button" class="btn btn-primary" id="btnSalvarVinculos" style="display:none;" onclick="salvarVinculosTemplate()">Salvar vínculos</button>
                             <button type="submit" class="btn btn-primary" id="btnSubmit">
                                 <span id="btnSubmitText">Enviar para análise</span>
                             </button>
@@ -936,6 +943,7 @@
         let variaveisCamposCache = { body: {}, header: {} };
         let modoVisualizacao = false;
         let templateVisualizacaoId = null;
+        let templateVisualizacaoRegistro = null;
         let _suppressLimparHeaderMidia = false;
 
         const VAR_REGEX = /\{\{(\d+)\}\}/g;
@@ -2436,6 +2444,91 @@
             }
         }
 
+        /**
+         * O conteúdo do template já aprovado não muda, mas os vínculos das variáveis com os
+         * campos do contato (e a mídia do cabeçalho usada no envio) são do sistema e podem ser editados.
+         */
+        function habilitarEdicaoVinculos() {
+            var componentsList = normalizarRegistroTemplateView(templateVisualizacaoRegistro).componentsList;
+            if (!componentsList.length) return;
+            document.body.classList.add('vinculos-editaveis');
+            document.querySelectorAll('.var-campo-select, .btn-campo-select, #headerMediaFile').forEach(function (el) {
+                el.disabled = false;
+            });
+            var mediaBox = document.getElementById('mediaUploadBox');
+            if (mediaBox) {
+                mediaBox.onclick = function () { document.getElementById('headerMediaFile').click(); };
+            }
+            var banner = document.getElementById('viewOnlyBanner');
+            if (banner) {
+                banner.textContent = 'Modo visualização — o conteúdo do template não pode ser editado, mas você pode vincular as variáveis aos campos do contato e trocar a mídia do cabeçalho.';
+            }
+            var btn = document.getElementById('btnSalvarVinculos');
+            if (btn) btn.style.display = '';
+            document.querySelectorAll('.var-campo-select, .btn-campo-select').forEach(function (sel) {
+                sel.addEventListener('change', marcarVinculosPendentes);
+            });
+            var pendentes = marcarVinculosPendentes();
+            if (pendentes.length) {
+                showToast('Vincule as variáveis destacadas aos campos do contato e clique em "Salvar vínculos".', 'error');
+                pendentes[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        /** Destaca os selects de variável sem campo; devolve a lista deles. */
+        function marcarVinculosPendentes() {
+            var pendentes = [];
+            document.querySelectorAll('.var-campo-select').forEach(function (sel) {
+                var falta = !sel.value;
+                sel.classList.toggle('pendente', falta);
+                if (falta) pendentes.push(sel);
+            });
+            document.querySelectorAll('.button-item').forEach(function (item) {
+                var sel = item.querySelector('.btn-campo-select');
+                if (!sel) return;
+                var extra = item.querySelector('.btn-extra-input')?.value || '';
+                var falta = getTipoBotaoItem(item) === 'URL' && /\{\{\d+\}\}/.test(extra) && !sel.value;
+                sel.classList.toggle('pendente', falta);
+                if (falta) pendentes.push(sel);
+            });
+            return pendentes;
+        }
+
+        async function salvarVinculosTemplate() {
+            var tpl = templateVisualizacaoRegistro;
+            var btn = document.getElementById('btnSalvarVinculos');
+            if (!tpl || !window.supabase || headerMediaUploading) return;
+            var norm = normalizarRegistroTemplateView(tpl);
+            var variaveisCampos = coletarVariaveisCampos();
+            if (!variaveisCampos.headerMidia && norm.variaveisCampos.headerMidia) {
+                variaveisCampos.headerMidia = norm.variaveisCampos.headerMidia;
+            }
+            if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
+            try {
+                // Grava nos dois lugares que o envio lê (blob em componentes e coluna variaveisCampos).
+                var res = await window.supabase
+                    .from('SAAS_Templates_Meta')
+                    .update({
+                        componentes: { componentes: norm.componentsList, variaveisCampos: variaveisCampos },
+                        variaveisCampos: variaveisCampos
+                    })
+                    .eq('id', tpl.id);
+                if (res.error) throw res.error;
+                templateVisualizacaoRegistro = Object.assign({}, tpl, {
+                    componentes: { componentes: norm.componentsList, variaveisCampos: variaveisCampos },
+                    variaveisCampos: variaveisCampos
+                });
+                var pendentes = marcarVinculosPendentes();
+                showToast(pendentes.length
+                    ? 'Vínculos salvos, mas ainda há variáveis sem campo.'
+                    : 'Vínculos salvos. O template já pode ser enviado.', pendentes.length ? 'error' : 'success');
+            } catch (err) {
+                showToast('Erro ao salvar vínculos: ' + (err.message || 'tente novamente'), 'error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Salvar vínculos'; }
+            }
+        }
+
         async function carregarTemplateVisualizacao(templateId, contaId) {
             if (!window.supabase) throw new Error('Supabase indisponível');
             var tid = parseInt(templateId, 10);
@@ -2488,8 +2581,10 @@
                 }
             }
 
+            templateVisualizacaoRegistro = tplData;
             preencherFormularioComTemplate(tplData);
             aplicarModoVisualizacao(tplData.status);
+            habilitarEdicaoVinculos();
 
             if (!normalizarRegistroTemplateView(tplData).componentsList.length) {
                 showToast('Conteúdo do template não encontrado no banco. Exibindo apenas metadados.', 'error');

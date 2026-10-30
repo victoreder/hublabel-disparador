@@ -850,6 +850,13 @@
             background: #f1f5f9; color: #475569;
         }
         body.dark-mode .config-template-category { background: rgba(51, 65, 85, 0.5); color: #cbd5e1; }
+        .config-template-alerta {
+            display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 10px;
+            border-radius: 999px; border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12);
+            color: #b45309; font-size: 0.72rem; font-weight: 700; cursor: pointer; font-family: inherit;
+        }
+        .config-template-alerta:hover { background: rgba(245, 158, 11, 0.2); }
+        body.dark-mode .config-template-alerta { color: #fbbf24; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
         .config-template-btn-delete {
             display: inline-flex; align-items: center; justify-content: center;
             width: 36px; height: 36px; border-radius: 10px; border: none;
@@ -4571,7 +4578,7 @@
             try {
                 const { data, error } = await window.supabase
                     .from('SAAS_Templates_Meta')
-                    .select('id, nome, idioma, categoria, status, conexaoId, created_at')
+                    .select('id, nome, idioma, categoria, status, conexaoId, created_at, componentes, variaveisCampos')
                     .eq('conexaoId', conexaoId)
                     .order('created_at', { ascending: false });
 
@@ -4584,6 +4591,72 @@
                 if (loadingEl) loadingEl.style.display = 'none';
             }
             renderTemplatesConfigLista();
+        }
+
+        function parseJsonTemplateConfig(raw) {
+            let atual = raw;
+            for (let i = 0; i < 6 && typeof atual === 'string'; i++) {
+                try { atual = JSON.parse(atual); } catch (e) { return null; }
+            }
+            return atual;
+        }
+
+        function objetoVazioConfig(v) {
+            if (v == null) return true;
+            if (Array.isArray(v)) return v.length === 0;
+            return typeof v === 'object' && Object.keys(v).length === 0;
+        }
+
+        /** Mesma leitura do envio (/enviar-template): lista de componentes + variaveisCampos (coluna e blob). */
+        function lerEstruturaTemplateConfig(t) {
+            let blob = parseJsonTemplateConfig(t.componentes);
+            let componentes = [];
+            let vcBlob = {};
+            for (let i = 0; i < 6 && blob; i++) {
+                if (Array.isArray(blob)) { componentes = blob; break; }
+                if (typeof blob !== 'object') break;
+                if (blob.variaveisCampos && typeof blob.variaveisCampos === 'object' && objetoVazioConfig(vcBlob)) vcBlob = blob.variaveisCampos;
+                const interno = blob.componentes != null ? blob.componentes : blob.components;
+                if (Array.isArray(interno)) { componentes = interno; break; }
+                blob = parseJsonTemplateConfig(interno);
+            }
+            const vcColuna = parseJsonTemplateConfig(t.variaveisCampos);
+            const variaveisCampos = Object.assign({}, vcColuna && typeof vcColuna === 'object' ? vcColuna : {});
+            Object.keys(vcBlob).forEach(function (k) {
+                if (!objetoVazioConfig(vcBlob[k]) || !(k in variaveisCampos)) variaveisCampos[k] = vcBlob[k];
+            });
+            return { componentes: componentes, variaveisCampos: variaveisCampos };
+        }
+
+        /** 'estrutura' = template sem componentes salvos; 'vincular' = variável {{n}} sem campo do contato. */
+        function pendenciaTemplateConfig(t) {
+            const est = lerEstruturaTemplateConfig(t);
+            if (!est.componentes.length) return 'estrutura';
+            const vc = est.variaveisCampos;
+            const porTipo = function (tipo) {
+                return est.componentes.find(function (c) { return String(c && c.type || '').toUpperCase() === tipo; });
+            };
+            const indices = function (texto) {
+                return Array.from(String(texto || '').matchAll(/\{\{(\d+)\}\}/g)).map(function (m) { return m[1]; });
+            };
+            const vinculado = function (mapa, idx) {
+                const ref = mapa && typeof mapa === 'object' ? mapa[idx] : null;
+                return ref != null && String(ref).trim() !== '';
+            };
+            const body = porTipo('BODY');
+            if (body && indices(body.text).some(function (i) { return !vinculado(vc.body, i); })) return 'vincular';
+            const header = porTipo('HEADER');
+            if (header && String(header.format || 'TEXT').toUpperCase() === 'TEXT' &&
+                indices(header.text).some(function (i) { return !vinculado(vc.header, i); })) return 'vincular';
+            const botoesVc = Array.isArray(vc.buttons) ? vc.buttons : [];
+            const botoes = (porTipo('BUTTONS') || {}).buttons || [];
+            const botaoSemCampo = botoes.some(function (b, idx) {
+                if (String(b && b.type || '').toUpperCase() !== 'URL' || !/\{\{\d+\}\}/.test(b.url || '')) return false;
+                const item = botoesVc.find(function (x) { return Number(x && (x.index != null ? x.index : x.idx)) === idx; });
+                const ref = item && (item.campoPadrao != null ? item.campoPadrao : (item.fieldId != null ? item.fieldId : (item.idCampo != null ? item.idCampo : item.campoId)));
+                return ref == null || String(ref).trim() === '';
+            });
+            return botaoSemCampo ? 'vincular' : null;
         }
 
         function getTemplatesConfigFiltrados() {
@@ -4622,9 +4695,19 @@
             tbody.innerHTML = lista.map(function (t) {
                 const st = formatStatusTemplateConfig(t.status);
                 const deleting = _templatesConfigExcluindoId === t.id;
+                const pendencia = pendenciaTemplateConfig(t);
+                let alerta = '';
+                if (pendencia === 'vincular') {
+                    alerta = '<button type="button" class="config-template-alerta" data-acao="vincular" title="Há variáveis sem campo do contato vinculado; o envio deste template vai falhar.">' +
+                        '<i class="fa-solid fa-triangle-exclamation"></i> Vincular variáveis</button>';
+                } else if (pendencia === 'estrutura') {
+                    alerta = '<button type="button" class="config-template-alerta" data-acao="sincronizar" title="A estrutura deste template não está salva. Sincronize os templates com a Meta.">' +
+                        '<i class="fa-solid fa-triangle-exclamation"></i> Sincronizar template</button>';
+                }
                 return '<tr data-id="' + t.id + '" class="config-template-row-clickable" role="button" tabindex="0">' +
                     '<td><div class="config-template-name">' + escapeHtmlConfig(t.nome) + '</div>' +
                     (t.idioma ? '<div class="config-template-lang">' + escapeHtmlConfig(t.idioma) + '</div>' : '') +
+                    alerta +
                     '</td>' +
                     '<td><span class="config-template-category">' + escapeHtmlConfig(formatCategoriaTemplateConfig(t.categoria)) + '</span></td>' +
                     '<td><span class="config-template-status ' + st.cls + '">' + escapeHtmlConfig(st.label) + '</span></td>' +
@@ -4637,6 +4720,11 @@
             tbody.querySelectorAll('tr.config-template-row-clickable').forEach(function (row) {
                 row.addEventListener('click', function (e) {
                     if (e.target.closest('.config-template-btn-delete')) return;
+                    const alerta = e.target.closest('.config-template-alerta');
+                    if (alerta && alerta.dataset.acao === 'sincronizar') {
+                        sincronizarTemplatesConfig();
+                        return;
+                    }
                     navigateToPage(getVisualizarTemplateConfigUrl(row.dataset.id));
                 });
                 row.addEventListener('keydown', function (e) {

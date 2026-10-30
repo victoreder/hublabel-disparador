@@ -5,6 +5,8 @@ import {
   insertTemplateMeta,
   upsertTemplatesMeta,
 } from '../../supabase.js';
+import { parseTemplateComponentes } from '../../resolvePayload.js';
+import { supabase } from '../../supabase.js';
 import { metaDelete, metaGet, metaPost } from './graph.js';
 import { HttpError } from './httpError.js';
 import { prepareTemplateComponentsForMeta } from './templateMedia.js';
@@ -231,6 +233,71 @@ async function fetchAllMessageTemplates({ wabaId, accessToken, metaGraphApiVersi
 }
 
 /**
+ * O upsert da sincronização regrava `componentes`; sem isto apagaria os vínculos
+ * (variaveisCampos) e a mídia do cabeçalho que a tela de templates guarda ali dentro.
+ */
+async function preservarVariaveisCampos(rows, conexaoId) {
+  if (!rows.length) return;
+  const { data, error } = await supabase
+    .from('SAAS_Templates_Meta')
+    .select('nome, idioma, componentes')
+    .eq('conexaoId', conexaoId);
+  if (error) throw new HttpError(`Erro ao ler templates salvos: ${error.message}`, 500);
+
+  const existentes = new Map(
+    (data ?? []).map((row) => [`${row.nome}|${row.idioma}`, parseTemplateComponentes(row.componentes).variaveisCampos]),
+  );
+  for (const row of rows) {
+    const variaveisCampos = existentes.get(`${row.nome}|${row.idioma}`);
+    if (variaveisCampos && Object.keys(variaveisCampos).length) {
+      row.componentes = { ...row.componentes, variaveisCampos };
+    }
+  }
+}
+
+/**
+ * Busca na Meta a estrutura (components) de um template salvo sem ela e grava em
+ * SAAS_Templates_Meta, mantendo os vínculos de variáveis. Devolve o novo `componentes`.
+ */
+export async function recuperarComponentesTemplate({
+  templateId,
+  conexaoId,
+  nome,
+  idioma,
+  componentesAtuais,
+  metaGraphApiVersion,
+}) {
+  const conexao = await fetchConexaoApiOficialById(conexaoId);
+  assertConexaoApiOficial(conexao);
+
+  const page = await metaGet({
+    version: metaGraphApiVersion,
+    path: `${conexao.waba_id}/message_templates`,
+    accessToken: conexao.access_token,
+    query: { name: nome, fields: TEMPLATE_LIST_FIELDS, limit: String(TEMPLATE_PAGE_LIMIT) },
+  });
+  const lista = Array.isArray(page?.data) ? page.data : [];
+  const tpl =
+    lista.find((t) => t?.name === nome && (t.language || 'pt_BR') === (idioma || 'pt_BR')) ||
+    lista.find((t) => t?.name === nome);
+  const components = Array.isArray(tpl?.components) ? tpl.components : [];
+  if (!components.length) {
+    throw new HttpError(
+      `Template "${nome}" sem estrutura salva e não encontrado na Meta. Sincronize os templates.`,
+      400,
+    );
+  }
+
+  const componentes = {
+    componentes: components,
+    variaveisCampos: parseTemplateComponentes(componentesAtuais).variaveisCampos,
+  };
+  const { error } = await supabase.from('SAAS_Templates_Meta').update({ componentes }).eq('id', templateId);
+  if (error) throw new HttpError(`Erro ao salvar estrutura do template: ${error.message}`, 500);
+  return componentes;
+}
+
+/**
  * Lista templates já criados no WABA (Meta) e faz upsert em SAAS_Templates_Meta.
  * Body: { conexaoId }
  */
@@ -259,6 +326,7 @@ export async function handleSyncTemplates(body, { metaGraphApiVersion }) {
       }),
     );
 
+  await preservarVariaveisCampos(rows, conexaoId);
   const saved = rows.length ? await upsertTemplatesMeta(rows) : [];
 
   return {
