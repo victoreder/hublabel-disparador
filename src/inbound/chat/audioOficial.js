@@ -7,15 +7,16 @@ import { HttpError } from '../meta/httpError.js';
 
 const MIME_OGG = 'audio/ogg';
 
-function jaEhOggOpus(mimetype, originalname) {
-  const mime = String(mimetype || '').toLowerCase();
-  const name = String(originalname || '').toLowerCase();
-  return (
-    mime.includes('ogg') ||
-    mime.includes('opus') ||
-    name.endsWith('.ogg') ||
-    name.endsWith('.opus')
-  );
+/**
+ * Decide pelo conteúdo, não pelo mimetype/nome: o MediaRecorder do Chrome manda
+ * "audio/webm;codecs=opus" e um .ogg pode ser Vorbis — nenhum dos dois toca no celular.
+ * Só passa direto OGG com Opus mono (cabeçalho OpusHead na primeira página).
+ */
+function jaEhOggOpusMono(buffer) {
+  if (buffer.length < 47 || buffer.toString('latin1', 0, 4) !== 'OggS') return false;
+  const inicio = buffer.indexOf('OpusHead', 0, 'latin1');
+  if (inicio < 0 || inicio > 64) return false;
+  return buffer[inicio + 9] === 1;
 }
 
 function converterComFfmpeg(inputPath, outputPath) {
@@ -38,6 +39,8 @@ function converterComFfmpeg(inputPath, outputPath) {
         '-ac',
         '1',
         '-vn',
+        '-map_metadata',
+        '-1',
         '-f',
         'ogg',
         outputPath,
@@ -69,7 +72,7 @@ function converterComFfmpeg(inputPath, outputPath) {
 export async function prepararAudioOficial(file) {
   if (!file?.buffer?.length) throw new HttpError('Arquivo obrigatorio.', 400);
 
-  if (jaEhOggOpus(file.mimetype, file.originalname)) {
+  if (jaEhOggOpusMono(file.buffer)) {
     return {
       buffer: file.buffer,
       originalname: String(file.originalname || 'audio.ogg').replace(/\.[^.]+$/, '') + '.ogg',
