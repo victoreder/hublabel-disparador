@@ -5,20 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HttpError } from '../meta/httpError.js';
 
-// A Meta recusa o "audio/ogg" puro para voz: sem o codec o celular não baixa nem toca.
-const MIME_OGG = 'audio/ogg; codecs=opus';
-
-/**
- * Decide pelo conteúdo, não pelo mimetype/nome: o MediaRecorder do Chrome manda
- * "audio/webm;codecs=opus" e um .ogg pode ser Vorbis — nenhum dos dois toca no celular.
- * Só passa direto OGG com Opus mono (cabeçalho OpusHead na primeira página).
+/*
+ * Áudio da API oficial vai como M4A/AAC comum (sem "voice"). O OGG/Opus gerado pelo
+ * ffmpeg chega como mensagem de voz, toca no Android e no Web, mas o WhatsApp do iPhone
+ * diz "Não foi possível baixar o áudio". M4A/AAC toca em todos.
  */
-function jaEhOggOpusMono(buffer) {
-  if (buffer.length < 47 || buffer.toString('latin1', 0, 4) !== 'OggS') return false;
-  const inicio = buffer.indexOf('OpusHead', 0, 'latin1');
-  if (inicio < 0 || inicio > 64) return false;
-  return buffer[inicio + 9] === 1;
-}
+const MIME_M4A = 'audio/mp4';
 
 function converterComFfmpeg(inputPath, outputPath) {
   return new Promise((resolve, reject) => {
@@ -31,21 +23,23 @@ function converterComFfmpeg(inputPath, outputPath) {
         '-y',
         '-i',
         inputPath,
-        '-c:a',
-        'libopus',
-        '-b:a',
-        '24k',
-        '-application',
-        'voip',
-        '-ar',
-        '48000',
-        '-ac',
-        '1',
         '-vn',
         '-map_metadata',
         '-1',
+        '-map_chapters',
+        '-1',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '64k',
+        '-ar',
+        '44100',
+        '-ac',
+        '1',
+        '-movflags',
+        '+faststart',
         '-f',
-        'ogg',
+        'mp4',
         outputPath,
       ],
       { stdio: ['ignore', 'ignore', 'pipe'] },
@@ -67,7 +61,7 @@ function converterComFfmpeg(inputPath, outputPath) {
         resolve();
         return;
       }
-      reject(new HttpError(`Falha ao converter audio para ogg/opus. ${stderr.trim()}`.trim(), 502));
+      reject(new HttpError(`Falha ao converter audio para m4a. ${stderr.trim()}`.trim(), 502));
     });
   });
 }
@@ -75,18 +69,9 @@ function converterComFfmpeg(inputPath, outputPath) {
 export async function prepararAudioOficial(file) {
   if (!file?.buffer?.length) throw new HttpError('Arquivo obrigatorio.', 400);
 
-  if (jaEhOggOpusMono(file.buffer)) {
-    return {
-      buffer: file.buffer,
-      originalname: String(file.originalname || 'audio.ogg').replace(/\.[^.]+$/, '') + '.ogg',
-      mimetype: MIME_OGG,
-      convertido: false,
-    };
-  }
-
   const id = randomUUID();
   const inputPath = join(tmpdir(), `${id}-in`);
-  const outputPath = join(tmpdir(), `${id}.ogg`);
+  const outputPath = join(tmpdir(), `${id}.m4a`);
 
   await writeFile(inputPath, file.buffer);
   try {
@@ -95,8 +80,8 @@ export async function prepararAudioOficial(file) {
     if (!buffer.length) throw new HttpError('Conversao de audio gerou arquivo vazio.', 502);
     return {
       buffer,
-      originalname: 'audio.ogg',
-      mimetype: MIME_OGG,
+      originalname: 'audio.m4a',
+      mimetype: MIME_M4A,
       convertido: true,
     };
   } finally {

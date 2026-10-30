@@ -375,8 +375,8 @@ async function sendEvolutionChunk(job, kind, text, _number, agentConfig) {
 const AUDIO_META_MAX_BYTES = 16 * 1024 * 1024;
 
 /**
- * A Meta só toca como mensagem de voz no celular OGG/Opus; mp3/webm/vorbis por link chegam
- * quebrados. Baixa, converte e sobe como mídia, igual ao envio de áudio do chat.
+ * Áudio por link chega quebrado no celular conforme o formato (webm, vorbis...). Baixa,
+ * converte para M4A e sobe como mídia, igual ao envio de áudio do chat.
  */
 async function enviarAudioMeta(job, to, mediaUrl, agentConfig) {
   try {
@@ -397,7 +397,7 @@ async function enviarAudioMeta(job, to, mediaUrl, agentConfig) {
       mimeType: audio.mimetype,
       filename: audio.originalname,
     });
-    return metaRequest(job, buildMetaPayload(to, 'audio', { id: mediaId, voice: true }), agentConfig);
+    return metaRequest(job, buildMetaPayload(to, 'audio', { id: mediaId }), agentConfig);
   } catch (error) {
     logger.warn('Agente: falha ao converter audio para a Meta — enviando por link', {
       message: error instanceof Error ? error.message : String(error),

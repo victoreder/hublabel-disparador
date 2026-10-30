@@ -480,11 +480,10 @@ export async function enviarMidiaChat(body, file, inboundConfig) {
         accessToken: conexao.access_token,
         buffer: arquivoFonte.buffer,
         mimeType: arquivoFonte.mimetype,
-        filename: 'audio.ogg',
+        filename: arquivoFonte.originalname,
       });
       media.id = mediaId;
       delete media.link;
-      media.voice = true;
     }
 
     response = await enviarMeta(conexao, inboundConfig, {
