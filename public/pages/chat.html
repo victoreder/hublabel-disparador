@@ -14927,6 +14927,43 @@
             return contatoId;
         }
 
+        /** Variáveis {{n}} sem campo do contato (coluna variaveisCampos ou blob em componentes). */
+        function listarVariaveisSemVinculoTemplateChat(templateData) {
+            const componentsList = parseTemplateComponentes(templateData);
+            const fontes = [
+                parseTemplateVariaveisCampos(templateData && templateData.variaveisCampos),
+                unwrapTemplateBlob(templateData && templateData.componentes).variaveisCampos || {}
+            ];
+            const vinculado = function (secao, idx) {
+                return fontes.some(function (vc) {
+                    const ref = vc && vc[secao] && typeof vc[secao] === 'object' ? vc[secao][idx] : null;
+                    return ref != null && String(ref).trim() !== '';
+                });
+            };
+            const indices = function (texto) {
+                return Array.from(String(texto || '').matchAll(/\{\{(\d+)\}\}/g)).map(function (m) { return m[1]; });
+            };
+            const faltando = [];
+            const body = getTemplateComponentByType(componentsList, 'BODY');
+            indices(body && body.text).forEach(function (i) { if (!vinculado('body', i)) faltando.push('{{' + i + '}}'); });
+            const header = getTemplateComponentByType(componentsList, 'HEADER');
+            if (header && String(header.format || 'TEXT').toUpperCase() === 'TEXT') {
+                indices(header.text).forEach(function (i) { if (!vinculado('header', i)) faltando.push('cabeçalho {{' + i + '}}'); });
+            }
+            const botoes = (getTemplateComponentByType(componentsList, 'BUTTONS') || {}).buttons || [];
+            botoes.forEach(function (b, idx) {
+                if (String(b && b.type || '').toUpperCase() !== 'URL' || !/\{\{\d+\}\}/.test(b.url || '')) return;
+                const temCampo = fontes.some(function (vc) {
+                    return (Array.isArray(vc && vc.buttons) ? vc.buttons : []).some(function (x) {
+                        const ref = x && (x.campoPadrao != null ? x.campoPadrao : (x.fieldId != null ? x.fieldId : (x.idCampo != null ? x.idCampo : x.campoId)));
+                        return Number(x && (x.index != null ? x.index : x.idx)) === idx && ref != null && String(ref).trim() !== '';
+                    });
+                });
+                if (!temCampo) faltando.push('botão "' + (b.text || idx + 1) + '"');
+            });
+            return faltando;
+        }
+
         async function sendChatTemplate() {
             if (!chatTemplateSelectedId) {
                 showToast('Selecione um template.', 'info');
@@ -15020,6 +15057,13 @@
                     console.warn('reload template:', tplErr);
                 }
 
+                const semVinculo = listarVariaveisSemVinculoTemplateChat(templateForRender);
+                if (semVinculo.length) {
+                    showToast('O template "' + (template.nome || '') + '" tem variável sem campo vinculado (' + semVinculo.join(', ') +
+                        '). Vincule em Configurações > Templates API Oficial.', 'error');
+                    return;
+                }
+
                 const contaIdForTemplate = conversaData.contaId || userIdFromTable;
                 const previewText = await buildTemplateRenderedMessageText(templateForRender, contatoId, contaIdForTemplate);
                 const now = new Date().toISOString();
@@ -15056,14 +15100,16 @@
                     templateId: template.id
                 };
 
-                const webhookRes = await fetch('__HUB_BACK_URL__/enviar-template', {
+                // Falha (ex.: erro da Meta) marca a bolha com "Falha no envio" e mostra o motivo.
+                const webhookRes = await acompanharEnvioChat([newMessage.id], () => fetch('__HUB_BACK_URL__/enviar-template', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(webhookBody)
-                });
+                }));
                 if (!webhookRes.ok) {
                     console.warn('Webhook enviar-template:', webhookRes.status);
-                    showToast('Erro ao enviar template. Tente novamente.', 'error');
+                    closeChatTemplateModal();
+                    void loadMessages(conversaIdNum);
                     return;
                 }
 
@@ -15186,18 +15232,21 @@
                 if (!id || blk.getAttribute('data-message-apagada') === '1') return;
                 const criadoEm = Date.parse(blk.getAttribute('data-message-created-at') || '');
                 const falhou = envioChatFalhou.has(id) ||
+                    blk.getAttribute('data-message-meta-status') === 'failed' ||
                     (Number.isFinite(criadoEm) && agora - criadoEm > ENVIO_PENDENTE_FALHA_MS);
                 if (!falhou) return;
 
+                const erroMeta = blk.getAttribute('data-message-meta-erro') || '';
                 icon.className = 'message-status-icon falhou';
                 icon.innerHTML = ENVIO_FALHOU_SVG;
-                icon.title = 'Mensagem não enviada';
+                icon.title = erroMeta ? 'Mensagem não enviada: ' + erroMeta : 'Mensagem não enviada';
                 blk.classList.add('envio-falhou');
                 const content = blk.querySelector('.message-content');
                 if (content && !content.querySelector('.message-envio-falhou')) {
                     const aviso = document.createElement('div');
                     aviso.className = 'message-envio-falhou';
                     aviso.innerHTML = '<span>Falha no envio</span><button type="button">Reenviar</button>';
+                    if (erroMeta) aviso.querySelector('span').title = erroMeta;
                     aviso.querySelector('button').addEventListener('click', (ev) => {
                         ev.stopPropagation();
                         void reenviarMensagemFalhou(id, ev.currentTarget);
@@ -22150,6 +22199,10 @@
             msgMetaPartsEarly.push(`data-message-created-at="${escapeDataAttr(createdIso)}"`);
             msgMetaPartsEarly.push(`data-message-tipo="${escapeDataAttr(tipoRaw)}"`);
             msgMetaPartsEarly.push(`data-message-enviada="${enviada ? '1' : '0'}"`);
+            if (msg.metaStatus === 'failed' && !enviada) {
+                msgMetaPartsEarly.push('data-message-meta-status="failed"');
+                if (msg.metaErro) msgMetaPartsEarly.push(`data-message-meta-erro="${escapeDataAttr(String(msg.metaErro))}"`);
+            }
             msgMetaPartsEarly.push(`data-message-apagada="${apagada ? '1' : '0'}"`);
             msgMetaPartsEarly.push(`data-message-favorita="${favoritaRaw ? '1' : '0'}"`);
             const msgMetaAttrsEarly = msgMetaPartsEarly.join(' ');

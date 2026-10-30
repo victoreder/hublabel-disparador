@@ -90,7 +90,7 @@ function normalizeCampoRef(raw) {
   return String(raw).trim();
 }
 
-function buildFieldResolver({ contato, valoresPorCampo, camposPorId }) {
+export function buildFieldResolver({ contato, valoresPorCampo, camposPorId }) {
   return (campoRef) => {
     const ref = normalizeCampoRef(campoRef);
     if (!ref) return '';
@@ -184,12 +184,20 @@ function resolveButtons(variaveisCampos, components, resolveField) {
     .filter(Boolean);
 }
 
+function vazio(value) {
+  if (value == null) return true;
+  if (Array.isArray(value)) return value.length === 0;
+  return typeof value === 'object' && Object.keys(value).length === 0;
+}
+
 export function getTemplateVariaveisCampos(templateComponentes, templateVariaveisCampos) {
   const parsed = parseTemplateComponentes(templateComponentes);
-  return {
-    ...parseVariaveisCampos(templateVariaveisCampos),
-    ...parseVariaveisCampos(parsed.variaveisCampos),
-  };
+  const merged = { ...parseVariaveisCampos(templateVariaveisCampos) };
+  // O blob em componentes prevalece, mas um { } vazio lá não apaga o vínculo da coluna.
+  for (const [key, value] of Object.entries(parseVariaveisCampos(parsed.variaveisCampos))) {
+    if (!vazio(value) || !(key in merged)) merged[key] = value;
+  }
+  return merged;
 }
 
 export function resolveTemplatePayload({

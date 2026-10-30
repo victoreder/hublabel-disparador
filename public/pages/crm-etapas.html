@@ -8516,7 +8516,9 @@
                     })
                 });
                 if (!resp.ok) {
-                    showToast('Erro ao enviar template. Tente novamente.', 'error');
+                    let motivo = '';
+                    try { motivo = (await resp.json()).error || ''; } catch (_) { /* corpo não-JSON */ }
+                    showToast('Erro ao enviar template' + (motivo ? ': ' + motivo : '. Tente novamente.'), 'error');
                     return;
                 }
                 await crmMiniChatTouchConversa(tpl.nome);
