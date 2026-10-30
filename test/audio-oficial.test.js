@@ -24,6 +24,8 @@ test('WebM do MediaRecorder com mimetype "codecs=opus" é convertido', async () 
   const r = await prepararAudioOficial({ buffer, mimetype: 'audio/webm;codecs=opus', originalname: 'audio.webm' });
   assert.equal(r.convertido, true);
   assert.ok(ehOggOpusMono(r.buffer));
+  // A Meta não aceita "audio/ogg" puro para voz.
+  assert.equal(r.mimetype, 'audio/ogg; codecs=opus');
 });
 
 test('.ogg com Vorbis é convertido', async () => {
