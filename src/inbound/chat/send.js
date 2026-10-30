@@ -479,7 +479,7 @@ export async function enviarMidiaChat(body, file, inboundConfig) {
         phoneNumberId: conexao.phone_number_id,
         accessToken: conexao.access_token,
         buffer: arquivoFonte.buffer,
-        mimeType: 'audio/ogg',
+        mimeType: arquivoFonte.mimetype,
         filename: 'audio.ogg',
       });
       media.id = mediaId;

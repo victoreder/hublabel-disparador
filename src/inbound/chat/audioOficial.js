@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HttpError } from '../meta/httpError.js';
 
-const MIME_OGG = 'audio/ogg';
+// A Meta recusa o "audio/ogg" puro para voz: sem o codec o celular não baixa nem toca.
+const MIME_OGG = 'audio/ogg; codecs=opus';
 
 /**
  * Decide pelo conteúdo, não pelo mimetype/nome: o MediaRecorder do Chrome manda
@@ -33,7 +34,9 @@ function converterComFfmpeg(inputPath, outputPath) {
         '-c:a',
         'libopus',
         '-b:a',
-        '48k',
+        '24k',
+        '-application',
+        'voip',
         '-ar',
         '48000',
         '-ac',
