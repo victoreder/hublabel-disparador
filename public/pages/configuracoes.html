@@ -2492,10 +2492,6 @@
                                         <p class="text-sm text-slate-500">Gerencie os templates da API Oficial vinculados às suas conexões.</p>
                                     </div>
                                     <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                                        <button type="button" class="bg-transparent border-2 border-brand-500 text-brand-500 hover:bg-brand-50 px-5 py-2.5 rounded-2xl text-sm font-bold transition-all flex items-center gap-2" id="btnSincronizarTemplatesConfig">
-                                            <i class="fa-solid fa-rotate"></i>
-                                            Sincronizar templates
-                                        </button>
                                         <a href="#" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2.5 rounded-2xl text-sm font-bold shadow-soft transition-all flex items-center gap-2" id="btnCriarTemplateConfig">
                                             <i class="fa-solid fa-plus"></i>
                                             Criar template
@@ -4453,60 +4449,18 @@
         function initTemplatesConfigEventos() {
             if (_templatesConfigEventosOk) return;
             const btnCriar = document.getElementById('btnCriarTemplateConfig');
-            const btnSincronizar = document.getElementById('btnSincronizarTemplatesConfig');
             const selConexao = document.getElementById('templatesConfigConexaoSelect');
             const searchNome = document.getElementById('templatesConfigSearchNome');
             const filterCat = document.getElementById('templatesConfigFilterCategoria');
-            if (!btnCriar || !btnSincronizar || !selConexao || !searchNome || !filterCat) return;
+            if (!btnCriar || !selConexao || !searchNome || !filterCat) return;
             _templatesConfigEventosOk = true;
             btnCriar.addEventListener('click', function (e) {
                 e.preventDefault();
                 navigateToPage(getCriarTemplateConfigUrl());
             });
-            btnSincronizar.addEventListener('click', function () {
-                sincronizarTemplatesConfig();
-            });
             selConexao.addEventListener('change', function () { carregarTemplatesConfigLista(); });
             searchNome.addEventListener('input', renderTemplatesConfigLista);
             filterCat.addEventListener('change', renderTemplatesConfigLista);
-        }
-
-        async function sincronizarTemplatesConfig() {
-            const btn = document.getElementById('btnSincronizarTemplatesConfig');
-            const conexaoIdRaw = document.getElementById('templatesConfigConexaoSelect')?.value;
-            const conexaoId = parseInt(conexaoIdRaw, 10);
-            if (!Number.isFinite(conexaoId)) {
-                showError('Selecione uma conexão API Oficial para sincronizar.');
-                return;
-            }
-            if (btn?.disabled) return;
-
-            const labelOriginal = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '<span class="config-templates-spinner"></span> Sincronizando...';
-
-            try {
-                const res = await fetch(getWebhookBaseUrl() + '/agente-no-whatsapp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        acao: 'sincronizarTemplates',
-                        conexaoId: conexaoId
-                    })
-                });
-                const data = await res.json().catch(function () { return {}; });
-                if (!res.ok || data.ok === false) {
-                    const errMsg = data.error_user_msg || data.message || data.error || 'Falha ao sincronizar templates';
-                    throw new Error(errMsg);
-                }
-                showSuccess('Templates sincronizados com sucesso');
-                await carregarTemplatesConfigLista();
-            } catch (err) {
-                showError(err.message || 'Erro ao sincronizar templates');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = labelOriginal;
-            }
         }
 
         async function carregarTemplatesConfig(contaId) {
