@@ -77,9 +77,17 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                                 <i class="fa-solid fa-puzzle-piece"></i>
                                 <span>Integrações</span>
                             </button>
+                            <button class="config-tab" data-tab="pixel" onclick="switchConfigTab('pixel')">
+                                <i class="fa-brands fa-meta"></i>
+                                <span>Pixel</span>
+                            </button>
                             <button class="config-tab" data-tab="email" onclick="switchConfigTab('email')">
                                 <i class="fa-regular fa-envelope"></i>
                                 <span>E-mail</span>
+                            </button>
+                            <button class="config-tab" id="configTabIa" data-tab="ia" onclick="switchConfigTab('ia')" style="display: none;">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                <span>Inteligência Artificial</span>
                             </button>
                             <div class="border-t border-slate-100 my-3" id="configTabSeparatorAvancadas" style="display: none;"></div>
                             <button class="config-tab" id="configTabAvancadas" data-tab="avancadas" onclick="switchConfigTab('avancadas')" style="display: none;">
@@ -309,6 +317,26 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                             </div>
                         </div>
 
+                        <!-- ========== TAB: Inteligência Artificial (plano com a chave do cliente) ========== -->
+                        <div class="config-panel" id="panel-ia" style="display: none;">
+                            <div class="bg-white rounded-3xl border border-slate-100 shadow-soft p-8">
+                                <h3 class="text-xl font-extrabold text-slate-900 mb-1">API key de Inteligência Artificial</h3>
+                                <p class="text-sm text-slate-500 mb-6">Seu plano usa a sua própria conta da OpenAI: agentes de IA, follow-ups, base de conhecimento e geração de mensagens consomem a sua chave, sem limite de créditos. Crie a chave em <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener" class="text-brand-600 font-bold hover:underline">platform.openai.com/api-keys</a>.</p>
+                                <div class="mb-5 text-sm font-bold" id="iaChaveStatus">Carregando...</div>
+                                <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-widest mb-2" for="iaChaveInput">API key da OpenAI</label>
+                                <input type="password" id="iaChaveInput" class="form-input-tw w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-medium text-slate-700 focus:outline-none focus:border-brand-500 transition-all font-mono" placeholder="sk-..." autocomplete="off">
+                                <p class="text-xs text-slate-400 mt-2" id="iaChaveAjuda">A chave é testada na OpenAI antes de salvar e depois fica oculta. Para trocar, cole uma nova.</p>
+                                <div class="flex flex-wrap gap-3 mt-6">
+                                    <button type="button" id="iaChaveSalvarBtn" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2.5 rounded-2xl text-sm font-bold shadow-soft transition-all flex items-center gap-2" onclick="salvarChaveIaConta()">
+                                        <i class="fa-solid fa-floppy-disk"></i> Testar e salvar
+                                    </button>
+                                    <button type="button" id="iaChaveRemoverBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2.5 rounded-2xl text-sm font-bold transition-all flex items-center gap-2" onclick="removerChaveIaConta()" style="display: none;">
+                                        <i class="fa-solid fa-trash"></i> Remover chave
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- ========== TAB: Integrações ========== -->
                         <div class="config-panel" id="panel-integracoes" style="display: none;">
                             <div class="bg-white rounded-3xl border border-slate-100 shadow-soft p-8 mb-6">
@@ -326,6 +354,76 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                                     <div class="text-center text-slate-400 text-sm py-8 border border-slate-100 rounded-2xl" id="webhookListEmpty">Nenhum webhook cadastrado</div>
                                     <div id="webhookList" style="display: none;"></div>
                                 </div>
+                            </div>
+                        </div>
+
+                        <!-- ========== TAB: Pixel da Meta ========== -->
+                        <div class="config-panel" id="panel-pixel" style="display: none;">
+                            <div class="flex flex-col gap-6">
+                            <div class="bg-white rounded-3xl border border-slate-100 shadow-soft p-8">
+                                <h3 class="text-xl font-extrabold text-slate-900 mb-1">Pixel da Meta</h3>
+                                <p class="text-sm text-slate-500 mb-6">Envia eventos de conversão (API de Conversões) para o pixel da sua conta de anúncios: a venda quando um card entra numa etapa de <strong>venda</strong> no CRM e, pelo chat, o evento que você escolher nos detalhes da conversa. Pegue o ID do pixel e gere o token em <a href="https://business.facebook.com/events_manager2" target="_blank" rel="noopener" class="text-brand-600 font-bold hover:underline">Gerenciador de Eventos</a> &gt; seu pixel &gt; Configurações &gt; API de Conversões.</p>
+                                <div class="mb-5 text-sm font-bold" id="pixelStatus">Carregando...</div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div>
+                                        <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-widest mb-2" for="pixelIdInput">ID do pixel</label>
+                                        <input type="text" id="pixelIdInput" class="form-input-tw w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-medium text-slate-700 focus:outline-none focus:border-brand-500 transition-all font-mono" placeholder="123456789012345" inputmode="numeric" autocomplete="off">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-widest mb-2" for="pixelTokenInput">Token de acesso</label>
+                                        <input type="password" id="pixelTokenInput" class="form-input-tw w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-medium text-slate-700 focus:outline-none focus:border-brand-500 transition-all font-mono" placeholder="EAAB..." autocomplete="off">
+                                        <p class="text-xs text-slate-400 mt-2" id="pixelTokenAjuda">O token é testado na Meta antes de salvar e depois fica oculto.</p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-widest mb-2" for="pixelEventoVendaSelect">Evento enviado na venda do CRM</label>
+                                        <select id="pixelEventoVendaSelect" class="form-input-tw w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-medium text-slate-700 focus:outline-none focus:border-brand-500 transition-all"></select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-widest mb-2" for="pixelMoedaInput">Moeda</label>
+                                        <input type="text" id="pixelMoedaInput" class="form-input-tw w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-medium text-slate-700 focus:outline-none focus:border-brand-500 transition-all font-mono uppercase" maxlength="3" placeholder="BRL" autocomplete="off">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-widest mb-2" for="pixelTestCodeInput">Código de evento de teste (opcional)</label>
+                                        <input type="text" id="pixelTestCodeInput" class="form-input-tw w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-medium text-slate-700 focus:outline-none focus:border-brand-500 transition-all font-mono" placeholder="TEST12345" autocomplete="off">
+                                        <p class="text-xs text-slate-400 mt-2">Com o código, os eventos aparecem em "Eventos de teste" no Gerenciador de Eventos. Apague depois de testar.</p>
+                                    </div>
+                                </div>
+                                <div class="flex flex-col gap-4 mt-6">
+                                    <div class="flex items-center justify-between gap-4">
+                                        <div>
+                                            <p class="text-sm font-bold text-slate-800">Enviar venda quando o card for ganho no CRM</p>
+                                            <p class="text-xs text-slate-500">Card que entra numa etapa do tipo venda envia o evento com o valor do card.</p>
+                                        </div>
+                                        <label class="config-chat-toggle" title="Enviar venda do CRM">
+                                            <input type="checkbox" id="pixelEnviarVendaToggle" :checked.attr="''">
+                                            <span class="config-chat-toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-4">
+                                        <div>
+                                            <p class="text-sm font-bold text-slate-800">Pixel ativo</p>
+                                            <p class="text-xs text-slate-500">Desligado, nenhum evento é enviado (nem do CRM, nem do chat).</p>
+                                        </div>
+                                        <label class="config-chat-toggle" title="Pixel ativo">
+                                            <input type="checkbox" id="pixelAtivoToggle" :checked.attr="''">
+                                            <span class="config-chat-toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap gap-3 mt-6">
+                                    <button type="button" id="pixelSalvarBtn" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2.5 rounded-2xl text-sm font-bold shadow-soft transition-all flex items-center gap-2" onclick="salvarPixelMeta()">
+                                        <i class="fa-solid fa-floppy-disk"></i> Testar e salvar
+                                    </button>
+                                    <button type="button" id="pixelRemoverBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2.5 rounded-2xl text-sm font-bold transition-all flex items-center gap-2" onclick="removerPixelMeta()" style="display: none;">
+                                        <i class="fa-solid fa-trash"></i> Remover pixel
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="bg-white rounded-3xl border border-slate-100 shadow-soft p-8" id="pixelHistoricoCard" style="display: none;">
+                                <h3 class="text-xl font-extrabold text-slate-900 mb-1">Últimos eventos</h3>
+                                <p class="text-sm text-slate-500 mb-4">Os 15 eventos mais recentes enviados (ou na fila) para o pixel.</p>
+                                <div id="pixelHistoricoList" class="divide-y divide-slate-100"></div>
+                            </div>
                             </div>
                         </div>
 
@@ -570,10 +668,6 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                                         <p class="text-sm text-slate-500">Gerencie os templates da API Oficial vinculados às suas conexões.</p>
                                     </div>
                                     <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                                        <button type="button" class="bg-transparent border-2 border-brand-500 text-brand-500 hover:bg-brand-50 px-5 py-2.5 rounded-2xl text-sm font-bold transition-all flex items-center gap-2" id="btnSincronizarTemplatesConfig">
-                                            <i class="fa-solid fa-rotate"></i>
-                                            Sincronizar templates
-                                        </button>
                                         <a href="#" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2.5 rounded-2xl text-sm font-bold shadow-soft transition-all flex items-center gap-2" id="btnCriarTemplateConfig">
                                             <i class="fa-solid fa-plus"></i>
                                             Criar template

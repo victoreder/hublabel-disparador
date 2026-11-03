@@ -30,8 +30,16 @@ exporNoWindow({
     get goToPage() { return goToPage; }, set goToPage(v) { goToPage = v; },
     get getFilteredDisparos() { return getFilteredDisparos; }, set getFilteredDisparos(v) { getFilteredDisparos = v; },
     get getMensagemArrayFromDisparo() { return getMensagemArrayFromDisparo; }, set getMensagemArrayFromDisparo(v) { getMensagemArrayFromDisparo = v; },
+    get escEditHtml() { return escEditHtml; }, set escEditHtml(v) { escEditHtml = v; },
+    get getEditMediaLink() { return getEditMediaLink; }, set getEditMediaLink(v) { getEditMediaLink = v; },
+    get getEditMediaNome() { return getEditMediaNome; }, set getEditMediaNome(v) { getEditMediaNome = v; },
+    get renderEditMediaSlot() { return renderEditMediaSlot; }, set renderEditMediaSlot(v) { renderEditMediaSlot = v; },
+    get buildEditMensagemItem() { return buildEditMensagemItem; }, set buildEditMensagemItem(v) { buildEditMensagemItem = v; },
     get renderEditMensagensList() { return renderEditMensagensList; }, set renderEditMensagensList(v) { renderEditMensagensList = v; },
     get addMensagemEditDisparo() { return addMensagemEditDisparo; }, set addMensagemEditDisparo(v) { addMensagemEditDisparo = v; },
+    get removeEditMedia() { return removeEditMedia; }, set removeEditMedia(v) { removeEditMedia = v; },
+    get handleEditMediaUpload() { return handleEditMediaUpload; }, set handleEditMediaUpload(v) { handleEditMediaUpload = v; },
+    get collectEditMensagens() { return collectEditMensagens; }, set collectEditMensagens(v) { collectEditMensagens = v; },
     get removeMensagemEditDisparo() { return removeMensagemEditDisparo; }, set removeMensagemEditDisparo(v) { removeMensagemEditDisparo = v; },
     get renderCheckList() { return renderCheckList; }, set renderCheckList(v) { renderCheckList = v; },
     get renderEditConexoes() { return renderEditConexoes; }, set renderEditConexoes(v) { renderEditConexoes = v; },
@@ -560,33 +568,145 @@ function getMensagemArrayFromDisparo(d) {
     return [];
 }
 
+const EDIT_MEDIA_TIPOS = {
+    image: { label: 'Imagem', icon: 'fa-image', accept: '.png,.jpg,.jpeg,image/png,image/jpeg' },
+    video: { label: 'Vídeo', icon: 'fa-video', accept: 'video/*' },
+    audio: { label: 'Áudio', icon: 'fa-microphone', accept: 'audio/*' },
+    document: { label: 'Documento', icon: 'fa-file-lines', accept: '.pdf,.doc,.docx,.txt' }
+};
+
+function escEditHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function getEditMediaLink(media) {
+    if (!media || typeof media !== 'object') return '';
+    const link = media.link || media.url || '';
+    return /^https?:\/\//i.test(String(link)) ? String(link) : '';
+}
+
+function getEditMediaNome(media) {
+    if (!media) return '';
+    if (media.filename || media.fileName) return media.filename || media.fileName;
+    const link = getEditMediaLink(media);
+    if (link) {
+        try { return decodeURIComponent(new URL(link).pathname.split('/').pop() || '') || 'arquivo'; } catch (_) {}
+    }
+    return 'arquivo';
+}
+
+function renderEditMediaSlot(item) {
+    const slot = item && item.querySelector('[data-med-media-slot]');
+    if (!slot) return;
+    const media = item._medMedia || null;
+    const btns = Object.keys(EDIT_MEDIA_TIPOS).map(tipo => {
+        const t = EDIT_MEDIA_TIPOS[tipo];
+        const ativo = media && media.type === tipo ? ' active' : '';
+        return '<label class="med-media-btn' + ativo + '"><i class="fa-solid ' + t.icon + '"></i> ' + t.label +
+            '<input type="file" accept="' + t.accept + '" onchange="handleEditMediaUpload(this, \'' + tipo + '\')"></label>';
+    }).join('');
+    let preview = '';
+    if (item._medUploading) {
+        preview = '<div class="med-media-card"><span class="med-media-uploading"><i class="fa-solid fa-spinner fa-spin"></i> Fazendo upload...</span></div>';
+    } else if (media) {
+        const tipo = EDIT_MEDIA_TIPOS[media.type] ? media.type : 'document';
+        const link = getEditMediaLink(media);
+        const nome = escEditHtml(getEditMediaNome(media));
+        let visual = '';
+        if (link && tipo === 'image') visual = '<img class="med-media-img" src="' + escEditHtml(link) + '" alt="' + nome + '" loading="lazy">';
+        else if (link && tipo === 'video') visual = '<video class="med-media-video" src="' + escEditHtml(link) + '" controls preload="metadata"></video>';
+        else if (link && tipo === 'audio') visual = '<audio class="med-media-audio" src="' + escEditHtml(link) + '" controls preload="none"></audio>';
+        preview = '<div class="med-media-card">' + visual +
+            '<div class="med-media-info"><i class="fa-solid ' + EDIT_MEDIA_TIPOS[tipo].icon + ' med-media-icon"></i>' +
+            '<div class="med-media-text"><span class="med-media-name">' + nome + '</span><span class="med-media-type">' + EDIT_MEDIA_TIPOS[tipo].label + '</span></div>' +
+            (link ? '<a class="med-btn-link" href="' + escEditHtml(link) + '" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir</a>' : '') +
+            '<button type="button" class="med-btn-link" onclick="removeEditMedia(this)"><i class="fa-solid fa-xmark"></i> Remover anexo</button>' +
+            '</div></div>';
+    }
+    slot.innerHTML = preview + '<div class="med-media-label">' + (media ? 'Trocar anexo' : 'Anexar mídia (opcional)') + '</div><div class="med-media-btns">' + btns + '</div>';
+}
+
+function buildEditMensagemItem(idx, text, media) {
+    const div = document.createElement('div');
+    div.className = 'med-msg-item';
+    div._medMedia = media && typeof media === 'object' ? media : null;
+    div.innerHTML = '<div class="med-msg-head"><span class="med-msg-title">Mensagem ' + (idx + 1) + '</span>' +
+        (idx > 0 ? '<button type="button" class="med-btn-link" onclick="removeMensagemEditDisparo(this)"><i class="fa-solid fa-trash"></i> Remover</button>' : '') + '</div>' +
+        '<textarea class="med-textarea" data-med-msg-text placeholder="Digite a mensagem"></textarea>' +
+        '<div class="med-media" data-med-media-slot></div>';
+    div.querySelector('textarea').value = String(text || '');
+    renderEditMediaSlot(div);
+    return div;
+}
+
 function renderEditMensagensList(msgs) {
     const list = document.getElementById('editDisparoMensagensList');
     if (!list) return;
-    const arr = Array.isArray(msgs) ? msgs : [];
-    if (!arr.length) {
-        list.innerHTML = '<div class="med-msg-item"><div class="med-msg-head"><span class="med-msg-title">Mensagem 1</span></div><textarea class="med-textarea" data-med-msg-text placeholder="Digite a mensagem"></textarea></div>';
-        return;
-    }
-    list.innerHTML = arr.map((m, idx) => {
-        const text = (m && typeof m === 'object') ? (m.text || '') : String(m || '');
-        return '<div class="med-msg-item">' +
-            '<div class="med-msg-head"><span class="med-msg-title">Mensagem ' + (idx + 1) + '</span>' + (idx > 0 ? '<button type="button" class="med-btn-link" onclick="removeMensagemEditDisparo(this)"><i class="fa-solid fa-trash"></i> Remover</button>' : '') + '</div>' +
-            '<textarea class="med-textarea" data-med-msg-text placeholder="Digite a mensagem">' + String(text).replace(/</g,'&lt;') + '</textarea>' +
-            '</div>';
-    }).join('');
+    const arr = Array.isArray(msgs) && msgs.length ? msgs : [''];
+    list.innerHTML = '';
+    arr.forEach((m, idx) => {
+        const isObj = m && typeof m === 'object';
+        list.appendChild(buildEditMensagemItem(idx, isObj ? (m.text || '') : String(m || ''), isObj ? m.media : null));
+    });
 }
 
 function addMensagemEditDisparo() {
     const list = document.getElementById('editDisparoMensagensList');
     if (!list) return;
-    const div = document.createElement('div');
-    div.className = 'med-msg-item';
-    const next = list.querySelectorAll('.med-msg-item').length + 1;
-    div.innerHTML = '<div class="med-msg-head"><span class="med-msg-title">Mensagem ' + next + '</span><button type="button" class="med-btn-link" onclick="removeMensagemEditDisparo(this)"><i class="fa-solid fa-trash"></i> Remover</button></div><textarea class="med-textarea" data-med-msg-text placeholder="Digite a mensagem"></textarea>';
-    list.appendChild(div);
+    list.appendChild(buildEditMensagemItem(list.querySelectorAll('.med-msg-item').length, '', null));
 }
 window.addMensagemEditDisparo = addMensagemEditDisparo;
+
+function removeEditMedia(btn) {
+    const item = btn && btn.closest('.med-msg-item');
+    if (!item) return;
+    item._medMedia = null;
+    renderEditMediaSlot(item);
+}
+window.removeEditMedia = removeEditMedia;
+
+async function handleEditMediaUpload(input, tipo) {
+    const item = input && input.closest('.med-msg-item');
+    const file = input && input.files && input.files[0];
+    if (!item || !file) return;
+    const maxSize = 16 * 1024 * 1024;
+    if (file.size > maxSize) {
+        input.value = '';
+        await modalAlertaDisparo('Arquivo muito grande', 'O tamanho máximo permitido é 16MB.');
+        return;
+    }
+    item._medUploading = true;
+    renderEditMediaSlot(item);
+    try {
+        const formData = new FormData();
+        formData.append('file', file, file.name);
+        formData.append('originalFileName', file.name);
+        const response = await fetch('__HUB_BACK_URL__/uploadmedia', { method: 'POST', body: formData });
+        const responseText = await response.text();
+        if (!response.ok) throw new Error('Erro no upload: ' + response.status);
+        let uploadData;
+        try { uploadData = JSON.parse(responseText); } catch (_) { throw new Error('Resposta inválida do servidor'); }
+        if (!uploadData || !uploadData.link) throw new Error('Upload sem link');
+        item._medMedia = { filename: file.name, mimetype: file.type, type: tipo, link: uploadData.link };
+    } catch (e) {
+        console.error('Erro no upload da mídia:', e);
+        await modalAlertaDisparo('Erro', 'Não foi possível enviar o arquivo "' + file.name + '". Tente novamente.');
+    } finally {
+        item._medUploading = false;
+        renderEditMediaSlot(item);
+    }
+}
+window.handleEditMediaUpload = handleEditMediaUpload;
+
+function collectEditMensagens() {
+    return Array.from(document.querySelectorAll('#editDisparoMensagensList .med-msg-item')).map(item => {
+        const text = (item.querySelector('[data-med-msg-text]')?.value || '').trim();
+        const msg = {};
+        if (text) msg.text = text;
+        if (item._medMedia) msg.media = item._medMedia;
+        return msg;
+    }).filter(m => m.text || m.media);
+}
 
 function removeMensagemEditDisparo(btn) {
     const list = document.getElementById('editDisparoMensagensList');
@@ -835,8 +955,18 @@ function applyDisparoSettingsToEditForm(d) {
     const elPauseMin = document.getElementById('editPauseMinutes');
     const elStart = document.getElementById('editStartTime');
     const elEnd = document.getElementById('editEndTime');
-    if (elMin) elMin.value = d.intervaloMin != null && d.intervaloMin !== '' ? String(d.intervaloMin) : '30';
-    if (elMax) elMax.value = d.intervaloMax != null && d.intervaloMax !== '' ? String(d.intervaloMax) : '60';
+    // Disparos antigos podem ter intervalo abaixo de 5s: a edição já abre com o piso de 5s.
+    const intervaloMin = Math.max(5, parseInt(d.intervaloMin, 10) || 30);
+    const intervaloMax = Math.max(intervaloMin, parseInt(d.intervaloMax, 10) || 60);
+    if (elMin) elMin.value = String(intervaloMin);
+    if (elMax) elMax.value = String(intervaloMax);
+    if (elMin && elMax) {
+        elMin.onchange = elMax.onchange = () => {
+            const min = Math.max(5, parseInt(elMin.value, 10) || 30);
+            elMin.value = String(min);
+            elMax.value = String(Math.max(min, parseInt(elMax.value, 10) || 60));
+        };
+    }
     if (elPauseAfter) elPauseAfter.value = d.PausaAposMensagens != null && d.PausaAposMensagens !== '' ? String(d.PausaAposMensagens) : '20';
     if (elPauseMin) elPauseMin.value = d.PausaMinutos != null && d.PausaMinutos !== '' ? String(d.PausaMinutos) : '10';
     if (elStart) elStart.value = formatTimeForInput(d.StartTime) || '08:00';
@@ -959,10 +1089,11 @@ function collectCheckedValues(containerId) {
 async function saveEditDisparo() {
     if (!editDisparoAtual) return;
     const nome = (document.getElementById('editDisparoNome').value || '').trim();
-    const mensagens = Array.from(document.querySelectorAll('#editDisparoMensagensList [data-med-msg-text]'))
-        .map(t => (t.value || '').trim())
-        .filter(Boolean)
-        .map(text => ({ text }));
+    if (document.querySelector('#editDisparoMensagensList .med-media-uploading')) {
+        await modalAlertaDisparo('Aguarde', 'Espere o upload do anexo terminar antes de salvar.');
+        return;
+    }
+    const mensagens = collectEditMensagens();
     sanitizeEditSelectedConexoes();
     const validConnNumIds = new Set((editCatalogCache.conexoes || []).map(c => Number(c.id)).filter(Number.isFinite));
     const selectedConnections = Array.from(editSelectedConexoes)
@@ -976,6 +1107,10 @@ async function saveEditDisparo() {
     if (!mensagens.length) { await modalAlertaDisparo('Validação', 'Adicione pelo menos uma mensagem.'); return; }
     if (!selectedConnections.length) { await modalAlertaDisparo('Validação', 'Selecione pelo menos uma conexao.'); return; }
     if (!selectedDays.length) { await modalAlertaDisparo('Validação', 'Selecione ao menos um dia da semana.'); return; }
+    const editIntervalMin = parseInt(document.getElementById('editIntervalMin').value || '30', 10);
+    const editIntervalMax = parseInt(document.getElementById('editIntervalMax').value || '60', 10);
+    if (!Number.isFinite(editIntervalMin) || editIntervalMin < 5) { await modalAlertaDisparo('Validação', 'O intervalo mínimo entre mensagens é de 5 segundos.'); return; }
+    if (!Number.isFinite(editIntervalMax) || editIntervalMax < editIntervalMin) { await modalAlertaDisparo('Validação', 'O intervalo máximo deve ser maior ou igual ao mínimo.'); return; }
     let contaId;
     try { contaId = await obterUserIdComStatus(); } catch (err) { if (err.message === 'STATUS_BLOQUEADO') return; throw err; }
     if (!contaId) return;
@@ -983,8 +1118,8 @@ async function saveEditDisparo() {
         scheduleData: (document.getElementById('editScheduleToggle')?.checked && (document.getElementById('editScheduleData').value || ''))
             ? new Date(document.getElementById('editScheduleData').value).toISOString()
             : null,
-        intervalMin: parseInt(document.getElementById('editIntervalMin').value || '30', 10),
-        intervalMax: parseInt(document.getElementById('editIntervalMax').value || '60', 10),
+        intervalMin: editIntervalMin,
+        intervalMax: editIntervalMax,
         pauseAfterMessages: parseInt(document.getElementById('editPauseAfter').value || '20', 10),
         pauseMinutes: parseInt(document.getElementById('editPauseMinutes').value || '10', 10),
         startTime: document.getElementById('editStartTime').value || '08:00',

@@ -794,6 +794,13 @@ body.dark-mode .config-template-status.other { color: #94a3b8; }
     background: #f1f5f9; color: #475569;
 }
 body.dark-mode .config-template-category { background: rgba(51, 65, 85, 0.5); color: #cbd5e1; }
+.config-template-alerta {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12);
+    color: #b45309; font-size: 0.72rem; font-weight: 700; cursor: pointer; font-family: inherit;
+}
+.config-template-alerta:hover { background: rgba(245, 158, 11, 0.2); }
+body.dark-mode .config-template-alerta { color: #fbbf24; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
 .config-template-btn-delete {
     display: inline-flex; align-items: center; justify-content: center;
     width: 36px; height: 36px; border-radius: 10px; border: none;

@@ -18,6 +18,17 @@ exporNoWindow({
     get aplicarVisibilidadeTabTemplatesApiOficial() { return aplicarVisibilidadeTabTemplatesApiOficial; }, set aplicarVisibilidadeTabTemplatesApiOficial(v) { aplicarVisibilidadeTabTemplatesApiOficial = v; },
     get obterRegistroUsuarioConta() { return obterRegistroUsuarioConta; }, set obterRegistroUsuarioConta(v) { obterRegistroUsuarioConta = v; },
     get usuarioEhAdminConta() { return usuarioEhAdminConta; }, set usuarioEhAdminConta(v) { usuarioEhAdminConta = v; },
+    get postIaConta() { return postIaConta; }, set postIaConta(v) { postIaConta = v; },
+    get renderStatusChaveIa() { return renderStatusChaveIa; }, set renderStatusChaveIa(v) { renderStatusChaveIa = v; },
+    get aplicarVisibilidadeTabIa() { return aplicarVisibilidadeTabIa; }, set aplicarVisibilidadeTabIa(v) { aplicarVisibilidadeTabIa = v; },
+    get salvarChaveIaConta() { return salvarChaveIaConta; }, set salvarChaveIaConta(v) { salvarChaveIaConta = v; },
+    get removerChaveIaConta() { return removerChaveIaConta; }, set removerChaveIaConta(v) { removerChaveIaConta = v; },
+    get formatarDataPixel() { return formatarDataPixel; }, set formatarDataPixel(v) { formatarDataPixel = v; },
+    get renderHistoricoPixel() { return renderHistoricoPixel; }, set renderHistoricoPixel(v) { renderHistoricoPixel = v; },
+    get renderPixelMeta() { return renderPixelMeta; }, set renderPixelMeta(v) { renderPixelMeta = v; },
+    get carregarPixelMeta() { return carregarPixelMeta; }, set carregarPixelMeta(v) { carregarPixelMeta = v; },
+    get salvarPixelMeta() { return salvarPixelMeta; }, set salvarPixelMeta(v) { salvarPixelMeta = v; },
+    get removerPixelMeta() { return removerPixelMeta; }, set removerPixelMeta(v) { removerPixelMeta = v; },
     get aplicarVisibilidadeOpcoesAvancadas() { return aplicarVisibilidadeOpcoesAvancadas; }, set aplicarVisibilidadeOpcoesAvancadas(v) { aplicarVisibilidadeOpcoesAvancadas = v; },
     get aplicarAbaDaUrl() { return aplicarAbaDaUrl; }, set aplicarAbaDaUrl(v) { aplicarAbaDaUrl = v; },
     get switchConfigTab() { return switchConfigTab; }, set switchConfigTab(v) { switchConfigTab = v; },
@@ -72,9 +83,12 @@ exporNoWindow({
     get getCriarTemplateConfigUrl() { return getCriarTemplateConfigUrl; }, set getCriarTemplateConfigUrl(v) { getCriarTemplateConfigUrl = v; },
     get getVisualizarTemplateConfigUrl() { return getVisualizarTemplateConfigUrl; }, set getVisualizarTemplateConfigUrl(v) { getVisualizarTemplateConfigUrl = v; },
     get initTemplatesConfigEventos() { return initTemplatesConfigEventos; }, set initTemplatesConfigEventos(v) { initTemplatesConfigEventos = v; },
-    get sincronizarTemplatesConfig() { return sincronizarTemplatesConfig; }, set sincronizarTemplatesConfig(v) { sincronizarTemplatesConfig = v; },
     get carregarTemplatesConfig() { return carregarTemplatesConfig; }, set carregarTemplatesConfig(v) { carregarTemplatesConfig = v; },
     get carregarTemplatesConfigLista() { return carregarTemplatesConfigLista; }, set carregarTemplatesConfigLista(v) { carregarTemplatesConfigLista = v; },
+    get parseJsonTemplateConfig() { return parseJsonTemplateConfig; }, set parseJsonTemplateConfig(v) { parseJsonTemplateConfig = v; },
+    get objetoVazioConfig() { return objetoVazioConfig; }, set objetoVazioConfig(v) { objetoVazioConfig = v; },
+    get lerEstruturaTemplateConfig() { return lerEstruturaTemplateConfig; }, set lerEstruturaTemplateConfig(v) { lerEstruturaTemplateConfig = v; },
+    get pendenciaTemplateConfig() { return pendenciaTemplateConfig; }, set pendenciaTemplateConfig(v) { pendenciaTemplateConfig = v; },
     get getTemplatesConfigFiltrados() { return getTemplatesConfigFiltrados; }, set getTemplatesConfigFiltrados(v) { getTemplatesConfigFiltrados = v; },
     get renderTemplatesConfigLista() { return renderTemplatesConfigLista; }, set renderTemplatesConfigLista(v) { renderTemplatesConfigLista = v; },
     get excluirTemplateConfig() { return excluirTemplateConfig; }, set excluirTemplateConfig(v) { excluirTemplateConfig = v; },
@@ -370,6 +384,7 @@ function toggleConfigSection(headerEl) {
 
 let _usuarioEhAdminConta = false;
 let _configApiOficialDisponivel = false;
+let _configIaChaveCliente = false;
 
 async function verificarConfigApiOficialDisponivel() {
     if (!window.supabase) return false;
@@ -441,6 +456,204 @@ async function usuarioEhAdminConta(contaId) {
     return !!(registro && (registro.funcao === 'admin' || registro.super_admin === true));
 }
 
+// Chave de IA da conta: o servidor nunca devolve a chave, só se está cadastrada e o final.
+const CONFIG_IA_CONTA_URL = '__HUB_BACK_URL__/config-ia-conta';
+const SALVAR_CHAVE_IA_URL = '__HUB_BACK_URL__/salvar-chave-ia';
+
+async function postIaConta(url, body) {
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {})
+    });
+    let json = null;
+    try { json = await res.json(); } catch (_) { json = null; }
+    if (!res.ok || (json && json.ok === false)) {
+        throw new Error((json && json.error) || 'Erro ao falar com o servidor.');
+    }
+    return json || {};
+}
+
+function renderStatusChaveIa(info) {
+    const statusEl = document.getElementById('iaChaveStatus');
+    const removerBtn = document.getElementById('iaChaveRemoverBtn');
+    const salvarBtn = document.getElementById('iaChaveSalvarBtn');
+    const input = document.getElementById('iaChaveInput');
+    if (statusEl) {
+        statusEl.className = 'mb-5 text-sm font-bold ' + (info.configurada ? 'text-emerald-600' : 'text-amber-600');
+        statusEl.innerHTML = info.configurada
+            ? '<i class="fa-solid fa-circle-check"></i> Chave cadastrada (' + (info.final || 'oculta') + ')'
+            : '<i class="fa-solid fa-triangle-exclamation"></i> Nenhuma chave cadastrada: a IA da sua conta fica parada até você cadastrar.';
+    }
+    const podeEditar = _usuarioEhAdminConta;
+    if (removerBtn) removerBtn.style.display = info.configurada && podeEditar ? '' : 'none';
+    if (salvarBtn) salvarBtn.style.display = podeEditar ? '' : 'none';
+    if (input) {
+        input.disabled = !podeEditar;
+        input.placeholder = podeEditar ? 'sk-...' : 'Só administradores da conta podem alterar a chave';
+    }
+}
+
+async function aplicarVisibilidadeTabIa() {
+    const tabBtn = document.getElementById('configTabIa');
+    let info = null;
+    try { info = await postIaConta(CONFIG_IA_CONTA_URL); } catch (e) { info = null; }
+    _configIaChaveCliente = !!(info && info.iaChaveCliente);
+    if (tabBtn) tabBtn.style.display = _configIaChaveCliente ? '' : 'none';
+    if (_configIaChaveCliente) {
+        renderStatusChaveIa(info);
+    } else {
+        const activeTab = document.querySelector('.config-tab.active[data-tab="ia"]');
+        if (activeTab) switchConfigTab('perfil');
+    }
+}
+
+async function salvarChaveIaConta(remover = false) {
+    const input = document.getElementById('iaChaveInput');
+    const btn = document.getElementById(remover ? 'iaChaveRemoverBtn' : 'iaChaveSalvarBtn');
+    const apikey = remover ? '' : (input?.value || '').trim();
+    if (!remover && !apikey) {
+        showError('Cole a API key da OpenAI antes de salvar.');
+        return;
+    }
+    const htmlOriginal = btn ? btn.innerHTML : '';
+    try {
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ' + (remover ? 'Removendo...' : 'Testando...'); }
+        const info = await postIaConta(SALVAR_CHAVE_IA_URL, { apikey });
+        if (input) input.value = '';
+        renderStatusChaveIa(info);
+        showSuccess(remover ? 'Chave de IA removida.' : 'Chave de IA salva e testada com sucesso.');
+    } catch (e) {
+        showError(e.message || 'Não foi possível salvar a chave.');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = htmlOriginal; }
+    }
+}
+
+function removerChaveIaConta() {
+    if (!confirm('Remover a chave de IA? Os agentes de IA da conta param de responder até você cadastrar outra.')) return;
+    salvarChaveIaConta(true);
+}
+
+// Pixel da Meta: o servidor guarda o token e só devolve os últimos dígitos.
+const PIXEL_STATUS_URL = '__HUB_BACK_URL__/pixel-meta/status';
+const PIXEL_SALVAR_URL = '__HUB_BACK_URL__/pixel-meta/salvar';
+let _pixelInfo = null;
+
+function formatarDataPixel(iso) {
+    if (!iso) return '';
+    try { return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); } catch (_) { return ''; }
+}
+
+function renderHistoricoPixel(lista) {
+    const card = document.getElementById('pixelHistoricoCard');
+    const mount = document.getElementById('pixelHistoricoList');
+    if (!card || !mount) return;
+    if (!Array.isArray(lista) || !lista.length) { card.style.display = 'none'; return; }
+    card.style.display = '';
+    const cores = { enviado: 'text-emerald-600', erro: 'text-red-600', descartado: 'text-slate-400', pendente: 'text-amber-600', enviando: 'text-amber-600' };
+    const nomes = { enviado: 'Enviado', erro: 'Erro', descartado: 'Descartado', pendente: 'Na fila', enviando: 'Enviando' };
+    mount.innerHTML = lista.map(ev => {
+        const valor = ev.valor != null && Number(ev.valor) > 0
+            ? Number(ev.valor).toLocaleString('pt-BR', { style: 'currency', currency: ev.moeda || 'BRL' }) : '';
+        const origem = ev.origem === 'crm' ? 'Venda no CRM' : 'Chat';
+        const erro = ev.erro && ev.status !== 'enviado' ? '<p class="text-xs text-slate-500 mt-1">' + escapeHtmlConfig(ev.erro) + '</p>' : '';
+        return '<div class="py-3 flex items-start justify-between gap-4"><div class="min-w-0">' +
+            '<p class="text-sm font-bold text-slate-800">' + escapeHtmlConfig(ev.evento) + (valor ? ' · ' + escapeHtmlConfig(valor) : '') + '</p>' +
+            '<p class="text-xs text-slate-400">' + escapeHtmlConfig(origem) + ' · ' + escapeHtmlConfig(formatarDataPixel(ev.created_at)) + '</p>' + erro +
+            '</div><span class="text-xs font-bold whitespace-nowrap ' + (cores[ev.status] || 'text-slate-500') + '">' + escapeHtmlConfig(nomes[ev.status] || ev.status) + '</span></div>';
+    }).join('');
+}
+
+function renderPixelMeta(info) {
+    _pixelInfo = info || {};
+    const statusEl = document.getElementById('pixelStatus');
+    const podeEditar = _usuarioEhAdminConta;
+    if (statusEl) {
+        if (info && info.disponivel === false) {
+            statusEl.className = 'mb-5 text-sm font-bold text-amber-600';
+            statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> ' + escapeHtmlConfig(info.erro || 'Pixel indisponível.');
+        } else if (info && info.configurado) {
+            statusEl.className = 'mb-5 text-sm font-bold text-emerald-600';
+            statusEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> Pixel ' + escapeHtmlConfig(info.pixelId) + ' conectado (token ' + escapeHtmlConfig(info.tokenFinal || 'oculto') + ')';
+        } else if (info && info.pixelId) {
+            statusEl.className = 'mb-5 text-sm font-bold text-amber-600';
+            statusEl.innerHTML = '<i class="fa-solid fa-circle-pause"></i> Pixel ' + escapeHtmlConfig(info.pixelId) + ' cadastrado, mas desativado.';
+        } else {
+            statusEl.className = 'mb-5 text-sm font-bold text-slate-500';
+            statusEl.innerHTML = '<i class="fa-solid fa-circle-info"></i> Nenhum pixel cadastrado.';
+        }
+    }
+    const sel = document.getElementById('pixelEventoVendaSelect');
+    if (sel) {
+        const eventos = (info && info.eventos) || ['Purchase'];
+        const atual = (info && info.eventoVenda) || 'Purchase';
+        sel.innerHTML = eventos.map(ev => '<option value="' + escapeHtmlConfig(ev) + '"' + (ev === atual ? ' selected' : '') + '>' + escapeHtmlConfig(ev) + '</option>').join('');
+    }
+    const set = (id, v) => { const el = document.getElementById(id); if (el) { el.value = v; el.disabled = !podeEditar; } };
+    set('pixelIdInput', (info && info.pixelId) || '');
+    set('pixelTokenInput', '');
+    set('pixelMoedaInput', (info && info.moeda) || 'BRL');
+    set('pixelTestCodeInput', (info && info.testEventCode) || '');
+    if (sel) sel.disabled = !podeEditar;
+    const tokenInput = document.getElementById('pixelTokenInput');
+    if (tokenInput) tokenInput.placeholder = !podeEditar ? 'Só administradores da conta podem alterar' : (info && info.tokenFinal ? 'Deixe em branco para manter o token atual' : 'EAAB...');
+    const vendaToggle = document.getElementById('pixelEnviarVendaToggle');
+    if (vendaToggle) { vendaToggle.checked = !info || info.enviarVendaCrm !== false; vendaToggle.disabled = !podeEditar; }
+    const ativoToggle = document.getElementById('pixelAtivoToggle');
+    if (ativoToggle) { ativoToggle.checked = !info || info.ativo !== false; ativoToggle.disabled = !podeEditar; }
+    const salvarBtn = document.getElementById('pixelSalvarBtn');
+    if (salvarBtn) salvarBtn.style.display = podeEditar && !(info && info.disponivel === false) ? '' : 'none';
+    const removerBtn = document.getElementById('pixelRemoverBtn');
+    if (removerBtn) removerBtn.style.display = podeEditar && info && info.pixelId ? '' : 'none';
+    renderHistoricoPixel(info && info.historico);
+}
+
+async function carregarPixelMeta() {
+    try {
+        if (!_usuarioEhAdminConta) {
+            const cid = await obterUserIdComStatus();
+            if (cid) _usuarioEhAdminConta = await usuarioEhAdminConta(cid);
+        }
+        const info = await postIaConta(PIXEL_STATUS_URL, { historico: true });
+        renderPixelMeta(info);
+    } catch (e) {
+        const statusEl = document.getElementById('pixelStatus');
+        if (statusEl) { statusEl.className = 'mb-5 text-sm font-bold text-red-600'; statusEl.textContent = e.message || 'Não foi possível carregar o pixel.'; }
+    }
+}
+
+async function salvarPixelMeta(remover = false) {
+    const btn = document.getElementById(remover ? 'pixelRemoverBtn' : 'pixelSalvarBtn');
+    const body = remover ? { remover: true } : {
+        pixelId: (document.getElementById('pixelIdInput')?.value || '').trim(),
+        accessToken: (document.getElementById('pixelTokenInput')?.value || '').trim(),
+        eventoVenda: document.getElementById('pixelEventoVendaSelect')?.value || 'Purchase',
+        moeda: (document.getElementById('pixelMoedaInput')?.value || 'BRL').trim().toUpperCase(),
+        testEventCode: (document.getElementById('pixelTestCodeInput')?.value || '').trim(),
+        enviarVendaCrm: !!document.getElementById('pixelEnviarVendaToggle')?.checked,
+        ativo: !!document.getElementById('pixelAtivoToggle')?.checked
+    };
+    if (!remover && !body.pixelId) { showError('Informe o ID do pixel.'); return; }
+    if (!remover && !body.accessToken && !(_pixelInfo && _pixelInfo.tokenFinal)) { showError('Informe o token de acesso da API de Conversões.'); return; }
+    const htmlOriginal = btn ? btn.innerHTML : '';
+    try {
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ' + (remover ? 'Removendo...' : 'Testando...'); }
+        const info = await postIaConta(PIXEL_SALVAR_URL, body);
+        renderPixelMeta(info);
+        showSuccess(remover ? 'Pixel removido.' : 'Pixel salvo e conferido na Meta.');
+    } catch (e) {
+        showError(e.message || 'Não foi possível salvar o pixel.');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = htmlOriginal; }
+    }
+}
+
+function removerPixelMeta() {
+    if (!confirm('Remover o pixel? Nenhum evento será mais enviado para a Meta.')) return;
+    salvarPixelMeta(true);
+}
+
 async function aplicarVisibilidadeOpcoesAvancadas(contaId) {
     const tabBtn = document.getElementById('configTabAvancadas');
     const separator = document.getElementById('configTabSeparatorAvancadas');
@@ -462,7 +675,7 @@ async function aplicarVisibilidadeOpcoesAvancadas(contaId) {
 
 const CONFIG_TABS_VALIDAS = new Set([
     'perfil', 'plano', 'usuarios', 'chat', 'campos-personalizados',
-    'etiquetas', 'templates-api-oficial', 'integracoes', 'avancadas'
+    'etiquetas', 'templates-api-oficial', 'integracoes', 'avancadas', 'ia', 'pixel'
 ]);
 function aplicarAbaDaUrl() {
     const params = new URLSearchParams(window.location.search);
@@ -480,6 +693,9 @@ function switchConfigTab(tabId) {
         tabId = 'perfil';
     }
     if (tabId === 'templates-api-oficial' && !_configApiOficialDisponivel) {
+        tabId = 'perfil';
+    }
+    if (tabId === 'ia' && !_configIaChaveCliente) {
         tabId = 'perfil';
     }
     // Update active tab button
@@ -531,6 +747,9 @@ function switchConfigTab(tabId) {
                 if (e && e.message !== 'STATUS_BLOQUEADO') console.warn('Templates API Oficial:', e);
             }
         })();
+    }
+    if (tabId === 'pixel') {
+        void carregarPixelMeta();
     }
     if (tabId === 'email') {
         (async () => {
@@ -1411,60 +1630,18 @@ function getVisualizarTemplateConfigUrl(templateId) {
 function initTemplatesConfigEventos() {
     if (_templatesConfigEventosOk) return;
     const btnCriar = document.getElementById('btnCriarTemplateConfig');
-    const btnSincronizar = document.getElementById('btnSincronizarTemplatesConfig');
     const selConexao = document.getElementById('templatesConfigConexaoSelect');
     const searchNome = document.getElementById('templatesConfigSearchNome');
     const filterCat = document.getElementById('templatesConfigFilterCategoria');
-    if (!btnCriar || !btnSincronizar || !selConexao || !searchNome || !filterCat) return;
+    if (!btnCriar || !selConexao || !searchNome || !filterCat) return;
     _templatesConfigEventosOk = true;
     btnCriar.addEventListener('click', function (e) {
         e.preventDefault();
         navigateToPage(getCriarTemplateConfigUrl());
     });
-    btnSincronizar.addEventListener('click', function () {
-        sincronizarTemplatesConfig();
-    });
     selConexao.addEventListener('change', function () { carregarTemplatesConfigLista(); });
     searchNome.addEventListener('input', renderTemplatesConfigLista);
     filterCat.addEventListener('change', renderTemplatesConfigLista);
-}
-
-async function sincronizarTemplatesConfig() {
-    const btn = document.getElementById('btnSincronizarTemplatesConfig');
-    const conexaoIdRaw = document.getElementById('templatesConfigConexaoSelect')?.value;
-    const conexaoId = parseInt(conexaoIdRaw, 10);
-    if (!Number.isFinite(conexaoId)) {
-        showError('Selecione uma conexão API Oficial para sincronizar.');
-        return;
-    }
-    if (btn?.disabled) return;
-
-    const labelOriginal = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="config-templates-spinner"></span> Sincronizando...';
-
-    try {
-        const res = await fetch(getWebhookBaseUrl() + '/agente-no-whatsapp', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                acao: 'sincronizarTemplates',
-                conexaoId: conexaoId
-            })
-        });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || data.ok === false) {
-            const errMsg = data.error_user_msg || data.message || data.error || 'Falha ao sincronizar templates';
-            throw new Error(errMsg);
-        }
-        showSuccess('Templates sincronizados com sucesso');
-        await carregarTemplatesConfigLista();
-    } catch (err) {
-        showError(err.message || 'Erro ao sincronizar templates');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = labelOriginal;
-    }
 }
 
 async function carregarTemplatesConfig(contaId) {
@@ -1529,7 +1706,7 @@ async function carregarTemplatesConfigLista() {
     try {
         const { data, error } = await window.supabase
             .from('SAAS_Templates_Meta')
-            .select('id, nome, idioma, categoria, status, conexaoId, created_at')
+            .select('id, nome, idioma, categoria, status, conexaoId, created_at, componentes, variaveisCampos')
             .eq('conexaoId', conexaoId)
             .order('created_at', { ascending: false });
 
@@ -1542,6 +1719,72 @@ async function carregarTemplatesConfigLista() {
         if (loadingEl) loadingEl.style.display = 'none';
     }
     renderTemplatesConfigLista();
+}
+
+function parseJsonTemplateConfig(raw) {
+    let atual = raw;
+    for (let i = 0; i < 6 && typeof atual === 'string'; i++) {
+        try { atual = JSON.parse(atual); } catch (e) { return null; }
+    }
+    return atual;
+}
+
+function objetoVazioConfig(v) {
+    if (v == null) return true;
+    if (Array.isArray(v)) return v.length === 0;
+    return typeof v === 'object' && Object.keys(v).length === 0;
+}
+
+/** Mesma leitura do envio (/enviar-template): lista de componentes + variaveisCampos (coluna e blob). */
+function lerEstruturaTemplateConfig(t) {
+    let blob = parseJsonTemplateConfig(t.componentes);
+    let componentes = [];
+    let vcBlob = {};
+    for (let i = 0; i < 6 && blob; i++) {
+        if (Array.isArray(blob)) { componentes = blob; break; }
+        if (typeof blob !== 'object') break;
+        if (blob.variaveisCampos && typeof blob.variaveisCampos === 'object' && objetoVazioConfig(vcBlob)) vcBlob = blob.variaveisCampos;
+        const interno = blob.componentes != null ? blob.componentes : blob.components;
+        if (Array.isArray(interno)) { componentes = interno; break; }
+        blob = parseJsonTemplateConfig(interno);
+    }
+    const vcColuna = parseJsonTemplateConfig(t.variaveisCampos);
+    const variaveisCampos = Object.assign({}, vcColuna && typeof vcColuna === 'object' ? vcColuna : {});
+    Object.keys(vcBlob).forEach(function (k) {
+        if (!objetoVazioConfig(vcBlob[k]) || !(k in variaveisCampos)) variaveisCampos[k] = vcBlob[k];
+    });
+    return { componentes: componentes, variaveisCampos: variaveisCampos };
+}
+
+/** 'estrutura' = template sem componentes salvos; 'vincular' = variável {{n}} sem campo do contato. */
+function pendenciaTemplateConfig(t) {
+    const est = lerEstruturaTemplateConfig(t);
+    if (!est.componentes.length) return 'estrutura';
+    const vc = est.variaveisCampos;
+    const porTipo = function (tipo) {
+        return est.componentes.find(function (c) { return String(c && c.type || '').toUpperCase() === tipo; });
+    };
+    const indices = function (texto) {
+        return Array.from(String(texto || '').matchAll(/\{\{(\d+)\}\}/g)).map(function (m) { return m[1]; });
+    };
+    const vinculado = function (mapa, idx) {
+        const ref = mapa && typeof mapa === 'object' ? mapa[idx] : null;
+        return ref != null && String(ref).trim() !== '';
+    };
+    const body = porTipo('BODY');
+    if (body && indices(body.text).some(function (i) { return !vinculado(vc.body, i); })) return 'vincular';
+    const header = porTipo('HEADER');
+    if (header && String(header.format || 'TEXT').toUpperCase() === 'TEXT' &&
+        indices(header.text).some(function (i) { return !vinculado(vc.header, i); })) return 'vincular';
+    const botoesVc = Array.isArray(vc.buttons) ? vc.buttons : [];
+    const botoes = (porTipo('BUTTONS') || {}).buttons || [];
+    const botaoSemCampo = botoes.some(function (b, idx) {
+        if (String(b && b.type || '').toUpperCase() !== 'URL' || !/\{\{\d+\}\}/.test(b.url || '')) return false;
+        const item = botoesVc.find(function (x) { return Number(x && (x.index != null ? x.index : x.idx)) === idx; });
+        const ref = item && (item.campoPadrao != null ? item.campoPadrao : (item.fieldId != null ? item.fieldId : (item.idCampo != null ? item.idCampo : item.campoId)));
+        return ref == null || String(ref).trim() === '';
+    });
+    return botaoSemCampo ? 'vincular' : null;
 }
 
 function getTemplatesConfigFiltrados() {
@@ -1580,9 +1823,19 @@ function renderTemplatesConfigLista() {
     tbody.innerHTML = lista.map(function (t) {
         const st = formatStatusTemplateConfig(t.status);
         const deleting = _templatesConfigExcluindoId === t.id;
+        const pendencia = pendenciaTemplateConfig(t);
+        let alerta = '';
+        if (pendencia === 'vincular') {
+            alerta = '<button type="button" class="config-template-alerta" data-acao="vincular" title="Há variáveis sem campo do contato vinculado; o envio deste template vai falhar.">' +
+                '<i class="fa-solid fa-triangle-exclamation"></i> Vincular variáveis</button>';
+        } else if (pendencia === 'estrutura') {
+            alerta = '<button type="button" class="config-template-alerta" data-acao="sincronizar" title="A estrutura deste template não está salva. Sincronize os templates com a Meta.">' +
+                '<i class="fa-solid fa-triangle-exclamation"></i> Sincronizar template</button>';
+        }
         return '<tr data-id="' + t.id + '" class="config-template-row-clickable" role="button" tabindex="0">' +
             '<td><div class="config-template-name">' + escapeHtmlConfig(t.nome) + '</div>' +
             (t.idioma ? '<div class="config-template-lang">' + escapeHtmlConfig(t.idioma) + '</div>' : '') +
+            alerta +
             '</td>' +
             '<td><span class="config-template-category">' + escapeHtmlConfig(formatCategoriaTemplateConfig(t.categoria)) + '</span></td>' +
             '<td><span class="config-template-status ' + st.cls + '">' + escapeHtmlConfig(st.label) + '</span></td>' +
@@ -1595,6 +1848,11 @@ function renderTemplatesConfigLista() {
     tbody.querySelectorAll('tr.config-template-row-clickable').forEach(function (row) {
         row.addEventListener('click', function (e) {
             if (e.target.closest('.config-template-btn-delete')) return;
+            const alerta = e.target.closest('.config-template-alerta');
+            if (alerta && alerta.dataset.acao === 'sincronizar') {
+                sincronizarTemplatesConfig();
+                return;
+            }
             navigateToPage(getVisualizarTemplateConfigUrl(row.dataset.id));
         });
         row.addEventListener('keydown', function (e) {
@@ -4102,6 +4360,9 @@ async function carregarDadosUsuario() {
                     return `<li>${item.label}: ${qty}</li>`;
                 })
                 .filter(Boolean);
+            if (configData.iaChaveCliente === true) {
+                features.push('<li>Creditos IA: Ilimitado (sua chave de IA)</li>');
+            }
             if (configData.total_usuarios != null) {
                 const limiteTxt = formatQuantity(configData.planoQntUsuarios);
                 const usoTxt = Number(configData.total_usuarios || 0).toLocaleString('pt-BR');
@@ -4392,6 +4653,7 @@ async function inicializarPagina() {
     verificarMostrarMenuAdmin();
     await aplicarVisibilidadeOpcoesAvancadas(uid);
     await aplicarVisibilidadeTabTemplatesApiOficial();
+    await aplicarVisibilidadeTabIa();
     aplicarAbaDaUrl();
     await carregarDadosUsuario();
     carregarVersao();

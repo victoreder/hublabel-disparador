@@ -111,9 +111,12 @@ exporNoWindow({
     get selecionarEstiloModalAcaoBotoes() { return selecionarEstiloModalAcaoBotoes; }, set selecionarEstiloModalAcaoBotoes(v) { selecionarEstiloModalAcaoBotoes = v; },
     get renumerarModalAcaoBotoesRows() { return renumerarModalAcaoBotoesRows; }, set renumerarModalAcaoBotoesRows(v) { renumerarModalAcaoBotoesRows = v; },
     get syncModalAcaoBotoesAddBtn() { return syncModalAcaoBotoesAddBtn; }, set syncModalAcaoBotoesAddBtn(v) { syncModalAcaoBotoesAddBtn = v; },
+    get atualizarHintLinkModalAcaoBotoes() { return atualizarHintLinkModalAcaoBotoes; }, set atualizarHintLinkModalAcaoBotoes(v) { atualizarHintLinkModalAcaoBotoes = v; },
+    get alternarTipoModalAcaoBotao() { return alternarTipoModalAcaoBotao; }, set alternarTipoModalAcaoBotao(v) { alternarTipoModalAcaoBotao = v; },
     get atualizarModalAcaoBotoes() { return atualizarModalAcaoBotoes; }, set atualizarModalAcaoBotoes(v) { atualizarModalAcaoBotoes = v; },
     get addModalAcaoBotaoRow() { return addModalAcaoBotaoRow; }, set addModalAcaoBotaoRow(v) { addModalAcaoBotaoRow = v; },
     get resetModalAcaoBotoesRows() { return resetModalAcaoBotoesRows; }, set resetModalAcaoBotoesRows(v) { resetModalAcaoBotoesRows = v; },
+    get normalizarUrlBotaoAcao() { return normalizarUrlBotaoAcao; }, set normalizarUrlBotaoAcao(v) { normalizarUrlBotaoAcao = v; },
     get coletarDadosAcaoBotoes() { return coletarDadosAcaoBotoes; }, set coletarDadosAcaoBotoes(v) { coletarDadosAcaoBotoes = v; },
     get aplicarModalNotifyHumanoUi() { return aplicarModalNotifyHumanoUi; }, set aplicarModalNotifyHumanoUi(v) { aplicarModalNotifyHumanoUi = v; },
     get atualizarModalNotifyEmail() { return atualizarModalNotifyEmail; }, set atualizarModalNotifyEmail(v) { atualizarModalNotifyEmail = v; },
@@ -690,18 +693,21 @@ async function carregarCreditos() {
             return;
         }
 
+        // '*': inclui iaChaveCliente (plano em que a conta usa a própria chave de IA).
         const { data: planoRow } = await window.supabase
             .from('vw_Contas_Com_Plano')
-            .select('"planoQntCreditos", total_creditos')
+            .select('*')
             .eq('id', contaId)
             .maybeSingle();
 
         const creditosLiberados = planoRow && planoRow.planoQntCreditos != null ? Number(planoRow.planoQntCreditos) : 0;
         const creditosUsados = planoRow && planoRow.total_creditos != null ? Number(planoRow.total_creditos) : 0;
+        const chaveCliente = !!(planoRow && planoRow.iaChaveCliente === true);
         const data = {
             creditosUsados,
             creditosLiberados,
-            LimiteAtingido: creditosLiberados > 0 && creditosUsados >= creditosLiberados
+            chaveCliente,
+            LimiteAtingido: !chaveCliente && creditosLiberados > 0 && creditosUsados >= creditosLiberados
         };
         atualizarExibicaoCreditos(data);
     } catch (error) {
@@ -737,9 +743,17 @@ function atualizarExibicaoCreditos(data) {
     // Armazenar estado globalmente para usar na renderização dos cards
     window.limiteAtingido = limiteAtingido;
 
-    // Atualizar valores
-    creditosUsados.textContent = creditosUsadosValor;
-    creditosTotal.textContent = creditosTotalValor;
+    // Atualizar valores (chave do cliente: sem limite de créditos)
+    const divisor = creditosTotal.closest('.creditos-divisor');
+    const rotulo = creditosCard.querySelector('.creditos-pill-label');
+    if (data.chaveCliente) {
+        creditosUsados.textContent = 'Ilimitado';
+        if (divisor) divisor.style.display = 'none';
+        if (rotulo) rotulo.textContent = 'IA · SUA CHAVE';
+    } else {
+        creditosUsados.textContent = creditosUsadosValor;
+        creditosTotal.textContent = creditosTotalValor;
+    }
 
     // Mostrar/esconder alerta de limite atingido
     if (limiteAtingidoAlerta) {
@@ -947,6 +961,7 @@ async function aplicarModeloAgenteSelecionado() {
         }
         const patch = mapModeloAgenteParaFormulario(cfg);
         if (patch) {
+            if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
             abrirModalCriarAgente(patch);
             switchAgentTab('instrucao');
         }
@@ -957,12 +972,16 @@ async function aplicarModeloAgenteSelecionado() {
     }
 }
 
-function abrirModalCriarAgente(agenteData = null) {
+async function abrirModalCriarAgente(agenteData = null) {
     setAgenteModalLoading(false);
     const preencherDoModelo = agenteData && agenteData._fromModelo;
     if (!agenteData && !preencherDoModelo && window.limiteAgentesAtingido) {
         showToast('Nao e possivel criar agente: limite do plano atingido.', 'info');
         return;
+    }
+    if (!agenteData || preencherDoModelo) {
+        // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+        if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
     }
     if (agenteData && !preencherDoModelo) {
         agenteData = normalizarDadosAgenteParaEdicao(agenteData);
@@ -995,7 +1014,9 @@ function abrirModalCriarAgente(agenteData = null) {
         
         // Preencher modelo de IA
         if (agenteData.modelo) {
-            modeloIASelect.value = agenteData.modelo;
+            // Modelos retirados da lista abrem já no substituto (mesmo mapa de src/inbound/agent/modelos.js)
+            const modelosRetirados = { 'gpt-4.1-nano': 'gpt-5-nano', 'gpt-4o-mini': 'gpt-6-luna', 'gpt-4.1-mini': 'gpt-5-mini', 'gpt-4.1': 'gpt-5', 'gpt-4o': 'gpt-5' };
+            modeloIASelect.value = modelosRetirados[agenteData.modelo] || agenteData.modelo;
             // Disparar evento change para atualizar explicação
             modeloIASelect.dispatchEvent(new Event('change'));
         } else {
@@ -2650,6 +2671,7 @@ async function abrirModalPromptAcao(tipo, dadosPreset, opcoes) {
             '<div id="modalAcaoBotoesRows"></div>' +
             '<button type="button" class="modal-acao-botoes-add" id="modalAcaoBotoesAddBtn" onclick="addModalAcaoBotaoRow()">' +
             '<i class="fa-solid fa-plus"></i> Adicionar botão</button>' +
+            '<p class="wz-field-hint modal-acao-botoes-link-hint" id="modalAcaoBotoesLinkHint" style="display:none;"></p>' +
             '</div>' +
             '<div id="modalAcaoBotoesListButtonWrap" class="wz-field" style="display:none;">' +
             '<label class="wz-field-label" for="modalAcaoBotoesListButton">Texto do botão do menu</label>' +
@@ -2764,7 +2786,13 @@ function parseOpcoesAcaoBotoes(raw) {
         }
         const label = String(item.label || item.titulo || item.title || item.texto || '').trim();
         const id = String(item.id || item.valor || item.value || (i + 1)).trim();
-        return label ? { id: id || String(i + 1), label: label } : null;
+        if (!label) return null;
+        const op = { id: id || String(i + 1), label: label };
+        if (String(item.tipo || '').toLowerCase() === 'url' && item.url) {
+            op.tipo = 'url';
+            op.url = String(item.url);
+        }
+        return op;
     }).filter(Boolean);
 }
 
@@ -2807,7 +2835,45 @@ function syncModalAcaoBotoesAddBtn() {
     }
     if (countEl) countEl.textContent = qtd + ' / ' + limites.max;
     renumerarModalAcaoBotoesRows();
+    atualizarHintLinkModalAcaoBotoes();
 }
+
+// Regras de botão com link por API (ver src/inbound/agent/sendMenu.js).
+function atualizarHintLinkModalAcaoBotoes() {
+    const hint = document.getElementById('modalAcaoBotoesLinkHint');
+    const wrap = document.getElementById('modalAcaoBotoesRows');
+    if (!hint || !wrap) return;
+    const rows = Array.from(wrap.querySelectorAll('.modal-acao-botoes-row'));
+    const links = rows.filter(function (r) { return r.dataset.tipo === 'url'; }).length;
+    if (obterEstiloModalAcaoBotoes() === 'lista' || !links) {
+        hint.style.display = 'none';
+        return;
+    }
+    const respostas = rows.length - links;
+    let msg;
+    if (respostas > 0) {
+        msg = 'Link + resposta juntos: na UazAPI o botão aparece só no celular (não no WhatsApp Web). ' +
+            'Na API oficial não dá para misturar: vão os botões de resposta e o link segue no texto da mensagem.';
+    } else if (links > 1) {
+        msg = 'Na API oficial só cabe 1 botão de link: o primeiro vira botão e os outros seguem no texto. Na UazAPI vão todos como botão.';
+    } else {
+        msg = 'Botão de link funciona na UazAPI e na API oficial.';
+    }
+    hint.textContent = msg + ' Na Evolution os botões vão como texto.';
+    hint.style.display = '';
+}
+
+function alternarTipoModalAcaoBotao(btn) {
+    const row = btn && btn.closest('.modal-acao-botoes-row');
+    if (!row) return;
+    const url = row.dataset.tipo !== 'url';
+    row.dataset.tipo = url ? 'url' : 'resposta';
+    btn.innerHTML = '<i class="fa-solid ' + (url ? 'fa-link' : 'fa-reply') + '"></i>';
+    btn.title = url ? 'Botão de link (clique para virar resposta)' : 'Botão de resposta (clique para virar link)';
+    if (url) setTimeout(function () { row.querySelector('.modal-acao-botao-url')?.focus(); }, 0);
+    atualizarHintLinkModalAcaoBotoes();
+}
+window.alternarTipoModalAcaoBotao = alternarTipoModalAcaoBotao;
 
 function atualizarModalAcaoBotoes() {
     const estilo = obterEstiloModalAcaoBotoes();
@@ -2815,6 +2881,8 @@ function atualizarModalAcaoBotoes() {
     const listWrap = document.getElementById('modalAcaoBotoesListButtonWrap');
     if (listWrap) listWrap.style.display = estilo === 'lista' ? '' : 'none';
     const wrap = document.getElementById('modalAcaoBotoesRows');
+    const panel = wrap && wrap.closest('.modal-acao-botoes-panel');
+    if (panel) panel.classList.toggle('is-lista', estilo === 'lista');
     if (wrap) {
         const rows = Array.from(wrap.querySelectorAll('.modal-acao-botoes-row'));
         while (rows.length > limites.max) {
@@ -2833,7 +2901,7 @@ function atualizarModalAcaoBotoes() {
 }
 window.atualizarModalAcaoBotoes = atualizarModalAcaoBotoes;
 
-function addModalAcaoBotaoRow(id, label) {
+function addModalAcaoBotaoRow(id, label, url) {
     const estilo = obterEstiloModalAcaoBotoes();
     const limites = obterLimitesAcaoBotoes(estilo);
     const wrap = document.getElementById('modalAcaoBotoesRows');
@@ -2846,12 +2914,17 @@ function addModalAcaoBotaoRow(id, label) {
     const row = document.createElement('div');
     row.className = 'modal-acao-botoes-row';
     row.dataset.opcaoId = String(id || idx);
+    row.dataset.tipo = url ? 'url' : 'resposta';
     row.innerHTML =
         '<span class="modal-acao-botoes-num">' + idx + '</span>' +
+        '<button type="button" class="modal-acao-botoes-tipo" aria-label="Alternar resposta / link" title="' +
+        (url ? 'Botão de link (clique para virar resposta)' : 'Botão de resposta (clique para virar link)') +
+        '" onclick="alternarTipoModalAcaoBotao(this)"><i class="fa-solid ' + (url ? 'fa-link' : 'fa-reply') + '"></i></button>' +
         '<input type="text" class="modal-acao-botao-label" maxlength="' + limites.labelMax + '" placeholder="' +
         (estilo === 'lista' ? 'Ex.: Plano Pro' : 'Ex.: Comprar') + '" value="' + escapeHtml(label || '') + '">' +
         '<button type="button" class="modal-acao-botoes-remove" title="Remover" aria-label="Remover" onclick="this.closest(\'.modal-acao-botoes-row\').remove(); syncModalAcaoBotoesAddBtn();">' +
-        '<i class="fa-solid fa-xmark"></i></button>';
+        '<i class="fa-solid fa-xmark"></i></button>' +
+        '<input type="url" class="modal-acao-botao-url" inputmode="url" placeholder="https://seusite.com.br" value="' + escapeAttrValor(url || '') + '">';
     wrap.appendChild(row);
     syncModalAcaoBotoesAddBtn();
     const input = row.querySelector('.modal-acao-botao-label');
@@ -2870,7 +2943,7 @@ function resetModalAcaoBotoesRows(dados) {
     const limites = obterLimitesAcaoBotoes(estilo);
     if (opcoes.length) {
         opcoes.slice(0, limites.max).forEach(function (op) {
-            addModalAcaoBotaoRow(op.id, op.label);
+            addModalAcaoBotaoRow(op.id, op.label, op.tipo === 'url' ? op.url : '');
         });
     } else {
         addModalAcaoBotaoRow('1', '');
@@ -2879,6 +2952,19 @@ function resetModalAcaoBotoesRows(dados) {
     const listBtn = document.getElementById('modalAcaoBotoesListButton');
     if (listBtn && !listBtn.value) listBtn.value = 'Ver opções';
     atualizarModalAcaoBotoes();
+}
+
+function normalizarUrlBotaoAcao(raw) {
+    let url = String(raw || '').trim();
+    if (!url) return '';
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    try {
+        const u = new URL(url);
+        if (!/^https?:$/.test(u.protocol) || u.hostname.indexOf('.') < 0) return '';
+        return u.href;
+    } catch (_) {
+        return '';
+    }
 }
 
 function coletarDadosAcaoBotoes() {
@@ -2897,6 +2983,16 @@ function coletarDadosAcaoBotoes() {
             return null;
         }
         const id = String(row.dataset.opcaoId || (i + 1)).trim() || String(i + 1);
+        if (estilo !== 'lista' && row.dataset.tipo === 'url') {
+            const url = normalizarUrlBotaoAcao(row.querySelector('.modal-acao-botao-url')?.value);
+            if (!url) {
+                showToast('Informe um link válido (https://...) no botão "' + label + '".', 'error');
+                row.querySelector('.modal-acao-botao-url')?.focus();
+                return null;
+            }
+            opcoes.push({ id: id, label: label, tipo: 'url', url: url });
+            continue;
+        }
         opcoes.push({ id: id, label: label });
     }
     if (!opcoes.length) {
@@ -6626,40 +6722,19 @@ const modelosIA = {
         multiplicador: 5.00,
         minCreditos: 5
     },
-    'gpt-4.1-nano': {
-        nome: 'GPT-4.1 nano',
-        descricao: 'Modelo mais leve e econômico do GPT-4.1',
-        consumo: '0.22x',
-        multiplicador: 0.22,
+    'gpt-6-luna': {
+        nome: 'GPT-6 Luna',
+        descricao: 'Modelo econômico da nova geração GPT-6, para atendimento do dia a dia',
+        consumo: '0.40x',
+        multiplicador: 0.40,
         minCreditos: 1
     },
-    'gpt-4.1-mini': {
-        nome: 'GPT-4.1 mini',
-        descricao: 'Versao compacta do GPT-4.1 para tarefas simples',
-        consumo: '0.89x',
-        multiplicador: 0.89,
-        minCreditos: 1
-    },
-    'gpt-4.1': {
-        nome: 'GPT-4.1',
-        descricao: 'Modelo GPT-4.1 com excelente desempenho',
-        consumo: '4.44x',
-        multiplicador: 4.44,
-        minCreditos: 4
-    },
-    'gpt-4o-mini': {
-        nome: 'GPT-4o mini',
-        descricao: 'Versao otimizada e compacta do GPT-4o',
-        consumo: '0.33x',
-        multiplicador: 0.33,
-        minCreditos: 1
-    },
-    'gpt-4o': {
-        nome: 'GPT-4o',
-        descricao: 'Modelo GPT-4o otimizado com alto desempenho',
-        consumo: '5.56x',
-        multiplicador: 5.56,
-        minCreditos: 6
+    'gpt-6-sol': {
+        nome: 'GPT-6 Sol',
+        descricao: 'Modelo mais inteligente da nova geração GPT-6, para atendimentos complexos',
+        consumo: '8.00x',
+        multiplicador: 8.00,
+        minCreditos: 8
     }
 };
 
@@ -6687,7 +6762,7 @@ document.getElementById('modeloIASelect').addEventListener('change', function(e)
         modeloExplanation.innerHTML = '';
     }
     if (modeloFerramentasAviso) {
-        const naoAtivaFerramentas = (modeloId === 'gpt-5-nano' || modeloId === 'gpt-4.1-nano');
+        const naoAtivaFerramentas = (modeloId === 'gpt-5-nano');
         modeloFerramentasAviso.classList.toggle('hidden', !naoAtivaFerramentas);
     }
 });
@@ -9393,7 +9468,11 @@ function enviarInstrucoes() {
         },
         body: JSON.stringify(dados)
     })
-    .then(response => response.json())
+    .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.ok === false) throw new Error(data.error || 'Erro ao criar instruções.');
+        return data;
+    })
     .then(data => {
         // Preencher o campo de instruções com a resposta
         const editor = document.getElementById('instrucoesAgenteInput');
@@ -9414,7 +9493,7 @@ function enviarInstrucoes() {
     })
     .catch(error => {
         console.error('Erro ao criar instruções:', error);
-        showToast('Erro ao criar instruções. Tente novamente.', 'error');
+        showToast(error.message || 'Erro ao criar instruções. Tente novamente.', 'error');
         loadingDiv.classList.remove('show');
         conteudoDiv.style.display = 'block';
     });

@@ -738,11 +738,12 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                         <ul class="atz-novidades" id="atz-novidades"></ul>
                     </section>
 
-                    <section class="personalizacao-card" style="max-width: 720px;">
+                    <section class="personalizacao-card" style="max-width: 1180px;">
                         <h3 class="personalizacao-card-kicker">
                             <i class="fa-solid fa-terminal" aria-hidden="true"></i>
                             Como atualizar
                         </h3>
+                        <div class="atz-guia">
                         <ol class="atz-passos">
                             <li>
                                 Acesse a sua VPS pelo terminal (SSH)
@@ -764,6 +765,13 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <p>Volte nesta aba e clique em <strong>Verificar agora</strong>: a versão instalada deve mostrar a mais recente.</p>
                             </li>
                         </ol>
+                        <div class="atz-video">
+                            <span class="atz-video-titulo"><i class="fa-brands fa-youtube" aria-hidden="true"></i> Vídeo tutorial da atualização</span>
+                            <div class="atz-video-frame">
+                                <iframe src="https://www.youtube.com/embed/vF1PcNEupQA" title="Vídeo tutorial da atualização" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                            </div>
+                        </div>
+                        </div>
                         <p class="atz-aviso">Durante a atualização o sistema fica fora do ar por alguns instantes. Prefira um horário sem disparos em andamento.</p>
                     </section>
                 </div>
@@ -1155,13 +1163,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <div class="modal-nc-input-wrap">
                                     <select id="mdlModeloIA" class="modal-nc-select">
                                         <option value="gpt-5-nano">GPT-5 nano</option>
+                                        <option value="gpt-6-luna">GPT-6 Luna</option>
                                         <option value="gpt-5-mini" :selected.attr="''">GPT-5 mini</option>
                                         <option value="gpt-5">GPT-5</option>
-                                        <option value="gpt-4.1-nano">GPT-4.1 nano</option>
-                                        <option value="gpt-4.1-mini">GPT-4.1 mini</option>
-                                        <option value="gpt-4.1">GPT-4.1</option>
-                                        <option value="gpt-4o-mini">GPT-4o mini</option>
-                                        <option value="gpt-4o">GPT-4o</option>
+                                        <option value="gpt-6-sol">GPT-6 Sol</option>
                                     </select>
                                     <i class="fa-solid fa-chevron-down modal-nc-chevron" aria-hidden="true"></i>
                                 </div>
@@ -1718,6 +1723,17 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                             </label>
                         </div>
 
+                        <div class="mdl-switch-row" style="margin-top: 1rem;">
+                            <div class="mdl-switch-info">
+                                <strong>IA com a chave do cliente</strong>
+                                <span>O cliente cadastra a própria API key da OpenAI em Configurações e usa a IA sem limite de créditos. A sua chave não é usada por essas contas.</span>
+                            </div>
+                            <label class="mdl-switch">
+                                <input type="checkbox" id="criar-plano-ia-chave-cliente" onchange="aplicarChaveIaClientePlano('criar', this.checked)">
+                                <span class="mdl-switch-slider"></span>
+                            </label>
+                        </div>
+
                     </div>
                     <div class="modal-np-divider modal-np-divider--section" aria-hidden="true"></div>
                     <div class="modal-np-section">
@@ -1823,9 +1839,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <div class="modal-np-card-foot">
                                     <label class="modal-np-mini"><input type="checkbox" id="criar-plano-creditos-ilimitado" onchange="toggleUnlimited('criar-plano-creditos', this.checked)"> Ilimitado</label>
                                 </div>
+                                <p id="criar-plano-creditos-chave-cliente" class="personalizacao-help" style="margin-top: 0.35rem;" hidden>Sem limite: o cliente usa a própria chave de IA.</p>
                             </div>
                         </div>
-                        <div class="modal-np-creditos-extra">
+                        <div class="modal-np-creditos-extra" id="criar-plano-creditos-extra">
                             <div id="custo-creditos-criar" class="custo-creditos-tag"></div>
                             <div class="creditos-info-block" style="margin-top: 10px;">
                                 <span class="creditos-info-icon" aria-hidden="true">ℹ️</span>
@@ -1841,14 +1858,11 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                         <label class="form-label" style="font-size: 13px;">Modelo de IA</label>
                                         <select id="modelo-ia-criar">
                                             <option value="0.20">gpt-5-nano</option>
+                                            <option value="0.40">gpt-6-luna</option>
                                             <option value="1.00" :selected.attr="''">gpt-5-mini</option>
                                             <option value="5.00">gpt-5</option>
+                                            <option value="8.00">gpt-6-sol</option>
                                             <option value="60.00">gpt-5-pro</option>
-                                            <option value="0.31">gpt-4.1-nano</option>
-                                            <option value="1.22">gpt-4.1-mini</option>
-                                            <option value="6.12">gpt-4.1</option>
-                                            <option value="0.46">gpt-4o-mini</option>
-                                            <option value="7.65">gpt-4o</option>
                                         </select>
                                     </div>
                                     <div id="resultado-mensagens-criar" class="resultado-mensagens resultado-mensagens-destaque"></div>
@@ -1942,6 +1956,17 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                             </div>
                             <label class="mdl-switch">
                                 <input type="checkbox" id="editar-plano-liberar-email">
+                                <span class="mdl-switch-slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="mdl-switch-row" style="margin-top: 1rem;">
+                            <div class="mdl-switch-info">
+                                <strong>IA com a chave do cliente</strong>
+                                <span>O cliente cadastra a própria API key da OpenAI em Configurações e usa a IA sem limite de créditos. A sua chave não é usada por essas contas.</span>
+                            </div>
+                            <label class="mdl-switch">
+                                <input type="checkbox" id="editar-plano-ia-chave-cliente" onchange="aplicarChaveIaClientePlano('editar', this.checked)">
                                 <span class="mdl-switch-slider"></span>
                             </label>
                         </div>
@@ -2051,9 +2076,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <div class="modal-np-card-foot">
                                     <label class="modal-np-mini"><input type="checkbox" id="editar-plano-creditos-ilimitado" onchange="toggleUnlimited('editar-plano-creditos', this.checked)"> Ilimitado</label>
                                 </div>
+                                <p id="editar-plano-creditos-chave-cliente" class="personalizacao-help" style="margin-top: 0.35rem;" hidden>Sem limite: o cliente usa a própria chave de IA.</p>
                             </div>
                         </div>
-                        <div class="modal-np-creditos-extra">
+                        <div class="modal-np-creditos-extra" id="editar-plano-creditos-extra">
                             <div id="custo-creditos-editar" class="custo-creditos-tag"></div>
                             <div class="creditos-info-block" style="margin-top: 10px;">
                                 <span class="creditos-info-icon" aria-hidden="true">ℹ️</span>
@@ -2069,14 +2095,11 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                         <label class="form-label" style="font-size: 13px;">Modelo de IA</label>
                                         <select id="modelo-ia-editar">
                                             <option value="0.20">gpt-5-nano</option>
+                                            <option value="0.40">gpt-6-luna</option>
                                             <option value="1.00" :selected.attr="''">gpt-5-mini</option>
                                             <option value="5.00">gpt-5</option>
+                                            <option value="8.00">gpt-6-sol</option>
                                             <option value="60.00">gpt-5-pro</option>
-                                            <option value="0.31">gpt-4.1-nano</option>
-                                            <option value="1.22">gpt-4.1-mini</option>
-                                            <option value="6.12">gpt-4.1</option>
-                                            <option value="0.46">gpt-4o-mini</option>
-                                            <option value="7.65">gpt-4o</option>
                                         </select>
                                     </div>
                                     <div id="resultado-mensagens-editar" class="resultado-mensagens resultado-mensagens-destaque"></div>

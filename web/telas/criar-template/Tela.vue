@@ -50,23 +50,23 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
 
                 <aside class="meta-panel">
                     <div class="meta-section">
-                        <label for="conexaoSelect">Conexão WhatsApp</label>
+                        <label for="conexaoSelect" class="label-with-tip">Conexão WhatsApp<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Número da API Oficial (Meta) onde o template será criado. Cada template pertence a uma conexão e só pode ser usado nos disparos dela.">?</span></label>
                         <select id="conexaoSelect" required></select>
                     </div>
                     <div class="meta-section">
-                        <label for="templateName">Nome do modelo</label>
+                        <label for="templateName" class="label-with-tip">Nome do modelo<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Identificador interno do template na Meta. Use só letras minúsculas, números e _ (ex.: confirmacao_pedido). O cliente não vê esse nome.">?</span></label>
                         <input type="text" id="templateName" placeholder="confirmacao_pedido" autocomplete="off" required>
                         <span class="field-feedback" id="nameFeedback"></span>
                     </div>
                     <div class="meta-section">
-                        <label for="categorySelect">Categoria do modelo</label>
+                        <label for="categorySelect" class="label-with-tip">Categoria do modelo<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Marketing: promoções, ofertas, novidades. Utilidade: confirmações, atualizações de pedido ou conta. A Meta pode reclassificar se a categoria não combinar com o conteúdo, e o preço por mensagem muda conforme a categoria.">?</span></label>
                         <select id="categorySelect">
                             <option value="MARKETING">Marketing</option>
                             <option value="UTILITY">Utilidade</option>
                         </select>
                     </div>
                     <div class="meta-section">
-                        <label for="templateLanguage">Idiomas</label>
+                        <label for="templateLanguage" class="label-with-tip">Idiomas<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Idioma em que o texto do template está escrito. A Meta analisa o conteúdo nesse idioma.">?</span></label>
                         <div class="language-list">
                             <div class="language-chip" id="languageChip">Portuguese (BR)</div>
                             <select id="templateLanguage">
@@ -90,7 +90,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
 
                     <form class="editor-form" id="templateForm" onsubmit="return false;">
                         <div class="form-section">
-                            <div class="form-section-title">Cabeçalho</div>
+                            <div class="form-section-title label-with-tip">Cabeçalho<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Primeira linha da mensagem, em destaque. Pode ser um texto curto (até 60 caracteres e no máximo 1 variável) ou uma mídia: imagem, vídeo ou documento.">?</span></div>
                             <div class="form-section-desc">Opcional</div>
                             <div class="radio-group" style="margin-bottom:14px;" id="headerModeGroup">
                                 <label class="radio-pill"><input type="radio" name="headerMode" :value.attr="'none'" :checked.attr="''"> Sem cabeçalho</label>
@@ -99,7 +99,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                             </div>
                             <div id="headerMediaBlock" style="display:none;">
                                 <div class="form-group" style="margin-bottom:12px;">
-                                    <label>Tipo de mídia</label>
+                                    <label class="label-with-tip">Tipo de mídia<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="A mídia enviada aqui é o exemplo que a Meta usa na análise e também a mídia padrão dos disparos. Imagem: JPG/PNG até 5 MB. Vídeo: MP4 até 16 MB. Documento: PDF até 100 MB.">?</span></label>
                                     <div class="radio-group" id="headerMediaTypeGroup">
                                         <label class="radio-pill"><input type="radio" name="headerMediaType" :value.attr="'IMAGE'" :checked.attr="''"> Imagem</label>
                                         <label class="radio-pill"><input type="radio" name="headerMediaType" :value.attr="'VIDEO'"> Vídeo</label>
@@ -117,7 +117,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                             </div>
                             <div id="headerTextBlock" style="display:none;">
                                 <div class="form-group">
-                                    <label for="headerText">Texto do cabeçalho</label>
+                                    <label for="headerText" class="label-with-tip">Texto do cabeçalho<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Texto curto em negrito no topo da mensagem. Aceita no máximo 1 variável ({{1}}).">?</span></label>
                                     <div class="textarea-toolbar">
                                         <button type="button" class="btn-insert-var" onclick="inserirVariavel('headerText')">
                                             <span class="material-symbols-rounded" style="font-size:14px;">add</span> Inserir variável
@@ -130,14 +130,14 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                     </div>
                                 </div>
                                 <div id="headerVarsSection" class="vars-section" style="display:none;">
-                                    <div class="vars-section-title">Exemplos das variáveis do cabeçalho</div>
+                                    <div class="vars-section-title label-with-tip">Exemplos das variáveis do cabeçalho<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Para cada variável, informe um valor de exemplo (exigido pela Meta na análise) e o campo do contato que vai preencher a variável no disparo.">?</span></div>
                                     <div class="vars-grid" id="headerVarsGrid"></div>
                                 </div>
                             </div>
                         </div>
 
                         <div class="form-section">
-                            <div class="form-section-title">Mensagem</div>
+                            <div class="form-section-title label-with-tip">Mensagem<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Corpo da mensagem (até 1024 caracteres). Use variáveis {{1}}, {{2}}… para personalizar: no disparo, cada variável é trocada pelo campo do contato escolhido. As variáveis devem ser sequenciais e a mensagem não pode começar nem terminar com uma variável.">?</span></div>
                             <div class="form-section-desc">Obrigatório</div>
                             <div class="form-group">
                                 <div class="textarea-toolbar">
@@ -154,13 +154,13 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <span class="hint" style="margin-top:8px;display:block;" v-pre>Não pode começar ou terminar apenas com variável. Preencha exemplos abaixo quando usar {{n}}.</span>
                             </div>
                             <div id="bodyVarsSection" class="vars-section" style="display:none;">
-                                <div class="vars-section-title">Exemplos das variáveis (Meta) e vínculo com campos do contato</div>
+                                <div class="vars-section-title label-with-tip">Exemplos das variáveis (Meta) e vínculo com campos do contato<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Valor de exemplo: texto que a Meta vê na análise (ex.: Maria). Campo do contato: de onde vem o valor real no disparo (ex.: Nome). Os dois são obrigatórios para cada variável.">?</span></div>
                                 <div class="vars-grid" id="bodyVarsGrid"></div>
                             </div>
                         </div>
 
                         <div class="form-section">
-                            <div class="form-section-title">Rodapé</div>
+                            <div class="form-section-title label-with-tip">Rodapé<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Texto pequeno e cinza no fim da mensagem (até 60 caracteres), ex.: “Responda SAIR para não receber mais”. Não aceita variáveis.">?</span></div>
                             <div class="form-section-desc">Opcional</div>
                             <div class="form-group">
                                 <input type="text" id="footerText" placeholder="" maxlength="60">
@@ -173,7 +173,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                         </div>
 
                         <div class="form-section">
-                            <div class="form-section-title">Botões</div>
+                            <div class="form-section-title label-with-tip">Botões<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Respostas rápidas: até 3 botões que o cliente toca para responder. Ações: até 2 botões de link (URL) e 1 de ligação (telefone), no máximo 3 no total. Não dá para misturar os dois tipos.">?</span></div>
                             <div class="form-section-desc">Opcional</div>
                             <div class="radio-group" style="margin-bottom:14px;" id="buttonModeGroup">
                                 <label class="radio-pill"><input type="radio" name="buttonMode" :value.attr="'none'" :checked.attr="''"> Sem botões</label>
@@ -192,6 +192,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
 
                         <div class="form-actions">
                             <button type="button" class="btn btn-secondary" onclick="cancelarFormulario()">Cancelar</button>
+                            <button type="button" class="btn btn-primary" id="btnSalvarVinculos" style="display:none;" onclick="salvarVinculosTemplate()">Salvar vínculos</button>
                             <button type="submit" class="btn btn-primary" id="btnSubmit">
                                 <span id="btnSubmitText">Enviar para análise</span>
                             </button>

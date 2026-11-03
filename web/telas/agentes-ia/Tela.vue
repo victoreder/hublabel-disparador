@@ -186,13 +186,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <select id="modeloIASelect" class="wz-select" required>
                                     <option value="">Selecione</option>
                                     <option value="gpt-5-nano">GPT-5 nano</option>
+                                    <option value="gpt-6-luna">GPT-6 Luna</option>
                                     <option value="gpt-5-mini" :selected.attr="''">GPT-5 mini</option>
                                     <option value="gpt-5">GPT-5</option>
-                                    <option value="gpt-4.1-nano">GPT-4.1 nano</option>
-                                    <option value="gpt-4.1-mini">GPT-4.1 mini</option>
-                                    <option value="gpt-4.1">GPT-4.1</option>
-                                    <option value="gpt-4o-mini">GPT-4o mini</option>
-                                    <option value="gpt-4o">GPT-4o</option>
+                                    <option value="gpt-6-sol">GPT-6 Sol</option>
                                 </select>
                                 <i class="fa-solid fa-chevron-down wz-field-chevron" aria-hidden="true"></i>
                             </div>

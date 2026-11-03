@@ -310,6 +310,19 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             }
         }
 
+        // Plano com a chave de IA do cliente: sem limite de créditos (o campo fica travado).
+        function aplicarChaveIaClientePlano(prefixo, ativo) {
+            const input = document.getElementById(prefixo + '-plano-creditos');
+            const ilimitado = document.getElementById(prefixo + '-plano-creditos-ilimitado');
+            const aviso = document.getElementById(prefixo + '-plano-creditos-chave-cliente');
+            const extra = document.getElementById(prefixo + '-plano-creditos-extra');
+            if (aviso) aviso.hidden = !ativo;
+            if (extra) extra.hidden = ativo;
+            if (ilimitado) ilimitado.disabled = ativo;
+            if (input) input.disabled = ativo || (ilimitado && ilimitado.checked);
+        }
+        window.aplicarChaveIaClientePlano = aplicarChaveIaClientePlano;
+
         // Limpar e fechar modal Criar Plano
         function limparEFecharCriarPlanoModal() {
             document.getElementById('criar-plano-modal').style.display = 'none';
@@ -322,6 +335,9 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             if (liberarApiCriar) liberarApiCriar.checked = false;
             const liberarEmailCriar = document.getElementById('criar-plano-liberar-email');
             if (liberarEmailCriar) liberarEmailCriar.checked = false;
+            const iaChaveClienteCriar = document.getElementById('criar-plano-ia-chave-cliente');
+            if (iaChaveClienteCriar) iaChaveClienteCriar.checked = false;
+            aplicarChaveIaClientePlano('criar', false);
             const criarIds = ['criar-plano-conexoes', 'criar-plano-contatos', 'criar-plano-disparos', 'criar-plano-quadros-crm', 'criar-plano-agentes', 'criar-plano-creditos'];
             const criarDefaults = { 'criar-plano-conexoes': '1', 'criar-plano-contatos': '1000', 'criar-plano-disparos': '5000', 'criar-plano-quadros-crm': '1', 'criar-plano-agentes': '1', 'criar-plano-creditos': '1000' };
             criarIds.forEach(id => {
@@ -349,6 +365,9 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             if (liberarApiEdit) liberarApiEdit.checked = false;
             const liberarEmailEdit = document.getElementById('editar-plano-liberar-email');
             if (liberarEmailEdit) liberarEmailEdit.checked = false;
+            const iaChaveClienteEditar = document.getElementById('editar-plano-ia-chave-cliente');
+            if (iaChaveClienteEditar) iaChaveClienteEditar.checked = false;
+            aplicarChaveIaClientePlano('editar', false);
             document.getElementById('editar-plano-nome').value = '';
             document.getElementById('editar-plano-preco').value = '';
             document.getElementById('editar-plano-dias-validade').value = '30';
@@ -534,7 +553,8 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     menu_ocultar: dadosPlano.menu_ocultar || [],
                     apiNaoOficial: dadosPlano.apiNaoOficial === 'uazapi' ? 'uazapi' : 'evolution',
                     liberarApiOficial: dadosPlano.liberarApiOficial === true,
-                    liberarEmail: dadosPlano.liberarEmail === true
+                    liberarEmail: dadosPlano.liberarEmail === true,
+                    iaChaveCliente: dadosPlano.iaChaveCliente === true
                 }).eq('id', dadosPlano.id ?? dadosPlano.idPlano);
                 if (error) throw error;
                 await fetchPlanos();
@@ -2252,7 +2272,8 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     menu_ocultar: dadosPlano.menu_ocultar || [],
                     apiNaoOficial: dadosPlano.apiNaoOficial === 'uazapi' ? 'uazapi' : 'evolution',
                     liberarApiOficial: dadosPlano.liberarApiOficial === true,
-                    liberarEmail: dadosPlano.liberarEmail === true
+                    liberarEmail: dadosPlano.liberarEmail === true,
+                    iaChaveCliente: dadosPlano.iaChaveCliente === true
                 };
                 const { error } = await supabase.from('SAAS_Planos').insert(payload);
                 if (error) throw error;
@@ -3658,7 +3679,9 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             if (typeof mdlDefinirConteudoInstrucoesEditor === 'function') {
                 mdlDefinirConteudoInstrucoesEditor(cfg.instrucoes || '');
             }
-            if (cfg.modelo) set('mdlModeloIA', cfg.modelo);
+            // Modelos retirados da lista abrem já no substituto (mesmo mapa de src/inbound/agent/modelos.js)
+            const modelosRetirados = { 'gpt-4.1-nano': 'gpt-5-nano', 'gpt-4o-mini': 'gpt-6-luna', 'gpt-4.1-mini': 'gpt-5-mini', 'gpt-4.1': 'gpt-5', 'gpt-4o': 'gpt-5' };
+            if (cfg.modelo) set('mdlModeloIA', modelosRetirados[cfg.modelo] || cfg.modelo);
             const cri = cfg.criatividade != null ? cfg.criatividade : 0.7;
             set('mdlCriatividade', String(cri));
             const criVal = document.getElementById('mdlCriatividadeVal');
@@ -5285,7 +5308,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                         </span>
                         <span class="plan-meta-item">
                             <i class="fa-solid fa-bolt meta-icon" style="color:#f59e0b;"></i>
-                            ${formatValue(plano.qntCreditos || 0)} Créditos
+                            ${plano.iaChaveCliente === true ? 'IA com a chave do cliente' : `${formatValue(plano.qntCreditos || 0)} Créditos`}
                         </span>
                     </div>
                 `;
@@ -5558,6 +5581,8 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 if (liberarApiOficialEl) liberarApiOficialEl.checked = plano.liberarApiOficial === true;
                 const liberarEmailEl = document.getElementById('editar-plano-liberar-email');
                 if (liberarEmailEl) liberarEmailEl.checked = plano.liberarEmail === true;
+                const iaChaveClienteEl = document.getElementById('editar-plano-ia-chave-cliente');
+                if (iaChaveClienteEl) iaChaveClienteEl.checked = plano.iaChaveCliente === true;
                 
                 // Configurar conexoes
                 const conexoesIlimitado = plano.qntConexoes === 999999999999;
@@ -5617,6 +5642,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 } else {
                     document.getElementById('custo-creditos-editar').textContent = '';
                 }
+                aplicarChaveIaClientePlano('editar', plano.iaChaveCliente === true);
 
                 // Configurar menu_ocultar
                 const menuOcultar = Array.isArray(plano.menu_ocultar) ? plano.menu_ocultar : [];
@@ -7046,6 +7072,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 const quadrosCrmIlimitado = document.getElementById('criar-plano-quadros-crm-ilimitado').checked;
                 const agentesIlimitado = document.getElementById('criar-plano-agentes-ilimitado').checked;
                 const creditosIlimitado = document.getElementById('criar-plano-creditos-ilimitado').checked;
+                const iaChaveClienteCriar = document.getElementById('criar-plano-ia-chave-cliente')?.checked === true;
                 const usuariosIlimitado = document.getElementById('criar-plano-usuarios-ilimitado').checked;
 
                 const menuOcultar = [];
@@ -7068,11 +7095,13 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     qntUsuarios: usuariosIlimitado ? '999999999999' : usuariosInput.value,
                     qntQuadrosCrm: quadrosCrmIlimitado ? '999999999999' : quadrosCrmInput.value,
                     qntAgentes: agentesIlimitado ? '999999999999' : agentesInput.value,
-                    qntCreditos: creditosIlimitado ? '999999999999' : creditosInput.value,
+                    // Chave do cliente: sem limite de créditos.
+                    qntCreditos: iaChaveClienteCriar ? null : (creditosIlimitado ? '999999999999' : creditosInput.value),
                     menu_ocultar: menuOcultar,
                     apiNaoOficial: (document.getElementById('criar-plano-api-nao-oficial')?.value === 'uazapi') ? 'uazapi' : 'evolution',
                     liberarApiOficial: document.getElementById('criar-plano-liberar-api-oficial')?.checked === true,
-                    liberarEmail: document.getElementById('criar-plano-liberar-email')?.checked === true
+                    liberarEmail: document.getElementById('criar-plano-liberar-email')?.checked === true,
+                    iaChaveCliente: iaChaveClienteCriar
                 };
 
                 // Desabilitar botao durante requisição
@@ -7241,6 +7270,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 const quadrosCrmIlimitados = document.getElementById('editar-plano-quadros-crm-ilimitado').checked;
                 const agentesIlimitados = document.getElementById('editar-plano-agentes-ilimitado').checked;
                 const creditosIlimitados = document.getElementById('editar-plano-creditos-ilimitado').checked;
+                const iaChaveClienteEditar = document.getElementById('editar-plano-ia-chave-cliente')?.checked === true;
                 const usuariosIlimitados = document.getElementById('editar-plano-usuarios-ilimitado').checked;
                 
                 const qntConexoes = conexoesIlimitadas ? '999999999999' : parseInt(document.getElementById('editar-plano-conexoes').value);
@@ -7249,7 +7279,8 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 const qntUsuarios = usuariosIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-usuarios').value);
                 const qntQuadrosCrm = quadrosCrmIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-quadros-crm').value);
                 const qntAgentes = agentesIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-agentes').value);
-                const qntCreditos = creditosIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-creditos').value);
+                // Chave do cliente: sem limite de créditos.
+                const qntCreditos = iaChaveClienteEditar ? null : (creditosIlimitados ? '999999999999' : parseInt(document.getElementById('editar-plano-creditos').value));
 
                 // Permite preço 0, mas nao permite campo vazio ou NaN
                 if (!nome || precoInput === '' || isNaN(preco)) {
@@ -7291,7 +7322,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     return;
                 }
 
-                if (!creditosIlimitados && !document.getElementById('editar-plano-creditos').value) {
+                if (!iaChaveClienteEditar && !creditosIlimitados && !document.getElementById('editar-plano-creditos').value) {
                     showError('Por favor, preencha a quantidade de créditos');
                     return;
                 }
@@ -7321,7 +7352,8 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     menu_ocultar: menuOcultar,
                     apiNaoOficial: (document.getElementById('editar-plano-api-nao-oficial')?.value === 'uazapi') ? 'uazapi' : 'evolution',
                     liberarApiOficial: document.getElementById('editar-plano-liberar-api-oficial')?.checked === true,
-                    liberarEmail: document.getElementById('editar-plano-liberar-email')?.checked === true
+                    liberarEmail: document.getElementById('editar-plano-liberar-email')?.checked === true,
+                    iaChaveCliente: iaChaveClienteEditar
                 };
 
                 const botao = document.getElementById('salvar-editar-plano');

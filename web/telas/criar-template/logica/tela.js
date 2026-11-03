@@ -61,10 +61,13 @@ exporNoWindow({
     get validarNome() { return validarNome; }, set validarNome(v) { validarNome = v; },
     get textoComecaOuTerminaComVariavel() { return textoComecaOuTerminaComVariavel; }, set textoComecaOuTerminaComVariavel(v) { textoComecaOuTerminaComVariavel = v; },
     get coletarExemplos() { return coletarExemplos; }, set coletarExemplos(v) { coletarExemplos = v; },
-    get validarExemplosPreenchidos() { return validarExemplosPreenchidos; }, set validarExemplosPreenchidos(v) { validarExemplosPreenchidos = v; },
     get montarComponents() { return montarComponents; }, set montarComponents(v) { montarComponents = v; },
+    get initHelpTips() { return initHelpTips; }, set initHelpTips(v) { initHelpTips = v; },
+    get validarSequenciaVariaveis() { return validarSequenciaVariaveis; }, set validarSequenciaVariaveis(v) { validarSequenciaVariaveis = v; },
+    get validarVariaveis() { return validarVariaveis; }, set validarVariaveis(v) { validarVariaveis = v; },
     get validarFormulario() { return validarFormulario; }, set validarFormulario(v) { validarFormulario = v; },
     get exibirErroForm() { return exibirErroForm; }, set exibirErroForm(v) { exibirErroForm = v; },
+    get exibirErrosForm() { return exibirErrosForm; }, set exibirErrosForm(v) { exibirErrosForm = v; },
     get limparErroForm() { return limparErroForm; }, set limparErroForm(v) { limparErroForm = v; },
     get enviarTemplate() { return enviarTemplate; }, set enviarTemplate(v) { enviarTemplate = v; },
     get mostrarSucesso() { return mostrarSucesso; }, set mostrarSucesso(v) { mostrarSucesso = v; },
@@ -86,6 +89,9 @@ exporNoWindow({
     get preencherBotoesTemplate() { return preencherBotoesTemplate; }, set preencherBotoesTemplate(v) { preencherBotoesTemplate = v; },
     get preencherFormularioComTemplate() { return preencherFormularioComTemplate; }, set preencherFormularioComTemplate(v) { preencherFormularioComTemplate = v; },
     get aplicarModoVisualizacao() { return aplicarModoVisualizacao; }, set aplicarModoVisualizacao(v) { aplicarModoVisualizacao = v; },
+    get habilitarEdicaoVinculos() { return habilitarEdicaoVinculos; }, set habilitarEdicaoVinculos(v) { habilitarEdicaoVinculos = v; },
+    get marcarVinculosPendentes() { return marcarVinculosPendentes; }, set marcarVinculosPendentes(v) { marcarVinculosPendentes = v; },
+    get salvarVinculosTemplate() { return salvarVinculosTemplate; }, set salvarVinculosTemplate(v) { salvarVinculosTemplate = v; },
     get carregarTemplateVisualizacao() { return carregarTemplateVisualizacao; }, set carregarTemplateVisualizacao(v) { carregarTemplateVisualizacao = v; },
     get cancelarFormulario() { return cancelarFormulario; }, set cancelarFormulario(v) { cancelarFormulario = v; },
     get initMobileTabs() { return initMobileTabs; }, set initMobileTabs(v) { initMobileTabs = v; },
@@ -113,6 +119,7 @@ let headerMediaPublicUrl = null;
 let variaveisCamposCache = { body: {}, header: {} };
 let modoVisualizacao = false;
 let templateVisualizacaoId = null;
+let templateVisualizacaoRegistro = null;
 let _suppressLimparHeaderMidia = false;
 
 const VAR_REGEX = /\{\{(\d+)\}\}/g;
@@ -323,8 +330,8 @@ function renderVarExamples(containerId, texto, prefix) {
         var campoSel = (variaveisCamposCache[prefix] && variaveisCamposCache[prefix][n]) || '';
         return '<div class="var-example-row">' +
             '<label class="var-example-label" for="var-' + prefix + '-' + n + '">Variável ' + tokenVariavel(n) + '</label>' +
-            '<input type="text" id="var-' + prefix + '-' + n + '" class="var-example" data-prefix="' + prefix + '" data-index="' + n + '" placeholder="Valor de exemplo (Meta)" value="' + val + '">' +
-            '<label class="var-campo-label" for="campo-' + prefix + '-' + n + '">Campo do contato</label>' +
+            '<input type="text" id="var-' + prefix + '-' + n + '" class="var-example" data-prefix="' + prefix + '" data-index="' + n + '" placeholder="Valor de exemplo (Meta) *" value="' + val + '">' +
+            '<label class="var-campo-label" for="campo-' + prefix + '-' + n + '">Campo do contato *</label>' +
             '<select id="campo-' + prefix + '-' + n + '" class="var-campo-select" data-prefix="' + prefix + '" data-index="' + n + '">' +
             buildCampoSelectOptions(campoSel) +
             '</select></div>';
@@ -880,8 +887,8 @@ function criarBotaoItem() {
         div.dataset.btnType = 'QUICK_REPLY';
         div.innerHTML =
             '<div class="button-item-header"><span>Resposta rápida ' + id + '</span><button type="button" class="btn-remove" onclick="removerBotao(' + id + ')">Remover</button></div>' +
-            '<div class="form-group"><label>Texto do botão</label><input type="text" class="btn-text-input" maxlength="25" placeholder="Sim" oninput="atualizarPreview()"></div>' +
-            '<div class="form-group"><label>Payload (valor enviado ao clicar)</label><input type="text" class="btn-payload-input" maxlength="128" placeholder="quero_saber_mais"></div>';
+            '<div class="form-group"><label class="label-with-tip">Texto do botão<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="O que aparece no botão (até 25 caracteres). Os botões não podem ter textos repetidos.">?</span></label><input type="text" class="btn-text-input" maxlength="25" placeholder="Sim" oninput="atualizarPreview()"></div>' +
+            '<div class="form-group"><label class="label-with-tip">Payload (valor enviado ao clicar)<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Valor interno recebido quando o cliente toca no botão, usado para identificar a resposta em automações (ex.: quero_saber_mais). Opcional.">?</span></label><input type="text" class="btn-payload-input" maxlength="128" placeholder="quero_saber_mais"></div>';
     } else {
         var c = contarBotoesDetalhado();
         var defaultType = c.url < 2 ? 'URL' : 'PHONE_NUMBER';
@@ -889,16 +896,16 @@ function criarBotaoItem() {
         div.innerHTML =
             '<div class="button-item-header"><span>Botão de ação ' + id + '</span><button type="button" class="btn-remove" onclick="removerBotao(' + id + ')">Remover</button></div>' +
             '<div class="form-row">' +
-            '<div class="form-group"><label>Tipo</label>' +
+            '<div class="form-group"><label class="label-with-tip">Tipo<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="URL: abre um link. Telefone: liga para o número informado.">?</span></label>' +
             '<select class="btn-type-select" onchange="onButtonTypeChange(' + id + ');atualizarLimiteBotoes();atualizarPreview();">' +
             '<option value="URL"' + (defaultType === 'URL' ? ' selected' : '') + '>URL</option>' +
             '<option value="PHONE_NUMBER"' + (defaultType === 'PHONE_NUMBER' ? ' selected' : '') + '>Telefone</option>' +
             '</select></div>' +
-            '<div class="form-group"><label>Texto do botão</label><input type="text" class="btn-text-input" maxlength="25" placeholder="Ver site" oninput="atualizarPreview()"></div>' +
+            '<div class="form-group"><label class="label-with-tip">Texto do botão<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="O que aparece no botão (até 25 caracteres). Os botões não podem ter textos repetidos.">?</span></label><input type="text" class="btn-text-input" maxlength="25" placeholder="Ver site" oninput="atualizarPreview()"></div>' +
             '</div>' +
-            '<div class="form-group btn-extra-field"><label class="btn-extra-label">' + (defaultType === 'URL' ? 'URL' : 'Telefone (com DDI)') + '</label>' +
+            '<div class="form-group btn-extra-field"><label class="label-with-tip"><span class="btn-extra-label">' + (defaultType === 'URL' ? 'URL' : 'Telefone (com DDI)') + '</span><span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="URL: endereço começando com https://. Para link dinâmico, coloque 1 variável no final (ex.: https://site.com/pedido/&#123;&#123;1&#125;&#125;) e escolha o campo do contato. Telefone: número com DDI, ex.: +5511999999999.">?</span></label>' +
             '<input type="text" class="btn-extra-input" placeholder="' + (defaultType === 'URL' ? 'https://exemplo.com/' + tokenVariavel(1) : '+5511999999999') + '" oninput="atualizarBtnCampoSelect(' + id + ')"></div>' +
-            '<div class="form-group btn-campo-wrap" id="btnCampoWrap' + id + '" style="display:none;"><label>Campo do contato (parte dinâmica da URL)</label>' +
+            '<div class="form-group btn-campo-wrap" id="btnCampoWrap' + id + '" style="display:none;"><label class="label-with-tip">Campo do contato (parte dinâmica da URL)<span class="help-tip" tabindex="0" role="button" aria-label="Ajuda" data-tip="Campo do contato que substitui a variável da URL em cada disparo. Obrigatório quando a URL tem variável.">?</span></label>' +
             '<select class="btn-campo-select">' + buildCampoSelectOptions('') + '</select></div>';
     }
     document.getElementById('buttonsList').appendChild(div);
@@ -961,16 +968,6 @@ function coletarExemplos(prefix) {
         setStoredExample(prefix, idx, input.value.trim());
     });
     return valores;
-}
-
-function validarExemplosPreenchidos(texto, prefix, label) {
-    const indices = extrairIndicesVariaveis(texto);
-    const exemplos = coletarExemplos(prefix);
-    const faltando = indices.filter(function (n) { return !exemplos[n]; });
-    if (faltando.length) {
-        return label + ': preencha exemplo para variável(is) ' + faltando.map(function (n) { return tokenVariavel(n); }).join(', ');
-    }
-    return null;
 }
 
 function montarComponents() {
@@ -1043,65 +1040,212 @@ function montarComponents() {
     return components;
 }
 
+function initHelpTips() {
+    var bubble = document.createElement('div');
+    bubble.id = 'helpTipBubble';
+    bubble.setAttribute('role', 'tooltip');
+    document.body.appendChild(bubble);
+    var ativo = null;
+    function mostrar(el) {
+        ativo = el;
+        bubble.textContent = el.dataset.tip || '';
+        bubble.classList.add('show');
+        var r = el.getBoundingClientRect();
+        var b = bubble.getBoundingClientRect();
+        var left = Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), window.innerWidth - b.width - 8);
+        var top = r.top - b.height - 8;
+        if (top < 8) top = r.bottom + 8;
+        bubble.style.left = left + 'px';
+        bubble.style.top = top + 'px';
+    }
+    function esconder() {
+        ativo = null;
+        bubble.classList.remove('show');
+    }
+    document.addEventListener('mouseover', function (e) {
+        var el = e.target.closest && e.target.closest('.help-tip');
+        if (el) mostrar(el);
+    });
+    document.addEventListener('mouseout', function (e) {
+        var el = e.target.closest && e.target.closest('.help-tip');
+        if (el && el === ativo && document.activeElement !== el) esconder();
+    });
+    document.addEventListener('focusin', function (e) {
+        if (e.target.classList && e.target.classList.contains('help-tip')) mostrar(e.target);
+    });
+    document.addEventListener('focusout', function (e) {
+        if (e.target === ativo) esconder();
+    });
+    // Toque no ? (mobile) não deve marcar o radio/abrir o select do label
+    document.addEventListener('click', function (e) {
+        var el = e.target.closest && e.target.closest('.help-tip');
+        if (!el) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (ativo === el && bubble.classList.contains('show')) esconder();
+        else { el.focus(); mostrar(el); }
+    }, true);
+    window.addEventListener('scroll', function () { if (ativo) mostrar(ativo); }, true);
+}
+
+function validarSequenciaVariaveis(texto, label) {
+    var indices = extrairIndicesVariaveis(texto);
+    for (var i = 0; i < indices.length; i++) {
+        if (indices[i] !== i + 1) {
+            return label + ': as variáveis devem ser sequenciais a partir de ' + tokenVariavel(1) +
+                ' (encontrado ' + indices.map(tokenVariavel).join(', ') + ')';
+        }
+    }
+    return null;
+}
+
+function validarVariaveis(texto, prefix, label, erros, marcar) {
+    var errSeq = validarSequenciaVariaveis(texto, label);
+    if (errSeq) erros.push(errSeq);
+    extrairIndicesVariaveis(texto).forEach(function (n) {
+        var ex = document.getElementById('var-' + prefix + '-' + n);
+        var campo = document.getElementById('campo-' + prefix + '-' + n);
+        if (ex && !ex.value.trim()) {
+            erros.push(label + ': preencha o valor de exemplo da variável ' + tokenVariavel(n));
+            marcar(ex);
+        }
+        if (campo && !campo.value) {
+            erros.push(label + ': escolha o campo do contato da variável ' + tokenVariavel(n));
+            marcar(campo);
+        }
+    });
+}
+
 function validarFormulario() {
     const erros = [];
-    const conexaoId = document.getElementById('conexaoSelect').value;
-    if (!conexaoId) erros.push('Selecione uma conexão API Oficial');
+    const invalidos = [];
+    function marcar(el) {
+        if (!el) return;
+        el.classList.add('invalid');
+        invalidos.push(el);
+    }
+    document.querySelectorAll('#formPanel .invalid').forEach(function (el) {
+        if (el.id !== 'bodyText' && el.id !== 'footerText') el.classList.remove('invalid');
+    });
 
-    const name = document.getElementById('templateName').value.trim();
-    if (!name) erros.push('Informe o nome do template');
-    else if (!validarNome(name)) erros.push('Nome inválido: use apenas a-z, 0-9 e _ (sem espaços, acentos ou hífen)');
+    const conexaoId = document.getElementById('conexaoSelect').value;
+    if (!conexaoId) { erros.push('Selecione uma conexão API Oficial'); marcar(document.getElementById('conexaoSelect')); }
+
+    const nameEl = document.getElementById('templateName');
+    const name = nameEl.value.trim();
+    if (!name) { erros.push('Informe o nome do template'); marcar(nameEl); }
+    else if (!validarNome(name)) { erros.push('Nome inválido: use apenas a-z, 0-9 e _ (sem espaços, acentos ou hífen)'); marcar(nameEl); }
 
     const category = getCategory();
     if (!['MARKETING', 'UTILITY'].includes(category)) {
         erros.push('Categoria inválida');
     }
 
-    const bodyText = document.getElementById('bodyText').value.trim();
-    if (!bodyText) erros.push('O corpo da mensagem é obrigatório');
-    else if (textoComecaOuTerminaComVariavel(bodyText)) {
-        erros.push('O corpo não pode começar ou terminar apenas com variável');
-    }
-
     const headerMode = getHeaderMode();
     if (headerMode === 'text') {
-        const ht = document.getElementById('headerText').value.trim();
-        if (ht) {
-            const errH = validarExemplosPreenchidos(ht, 'header', 'Cabeçalho');
-            if (errH) erros.push(errH);
+        const htEl = document.getElementById('headerText');
+        const ht = htEl.value.trim();
+        if (!ht) {
+            erros.push('Cabeçalho: digite o texto ou escolha "Sem cabeçalho"');
+            marcar(htEl);
+        } else {
+            if (extrairIndicesVariaveis(ht).length > 1) {
+                erros.push('Cabeçalho: use no máximo 1 variável');
+                marcar(htEl);
+            }
+            validarVariaveis(ht, 'header', 'Cabeçalho', erros, marcar);
         }
     } else if (headerMode === 'media') {
         if (headerMediaUploading) erros.push('Aguarde o envio da mídia terminar');
-        else if (!headerMediaPublicUrl) erros.push('Envie uma mídia para o cabeçalho');
+        else if (!headerMediaPublicUrl) {
+            erros.push('Cabeçalho: envie a mídia (imagem, vídeo ou documento) ou escolha "Sem cabeçalho"');
+            marcar(document.getElementById('mediaUploadBox'));
+        }
     }
 
-    const errB = validarExemplosPreenchidos(bodyText, 'body', 'Corpo');
-    if (errB) erros.push(errB);
+    const bodyEl = document.getElementById('bodyText');
+    const bodyText = bodyEl.value.trim();
+    if (!bodyText) { erros.push('O corpo da mensagem é obrigatório'); marcar(bodyEl); }
+    else {
+        if (textoComecaOuTerminaComVariavel(bodyText)) {
+            erros.push('O corpo não pode começar ou terminar com variável');
+            marcar(bodyEl);
+        }
+        validarVariaveis(bodyText, 'body', 'Mensagem', erros, marcar);
+    }
 
-    const footer = document.getElementById('footerText').value.trim();
+    const footerEl = document.getElementById('footerText');
+    const footer = footerEl.value.trim();
     if (footer && /\{\{\d+\}\}/.test(footer)) {
         erros.push('O rodapé não pode conter variáveis');
+        marcar(footerEl);
     }
 
     var btnMode = getButtonMode();
     var c = contarBotoesDetalhado();
+    var totalItens = document.querySelectorAll('.button-item').length;
     if (btnMode === 'quick_reply') {
-        if (c.quick < 1) erros.push('Adicione de 1 a 3 botões de resposta rápida');
+        if (totalItens < 1) erros.push('Botões: adicione pelo menos 1 resposta rápida ou escolha "Sem botões"');
         if (c.quick > 3) erros.push('Máximo de 3 botões de resposta rápida');
     } else if (btnMode === 'action') {
+        if (totalItens < 1) erros.push('Botões: adicione pelo menos 1 botão de ação ou escolha "Sem botões"');
         if (c.url > 2) erros.push('Máximo de 2 botões URL');
         if (c.phone > 1) erros.push('Máximo de 1 botão de telefone');
         if (c.total > 3) erros.push('Máximo de 3 botões de ação no total');
     }
 
+    var textosBotoes = {};
     document.querySelectorAll('.button-item').forEach(function (item, i) {
         const type = getTipoBotaoItem(item);
-        const text = item.querySelector('.btn-text-input').value.trim();
-        const extra = item.querySelector('.btn-extra-input')?.value?.trim();
-        if (!text) erros.push('Botão ' + (i + 1) + ': informe o texto');
-        if (type === 'URL' && !extra) erros.push('Botão ' + (i + 1) + ': informe a URL');
-        if (type === 'PHONE_NUMBER' && !extra) erros.push('Botão ' + (i + 1) + ': informe o telefone');
+        const textEl = item.querySelector('.btn-text-input');
+        const extraEl = item.querySelector('.btn-extra-input');
+        const text = textEl.value.trim();
+        const extra = extraEl ? extraEl.value.trim() : '';
+        const rotulo = 'Botão ' + (i + 1);
+        if (!text) { erros.push(rotulo + ': informe o texto'); marcar(textEl); }
+        else {
+            var chave = text.toLowerCase();
+            if (textosBotoes[chave]) { erros.push(rotulo + ': já existe outro botão com o texto "' + text + '"'); marcar(textEl); }
+            textosBotoes[chave] = true;
+        }
+        if (type === 'URL') {
+            if (!extra) { erros.push(rotulo + ': informe a URL'); marcar(extraEl); return; }
+            if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(extra)) {
+                erros.push(rotulo + ': a URL deve começar com https:// e ser um endereço válido');
+                marcar(extraEl);
+            }
+            var urlVars = extrairIndicesVariaveis(extra);
+            var qtdVars = (extra.match(/\{\{\d+\}\}/g) || []).length;
+            if (qtdVars > 1 || (urlVars.length && urlVars[0] !== 1)) {
+                erros.push(rotulo + ': a URL aceita só 1 variável, ' + tokenVariavel(1));
+                marcar(extraEl);
+            } else if (qtdVars === 1 && !/\{\{1\}\}$/.test(extra)) {
+                erros.push(rotulo + ': a variável deve ficar no final da URL');
+                marcar(extraEl);
+            }
+            if (qtdVars) {
+                var campoSel = item.querySelector('.btn-campo-select');
+                if (campoSel && !campoSel.value) {
+                    erros.push(rotulo + ': escolha o campo do contato da parte dinâmica da URL');
+                    marcar(campoSel);
+                }
+            }
+        } else if (type === 'PHONE_NUMBER') {
+            if (!extra) { erros.push(rotulo + ': informe o telefone'); marcar(extraEl); }
+            else if (!/^\+\d{8,15}$/.test(extra.replace(/[\s()-]/g, ''))) {
+                erros.push(rotulo + ': telefone inválido, use DDI + DDD + número (ex.: +5511999999999)');
+                marcar(extraEl);
+            }
+        }
     });
+
+    if (invalidos.length) {
+        var primeiro = invalidos[0];
+        var tabForm = document.querySelector('.mobile-tab[data-tab="form"]');
+        if (tabForm && tabForm.offsetParent && !tabForm.classList.contains('active')) tabForm.click();
+        primeiro.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (primeiro.focus && primeiro.tagName !== 'DIV') primeiro.focus({ preventScroll: true });
+    }
 
     return erros;
 }
@@ -1109,6 +1253,22 @@ function validarFormulario() {
 function exibirErroForm(msg) {
     const el = document.getElementById('formError');
     el.textContent = msg;
+    el.style.display = 'block';
+}
+function exibirErrosForm(erros) {
+    const el = document.getElementById('formError');
+    el.innerHTML = '';
+    var titulo = document.createElement('strong');
+    titulo.textContent = 'Corrija antes de enviar:';
+    var ul = document.createElement('ul');
+    ul.className = 'form-error-list';
+    erros.forEach(function (e) {
+        var li = document.createElement('li');
+        li.textContent = e;
+        ul.appendChild(li);
+    });
+    el.appendChild(titulo);
+    el.appendChild(ul);
     el.style.display = 'block';
 }
 function limparErroForm() {
@@ -1122,8 +1282,8 @@ async function enviarTemplate() {
     limparErroForm();
     const erros = validarFormulario();
     if (erros.length) {
-        exibirErroForm(erros.join('. '));
-        erros.forEach(function (e) { showToast(e, 'error'); });
+        exibirErrosForm(erros);
+        showToast(erros.length === 1 ? erros[0] : 'Faltam ' + erros.length + ' itens para corrigir no template', 'error');
         return;
     }
 
@@ -1613,6 +1773,91 @@ function aplicarModoVisualizacao(status) {
     }
 }
 
+/**
+ * O conteúdo do template já aprovado não muda, mas os vínculos das variáveis com os
+ * campos do contato (e a mídia do cabeçalho usada no envio) são do sistema e podem ser editados.
+ */
+function habilitarEdicaoVinculos() {
+    var componentsList = normalizarRegistroTemplateView(templateVisualizacaoRegistro).componentsList;
+    if (!componentsList.length) return;
+    document.body.classList.add('vinculos-editaveis');
+    document.querySelectorAll('.var-campo-select, .btn-campo-select, #headerMediaFile').forEach(function (el) {
+        el.disabled = false;
+    });
+    var mediaBox = document.getElementById('mediaUploadBox');
+    if (mediaBox) {
+        mediaBox.onclick = function () { document.getElementById('headerMediaFile').click(); };
+    }
+    var banner = document.getElementById('viewOnlyBanner');
+    if (banner) {
+        banner.textContent = 'Modo visualização — o conteúdo do template não pode ser editado, mas você pode vincular as variáveis aos campos do contato e trocar a mídia do cabeçalho.';
+    }
+    var btn = document.getElementById('btnSalvarVinculos');
+    if (btn) btn.style.display = '';
+    document.querySelectorAll('.var-campo-select, .btn-campo-select').forEach(function (sel) {
+        sel.addEventListener('change', marcarVinculosPendentes);
+    });
+    var pendentes = marcarVinculosPendentes();
+    if (pendentes.length) {
+        showToast('Vincule as variáveis destacadas aos campos do contato e clique em "Salvar vínculos".', 'error');
+        pendentes[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+}
+
+/** Destaca os selects de variável sem campo; devolve a lista deles. */
+function marcarVinculosPendentes() {
+    var pendentes = [];
+    document.querySelectorAll('.var-campo-select').forEach(function (sel) {
+        var falta = !sel.value;
+        sel.classList.toggle('pendente', falta);
+        if (falta) pendentes.push(sel);
+    });
+    document.querySelectorAll('.button-item').forEach(function (item) {
+        var sel = item.querySelector('.btn-campo-select');
+        if (!sel) return;
+        var extra = item.querySelector('.btn-extra-input')?.value || '';
+        var falta = getTipoBotaoItem(item) === 'URL' && /\{\{\d+\}\}/.test(extra) && !sel.value;
+        sel.classList.toggle('pendente', falta);
+        if (falta) pendentes.push(sel);
+    });
+    return pendentes;
+}
+
+async function salvarVinculosTemplate() {
+    var tpl = templateVisualizacaoRegistro;
+    var btn = document.getElementById('btnSalvarVinculos');
+    if (!tpl || !window.supabase || headerMediaUploading) return;
+    var norm = normalizarRegistroTemplateView(tpl);
+    var variaveisCampos = coletarVariaveisCampos();
+    if (!variaveisCampos.headerMidia && norm.variaveisCampos.headerMidia) {
+        variaveisCampos.headerMidia = norm.variaveisCampos.headerMidia;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
+    try {
+        // Grava nos dois lugares que o envio lê (blob em componentes e coluna variaveisCampos).
+        var res = await window.supabase
+            .from('SAAS_Templates_Meta')
+            .update({
+                componentes: { componentes: norm.componentsList, variaveisCampos: variaveisCampos },
+                variaveisCampos: variaveisCampos
+            })
+            .eq('id', tpl.id);
+        if (res.error) throw res.error;
+        templateVisualizacaoRegistro = Object.assign({}, tpl, {
+            componentes: { componentes: norm.componentsList, variaveisCampos: variaveisCampos },
+            variaveisCampos: variaveisCampos
+        });
+        var pendentes = marcarVinculosPendentes();
+        showToast(pendentes.length
+            ? 'Vínculos salvos, mas ainda há variáveis sem campo.'
+            : 'Vínculos salvos. O template já pode ser enviado.', pendentes.length ? 'error' : 'success');
+    } catch (err) {
+        showToast('Erro ao salvar vínculos: ' + (err.message || 'tente novamente'), 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Salvar vínculos'; }
+    }
+}
+
 async function carregarTemplateVisualizacao(templateId, contaId) {
     if (!window.supabase) throw new Error('Supabase indisponível');
     var tid = parseInt(templateId, 10);
@@ -1665,8 +1910,10 @@ async function carregarTemplateVisualizacao(templateId, contaId) {
         }
     }
 
+    templateVisualizacaoRegistro = tplData;
     preencherFormularioComTemplate(tplData);
     aplicarModoVisualizacao(tplData.status);
+    habilitarEdicaoVinculos();
 
     if (!normalizarRegistroTemplateView(tplData).componentsList.length) {
         showToast('Conteúdo do template não encontrado no banco. Exibindo apenas metadados.', 'error');
@@ -1795,8 +2042,24 @@ function initEventos() {
     });
 
     document.addEventListener('input', function (e) {
-        if (e.target.classList.contains('var-example')) atualizarPreview();
+        if (e.target.classList.contains('var-example')) {
+            setStoredExample(e.target.dataset.prefix, parseInt(e.target.dataset.index, 10), e.target.value.trim());
+            e.target.classList.remove('invalid');
+            atualizarPreview();
+        }
+        if (e.target.classList.contains('invalid') && e.target.value.trim()) e.target.classList.remove('invalid');
     });
+
+    document.addEventListener('change', function (e) {
+        if (e.target.classList.contains('var-campo-select')) {
+            var pfx = e.target.dataset.prefix;
+            if (!variaveisCamposCache[pfx]) variaveisCamposCache[pfx] = {};
+            variaveisCamposCache[pfx][e.target.dataset.index] = e.target.value;
+        }
+        if (e.target.tagName === 'SELECT' && e.target.value) e.target.classList.remove('invalid');
+    });
+
+    initHelpTips();
 
     document.querySelectorAll('input[name="buttonMode"]').forEach(function (radio) {
         radio.addEventListener('change', onButtonModeChange);

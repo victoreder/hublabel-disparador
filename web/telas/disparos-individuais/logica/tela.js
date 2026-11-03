@@ -94,6 +94,7 @@ exporNoWindow({
     get validateForm() { return validateForm; }, set validateForm(v) { validateForm = v; },
     get updateValidationWarnings() { return updateValidationWarnings; }, set updateValidationWarnings(v) { updateValidationWarnings = v; },
     get handleSubmit() { return handleSubmit; }, set handleSubmit(v) { handleSubmit = v; },
+    get travarIntervaloMensagens() { return travarIntervaloMensagens; }, set travarIntervaloMensagens(v) { travarIntervaloMensagens = v; },
     get goToListas() { return goToListas; }, set goToListas(v) { goToListas = v; },
     get toggleScheduleInput() { return toggleScheduleInput; }, set toggleScheduleInput(v) { toggleScheduleInput = v; },
     get toggleTimeVariables() { return toggleTimeVariables; }, set toggleTimeVariables(v) { toggleTimeVariables = v; },
@@ -2534,7 +2535,7 @@ function estimateIndividualDispatchFinishDate() {
     const scheduleToggle = document.getElementById('scheduleToggle');
     const scheduleDateTime = document.getElementById('scheduleDateTime')?.value;
 
-    const imin = Math.max(1, intervalMin);
+    const imin = Math.max(5, intervalMin);
     const imax = Math.max(imin, intervalMax);
     const avgGapSec = (imin + imax) / 2;
 
@@ -2680,7 +2681,7 @@ function getDispatchDailyCapacityEstimate() {
 
     const intervalMin = parseInt(document.getElementById('intervalMin')?.value || '30', 10);
     const intervalMax = parseInt(document.getElementById('intervalMax')?.value || '60', 10);
-    const imin = Math.max(1, intervalMin);
+    const imin = Math.max(5, intervalMin);
     const imax = Math.max(imin, intervalMax);
     const avgGapSec = (imin + imax) / 2;
 
@@ -3027,6 +3028,15 @@ async function handleSubmit(e) {
     // Coleta configuracoes reais
     const intervalMin = parseInt(document.getElementById('intervalMin').value) || 30;
     const intervalMax = parseInt(document.getElementById('intervalMax').value) || 60;
+    if (intervalMin < 5 || intervalMax < intervalMin) {
+        showError(intervalMin < 5
+            ? 'O intervalo mínimo entre mensagens é de 5 segundos.'
+            : 'Intervalo inválido. O mínimo deve ser menor ou igual ao máximo.');
+        dispatchBtn.disabled = false;
+        dispatchBtn.classList.remove('loading');
+        btnTextEl.textContent = scheduleToggleEarly?.checked ? 'Agendar Disparo' : 'Iniciar Disparo';
+        return;
+    }
     const pauseAfterMessages = parseInt(document.getElementById('pauseAfterMessages').value) || 20;
     const pauseMinutes = parseInt(document.getElementById('pauseMinutes').value) || 10;
     const startTime = document.getElementById('startTime').value;
@@ -3141,6 +3151,20 @@ async function handleSubmit(e) {
 
 
 // Update stats when interval changes
+/** Intervalo entre mensagens: nenhum dos dois campos fica abaixo de 5s, e o máximo nunca abaixo do mínimo. */
+function travarIntervaloMensagens(minEl, maxEl) {
+    if (!minEl || !maxEl) return;
+    const ajustar = () => {
+        const min = Math.max(5, parseInt(minEl.value, 10) || 30);
+        const max = Math.max(min, parseInt(maxEl.value, 10) || 60);
+        if (minEl.value !== String(min)) minEl.value = String(min);
+        if (maxEl.value !== String(max)) maxEl.value = String(max);
+        minEl.dispatchEvent(new Event('input'));
+    };
+    minEl.addEventListener('change', ajustar);
+    maxEl.addEventListener('change', ajustar);
+}
+travarIntervaloMensagens(document.getElementById('intervalMin'), document.getElementById('intervalMax'));
 document.getElementById('intervalMin').addEventListener('input', updateStats);
 document.getElementById('intervalMax').addEventListener('input', updateStats);
 document.getElementById('pauseAfterMessages').addEventListener('input', updateStats);
@@ -3300,9 +3324,15 @@ function selectActiveConnections() {
 // }
 
 // Função para controlar o toggle de mensagens com IA
-function toggleAIMessages() {
+async function toggleAIMessages() {
     const toggle = document.getElementById('aiMessagesToggle');
     const aiSettingsContainer = document.getElementById('aiSettingsContainer');
+    // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+    if (toggle.checked && window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) {
+        toggle.checked = false;
+        aiSettingsContainer.style.display = 'none';
+        return;
+    }
     const isEnabled = toggle.checked;
     
     console.log(`🤖 IA para mensagens ${isEnabled ? 'ativada' : 'desativada'}`);
@@ -3323,6 +3353,8 @@ function isAIEnabled() {
 
 // Função para gerar mensagens com IA
 async function generateAIMessages() {
+    // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+    if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
     const variationsCount = document.getElementById('aiVariationsCount').value;
     const instructions = document.getElementById('aiInstructions').value;
     const button = document.querySelector('.generate-ai-btn');
@@ -3420,7 +3452,9 @@ async function generateAIMessages() {
         if (!response.ok) {
             const errorText = await response.text();
             console.error('❌ Erro na resposta:', errorText);
-            throw new Error(`Erro na requisição: ${response.status} - ${errorText}`);
+            let errorMsg = null;
+            try { errorMsg = JSON.parse(errorText).error; } catch (_) { /* texto simples */ }
+            throw new Error(errorMsg || `Erro na requisição: ${response.status} - ${errorText}`);
         }
         
         const result = await response.json();

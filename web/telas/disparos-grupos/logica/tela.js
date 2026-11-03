@@ -62,6 +62,7 @@ exporNoWindow({
     get updateStats() { return updateStats; }, set updateStats(v) { updateStats = v; },
     get showToast() { return showToast; }, set showToast(v) { showToast = v; },
     get showSuccess() { return showSuccess; }, set showSuccess(v) { showSuccess = v; },
+    get travarIntervaloMensagens() { return travarIntervaloMensagens; }, set travarIntervaloMensagens(v) { travarIntervaloMensagens = v; },
     get showError() { return showError; }, set showError(v) { showError = v; },
     get handleSubmit() { return handleSubmit; }, set handleSubmit(v) { handleSubmit = v; },
     get resetForm() { return resetForm; }, set resetForm(v) { resetForm = v; },
@@ -1133,7 +1134,7 @@ function estimateGrupoDispatchFinishDate() {
     const scheduleToggle = document.getElementById('scheduleToggle');
     const scheduleDateTime = document.getElementById('scheduleDateTime')?.value;
 
-    const imin = Math.max(1, intervalMin || 1);
+    const imin = Math.max(5, intervalMin || 5);
     const imax = Math.max(imin, intervalMax || imin);
     const avgGapSec = (imin + imax) / 2;
 
@@ -1929,6 +1930,20 @@ function showSuccess(message) {
     showToast(message, 'success');
 }
 
+/** Intervalo entre mensagens: nenhum dos dois campos fica abaixo de 5s, e o máximo nunca abaixo do mínimo. */
+function travarIntervaloMensagens(minEl, maxEl) {
+    if (!minEl || !maxEl) return;
+    const ajustar = () => {
+        const min = Math.max(5, parseInt(minEl.value, 10) || 30);
+        const max = Math.max(min, parseInt(maxEl.value, 10) || 60);
+        if (minEl.value !== String(min)) minEl.value = String(min);
+        if (maxEl.value !== String(max)) maxEl.value = String(max);
+        minEl.dispatchEvent(new Event('input'));
+    };
+    minEl.addEventListener('change', ajustar);
+    maxEl.addEventListener('change', ajustar);
+}
+
 function showError(message) {
     // Nao exibir toast se o status estiver bloqueado (ja foi redirecionado)
     if (statusBloqueado) {
@@ -1986,6 +2001,12 @@ async function handleSubmit(e) {
 
     if (!startTime || !endTime) {
         showError('Por favor, preencha o horário de envio.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
+
+    if (Number.isFinite(intervalMin) && intervalMin < 5) {
+        showError('O intervalo mínimo entre mensagens é de 5 segundos.');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
     }
@@ -2419,6 +2440,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (scheduleDateTime) scheduleDateTime.addEventListener('change', updateStats);
     if (intervalMin) intervalMin.addEventListener('input', updateStatsDebounced);
     if (intervalMax) intervalMax.addEventListener('input', updateStatsDebounced);
+    travarIntervaloMensagens(intervalMin, intervalMax);
     if (pauseAfterMessages) pauseAfterMessages.addEventListener('input', updateStatsDebounced);
     if (pauseMinutes) pauseMinutes.addEventListener('input', updateStatsDebounced);
     if (startTime) startTime.addEventListener('change', updateStats);
@@ -2432,9 +2454,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 // Função para controlar o toggle de mensagens com IA
-function toggleAIMessages() {
+async function toggleAIMessages() {
     const toggle = document.getElementById('aiMessagesToggle');
     const aiSettingsContainer = document.getElementById('aiSettingsContainer');
+    // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+    if (toggle.checked && window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) {
+        toggle.checked = false;
+        aiSettingsContainer.style.display = 'none';
+        return;
+    }
     const isEnabled = toggle.checked;
     
     console.log(`🤖 IA para mensagens ${isEnabled ? 'ativada' : 'desativada'}`);
@@ -2455,6 +2483,8 @@ function isAIEnabled() {
 
 // Função para gerar mensagens com IA para grupos
 async function generateAIMessagesForGroups() {
+    // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+    if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
     const variationsCount = document.getElementById('aiVariationsCount').value;
     const instructions = document.getElementById('aiInstructions').value;
     const button = document.querySelector('.generate-ai-btn');
@@ -2543,7 +2573,9 @@ async function generateAIMessagesForGroups() {
         if (!response.ok) {
             const errorText = await response.text();
             console.error('❌ Erro na resposta:', errorText);
-            throw new Error(`Erro na requisição: ${response.status} - ${errorText}`);
+            let errorMsg = null;
+            try { errorMsg = JSON.parse(errorText).error; } catch (_) { /* texto simples */ }
+            throw new Error(errorMsg || `Erro na requisição: ${response.status} - ${errorText}`);
         }
         
         const result = await response.json();

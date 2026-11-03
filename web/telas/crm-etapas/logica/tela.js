@@ -48,6 +48,9 @@ exporNoWindow({
     get crmEtapasFormatConexaoLabelForNota() { return crmEtapasFormatConexaoLabelForNota; }, set crmEtapasFormatConexaoLabelForNota(v) { crmEtapasFormatConexaoLabelForNota = v; },
     get crmEtapasIsApiOficial() { return crmEtapasIsApiOficial; }, set crmEtapasIsApiOficial(v) { crmEtapasIsApiOficial = v; },
     get crmEtapasIsUazapi() { return crmEtapasIsUazapi; }, set crmEtapasIsUazapi(v) { crmEtapasIsUazapi = v; },
+    get crmEtapasFlagConectado() { return crmEtapasFlagConectado; }, set crmEtapasFlagConectado(v) { crmEtapasFlagConectado = v; },
+    get crmEtapasStatusAberto() { return crmEtapasStatusAberto; }, set crmEtapasStatusAberto(v) { crmEtapasStatusAberto = v; },
+    get crmEtapasExtrairStatus() { return crmEtapasExtrairStatus; }, set crmEtapasExtrairStatus(v) { crmEtapasExtrairStatus = v; },
     get crmEtapasIsOpenState() { return crmEtapasIsOpenState; }, set crmEtapasIsOpenState(v) { crmEtapasIsOpenState = v; },
     get crmEtapasConexaoEstaConectada() { return crmEtapasConexaoEstaConectada; }, set crmEtapasConexaoEstaConectada(v) { crmEtapasConexaoEstaConectada = v; },
     get crmEtapasFiltrarConversasConectadas() { return crmEtapasFiltrarConversasConectadas; }, set crmEtapasFiltrarConversasConectadas(v) { crmEtapasFiltrarConversasConectadas = v; },
@@ -1202,18 +1205,41 @@ function crmEtapasIsUazapi(cx) {
     return String(cx.instanceName || '').toLowerCase().indexOf('uazapi-') === 0;
 }
 
+function crmEtapasFlagConectado(v) {
+    return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+function crmEtapasStatusAberto(status) {
+    const s = String(status || '').toLowerCase();
+    return s === 'open' || s === 'connected' || s === 'online' || s === 'authenticated' || s === 'inchat' || s === 'in_chat';
+}
+
+/** Status como texto. UazAPI devolve status como objeto ({ connected, loggedIn }) e instance.status como texto. */
+function crmEtapasExtrairStatus(payload) {
+    if (!payload || typeof payload !== 'object') return '';
+    if (crmEtapasFlagConectado(payload.connected) || crmEtapasFlagConectado(payload.loggedIn) || crmEtapasFlagConectado(payload.loggedin)) {
+        return 'connected';
+    }
+    const inst = payload.instance && typeof payload.instance === 'object' ? payload.instance : null;
+    if (inst && (crmEtapasFlagConectado(inst.connected) || crmEtapasFlagConectado(inst.loggedIn))) return 'connected';
+    let st = payload.status;
+    if (st && typeof st === 'object') {
+        if (crmEtapasFlagConectado(st.connected) || crmEtapasFlagConectado(st.loggedIn)) return 'connected';
+        st = st.state || st.status || '';
+    }
+    if (!st && inst) st = inst.state || inst.status || '';
+    if (st && typeof st === 'object') st = st.state || st.status || '';
+    if (!st) st = payload.state || payload.connection || payload.connectionState || '';
+    return typeof st === 'string' ? st : '';
+}
+
 function crmEtapasIsOpenState(statusData) {
     if (!statusData) return false;
     if (window.HubLabelApi && typeof window.HubLabelApi.isOpenState === 'function') {
         if (window.HubLabelApi.isOpenState(statusData)) return true;
     }
-    const state = String(
-        (statusData.instance && statusData.instance.state) ||
-        statusData.state || statusData.status || statusData.connectionState || ''
-    ).toLowerCase();
-    if (state === 'open' || state === 'connected' || state === 'online' || state === 'authenticated') return true;
-    const raw = statusData.raw || statusData;
-    return !!(raw && (raw.connected === true || raw.loggedIn === true || raw.loggedin === true));
+    if (crmEtapasStatusAberto(crmEtapasExtrairStatus(statusData))) return true;
+    return !!(statusData.raw && crmEtapasStatusAberto(crmEtapasExtrairStatus(statusData.raw)));
 }
 
 async function crmEtapasConexaoEstaConectada(cx) {
@@ -1248,8 +1274,7 @@ async function crmEtapasConexaoEstaConectada(cx) {
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) return false;
-            const status = String(data.status || (data.instance && data.instance.status) || data.state || '').toLowerCase();
-            return status === 'connected' || status === 'open' || status === 'online' || status === 'authenticated';
+            return crmEtapasIsOpenState(data);
         }
         const resp = await fetch('__HUB_EVOLUTION_URL__/instance/connectionState/' + encodeURIComponent(instanceName), {
             method: 'GET',
@@ -3033,7 +3058,9 @@ async function crmMiniChatSendTemplate(templateId) {
             })
         });
         if (!resp.ok) {
-            showToast('Erro ao enviar template. Tente novamente.', 'error');
+            let motivo = '';
+            try { motivo = (await resp.json()).error || ''; } catch (_) { /* corpo não-JSON */ }
+            showToast('Erro ao enviar template' + (motivo ? ': ' + motivo : '. Tente novamente.'), 'error');
             return;
         }
         await crmMiniChatTouchConversa(tpl.nome);

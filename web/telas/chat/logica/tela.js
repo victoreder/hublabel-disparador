@@ -2144,6 +2144,10 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
                                     Editar
                                 </button>
+                                <button type="button" class="contact-details-action-btn" id="contactDetailsPixelBtn" onclick="window.openPixelEventoModal()" title="Enviar evento para o pixel da Meta" hidden>
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                                    Pixel
+                                </button>
                             </div>
                             <div class="contact-details-section contact-details-section--after-actions">
                                 <h3 class="contact-details-section-heading">Conexao e atendimento</h3>
@@ -2247,6 +2251,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             updateChatHeaderNotaIndicator();
             void updateChatHeaderAtendentePill();
             void populateContactDetailsSidePanelExtras();
+            void atualizarBotaoPixelChat();
             setupContactDetailsNotaSaveVisibility();
 
             // Carregar metadados pesados do cabeçalho (etiquetas/CRM) em segundo plano
@@ -5810,6 +5815,43 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             return contatoId;
         }
 
+        /** Variáveis {{n}} sem campo do contato (coluna variaveisCampos ou blob em componentes). */
+        function listarVariaveisSemVinculoTemplateChat(templateData) {
+            const componentsList = parseTemplateComponentes(templateData);
+            const fontes = [
+                parseTemplateVariaveisCampos(templateData && templateData.variaveisCampos),
+                unwrapTemplateBlob(templateData && templateData.componentes).variaveisCampos || {}
+            ];
+            const vinculado = function (secao, idx) {
+                return fontes.some(function (vc) {
+                    const ref = vc && vc[secao] && typeof vc[secao] === 'object' ? vc[secao][idx] : null;
+                    return ref != null && String(ref).trim() !== '';
+                });
+            };
+            const indices = function (texto) {
+                return Array.from(String(texto || '').matchAll(/\{\{(\d+)\}\}/g)).map(function (m) { return m[1]; });
+            };
+            const faltando = [];
+            const body = getTemplateComponentByType(componentsList, 'BODY');
+            indices(body && body.text).forEach(function (i) { if (!vinculado('body', i)) faltando.push('{{' + i + '}}'); });
+            const header = getTemplateComponentByType(componentsList, 'HEADER');
+            if (header && String(header.format || 'TEXT').toUpperCase() === 'TEXT') {
+                indices(header.text).forEach(function (i) { if (!vinculado('header', i)) faltando.push('cabeçalho {{' + i + '}}'); });
+            }
+            const botoes = (getTemplateComponentByType(componentsList, 'BUTTONS') || {}).buttons || [];
+            botoes.forEach(function (b, idx) {
+                if (String(b && b.type || '').toUpperCase() !== 'URL' || !/\{\{\d+\}\}/.test(b.url || '')) return;
+                const temCampo = fontes.some(function (vc) {
+                    return (Array.isArray(vc && vc.buttons) ? vc.buttons : []).some(function (x) {
+                        const ref = x && (x.campoPadrao != null ? x.campoPadrao : (x.fieldId != null ? x.fieldId : (x.idCampo != null ? x.idCampo : x.campoId)));
+                        return Number(x && (x.index != null ? x.index : x.idx)) === idx && ref != null && String(ref).trim() !== '';
+                    });
+                });
+                if (!temCampo) faltando.push('botão "' + (b.text || idx + 1) + '"');
+            });
+            return faltando;
+        }
+
         async function sendChatTemplate() {
             if (!chatTemplateSelectedId) {
                 showToast('Selecione um template.', 'info');
@@ -5903,6 +5945,13 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     console.warn('reload template:', tplErr);
                 }
 
+                const semVinculo = listarVariaveisSemVinculoTemplateChat(templateForRender);
+                if (semVinculo.length) {
+                    showToast('O template "' + (template.nome || '') + '" tem variável sem campo vinculado (' + semVinculo.join(', ') +
+                        '). Vincule em Configurações > Templates API Oficial.', 'error');
+                    return;
+                }
+
                 const contaIdForTemplate = conversaData.contaId || userIdFromTable;
                 const previewText = await buildTemplateRenderedMessageText(templateForRender, contatoId, contaIdForTemplate);
                 const now = new Date().toISOString();
@@ -5939,14 +5988,16 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     templateId: template.id
                 };
 
-                const webhookRes = await fetch('__HUB_BACK_URL__/enviar-template', {
+                // Falha (ex.: erro da Meta) marca a bolha com "Falha no envio" e mostra o motivo.
+                const webhookRes = await acompanharEnvioChat([newMessage.id], () => fetch('__HUB_BACK_URL__/enviar-template', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(webhookBody)
-                });
+                }));
                 if (!webhookRes.ok) {
                     console.warn('Webhook enviar-template:', webhookRes.status);
-                    showToast('Erro ao enviar template. Tente novamente.', 'error');
+                    closeChatTemplateModal();
+                    void loadMessages(conversaIdNum);
                     return;
                 }
 
@@ -5985,11 +6036,11 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 mensagem: mensagem || ''
             };
             if (mensagemRespondida) body.mensagemRespondida = mensagemRespondida;
-            return fetch(AGENTE_WHATSAPP_WEBHOOK_URL, {
+            return acompanharEnvioChat([idMensagem], () => fetch(AGENTE_WHATSAPP_WEBHOOK_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body)
-            });
+            }));
         }
 
         function buildAgenteWhatsappMidiaForm({ idConexao, idMensagem, telefone, type, file, fileName, caption, idMensagem2 }) {
@@ -6006,8 +6057,142 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
         }
 
         function postAgenteWhatsappMidia(form) {
-            return fetch(AGENTE_WHATSAPP_WEBHOOK_URL, { method: 'POST', body: form });
+            const ids = [form.get('idMensagem'), form.get('idMensagem2')];
+            return acompanharEnvioChat(ids, () => fetch(AGENTE_WHATSAPP_WEBHOOK_URL, { method: 'POST', body: form }));
         }
+
+        /*
+         * Falha de envio visível para o atendente. O servidor já repete quedas transitórias da
+         * Evolution/UazAPI; se mesmo assim falhar (ou a mensagem ficar pendente por mais de
+         * ENVIO_PENDENTE_FALHA_MS), a bolha ganha borda vermelha e o botão "Reenviar".
+         */
+        const ENVIO_PENDENTE_FALHA_MS = 2 * 60 * 1000;
+        const ENVIO_FALHOU_SVG = '<svg viewBox="0 0 16 16" fill="currentColor" style="width: 16px; height: 16px;"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zm-.75 3.75v5.5h1.5v-5.5h-1.5zM8 10.75a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>';
+        /** idMensagem -> função que repete o request original (só nesta sessão da tela). */
+        const envioChatFalhou = new Map();
+
+        async function acompanharEnvioChat(ids, enviar) {
+            const idsValidos = ids.map((id) => (id == null ? '' : String(id))).filter((id) => /^\d+$/.test(id));
+            try {
+                const resp = await enviar();
+                if (resp.ok || resp.status === 409) {
+                    idsValidos.forEach(limparFalhaEnvioChat);
+                } else {
+                    let motivo = '';
+                    try { motivo = (await resp.clone().json()).error || ''; } catch (_) { /* corpo não-JSON */ }
+                    registrarFalhaEnvioChat(idsValidos, enviar, motivo || ('HTTP ' + resp.status));
+                }
+                return resp;
+            } catch (err) {
+                registrarFalhaEnvioChat(idsValidos, enviar, err && err.message);
+                throw err;
+            }
+        }
+
+        function registrarFalhaEnvioChat(ids, enviar, motivo) {
+            if (!ids.length) return;
+            ids.forEach((id) => envioChatFalhou.set(id, enviar));
+            aplicarFalhasEnvioChat();
+            showToast('Mensagem NÃO entregue ao WhatsApp' + (motivo ? ' (' + motivo + ')' : '') + '. Use "Reenviar" na mensagem.', 'error');
+        }
+
+        function limparFalhaEnvioChat(id) {
+            envioChatFalhou.delete(String(id));
+            document.querySelectorAll(`[data-message-id="${id}"], [data-real-message-id="${id}"]`).forEach((blk) => {
+                blk.classList.remove('envio-falhou');
+                blk.querySelectorAll('.message-envio-falhou, .message-status-icon.falhou').forEach((el) => el.remove());
+            });
+        }
+
+        function idMensagemDoBloco(blk) {
+            const id = blk.getAttribute('data-real-message-id') || blk.getAttribute('data-message-id') || '';
+            return /^\d+$/.test(id) ? id : null;
+        }
+
+        /** Converte o relógio das mensagens que falharam (ou pendentes há muito tempo) no aviso de falha. */
+        function aplicarFalhasEnvioChat() {
+            const messagesEl = document.getElementById('chatMessages');
+            if (!messagesEl) return;
+            const agora = Date.now();
+            messagesEl.querySelectorAll('.message.sent .message-status-icon.clock').forEach((icon) => {
+                const blk = icon.closest('.message.sent');
+                const id = blk && idMensagemDoBloco(blk);
+                if (!id || blk.getAttribute('data-message-apagada') === '1') return;
+                const criadoEm = Date.parse(blk.getAttribute('data-message-created-at') || '');
+                const falhou = envioChatFalhou.has(id) ||
+                    blk.getAttribute('data-message-meta-status') === 'failed' ||
+                    (Number.isFinite(criadoEm) && agora - criadoEm > ENVIO_PENDENTE_FALHA_MS);
+                if (!falhou) return;
+
+                const erroMeta = blk.getAttribute('data-message-meta-erro') || '';
+                icon.className = 'message-status-icon falhou';
+                icon.innerHTML = ENVIO_FALHOU_SVG;
+                icon.title = erroMeta ? 'Mensagem não enviada: ' + erroMeta : 'Mensagem não enviada';
+                blk.classList.add('envio-falhou');
+                const content = blk.querySelector('.message-content');
+                if (content && !content.querySelector('.message-envio-falhou')) {
+                    const aviso = document.createElement('div');
+                    aviso.className = 'message-envio-falhou';
+                    aviso.innerHTML = '<span>Falha no envio</span><button type="button">Reenviar</button>';
+                    if (erroMeta) aviso.querySelector('span').title = erroMeta;
+                    aviso.querySelector('button').addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        void reenviarMensagemFalhou(id, ev.currentTarget);
+                    });
+                    content.appendChild(aviso);
+                }
+            });
+        }
+
+        async function reenviarMensagemFalhou(id, btn) {
+            const botoes = Array.from(document.querySelectorAll(`[data-message-id="${id}"] .message-envio-falhou button, [data-real-message-id="${id}"] .message-envio-falhou button`));
+            if (btn && !botoes.includes(btn)) botoes.push(btn);
+            botoes.forEach((b) => { b.disabled = true; b.textContent = 'Reenviando...'; });
+            const restaurar = () => botoes.forEach((b) => { b.disabled = false; b.textContent = 'Reenviar'; });
+
+            try {
+                let enviar = envioChatFalhou.get(id);
+                if (!enviar) {
+                    // Depois de recarregar a tela: o servidor reenvia a partir do que está salvo no banco.
+                    const { data: row, error } = await supabase
+                        .from('SAAS_Mensagens')
+                        .select('conexaoId')
+                        .eq('id', Number(id))
+                        .maybeSingle();
+                    if (error || !row || !row.conexaoId) throw new Error('Mensagem não encontrada.');
+                    enviar = () => fetch(AGENTE_WHATSAPP_WEBHOOK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ acao: 'reenviarMensagem', idConexao: row.conexaoId, idMensagem: Number(id) })
+                    });
+                }
+                envioChatFalhou.delete(id);
+                const resp = await acompanharEnvioChat([id], enviar);
+                if (resp.ok) showToast('Mensagem reenviada.', 'success');
+                else if (resp.status === 409) showToast('Essa mensagem já tinha sido enviada.', 'info');
+                else restaurar();
+            } catch (err) {
+                restaurar();
+                if (!envioChatFalhou.has(id)) showToast('Não foi possível reenviar: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+            }
+        }
+
+        (function iniciarMonitorFalhasEnvioChat() {
+            let agendado = false;
+            const agendar = () => {
+                if (agendado) return;
+                agendado = true;
+                requestAnimationFrame(() => { agendado = false; aplicarFalhasEnvioChat(); });
+            };
+            const iniciar = () => {
+                const messagesEl = document.getElementById('chatMessages');
+                if (messagesEl) new MutationObserver(agendar).observe(messagesEl, { childList: true, subtree: true });
+                setInterval(agendar, 30000);
+                agendar();
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
+            else iniciar();
+        })();
 
         /**
          * Envia uma mensagem na conversa atual
@@ -7360,8 +7545,8 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     });
                     const response = await postAgenteWhatsappMidia(form);
                     if (!response.ok) {
+                        // O aviso (toast + "Reenviar" na bolha) vem de acompanharEnvioChat.
                         console.error('Erro ao enviar áudio:', response.statusText);
-                        showToast('Erro ao enviar áudio.', 'error');
                     } else {
                         console.log('✅ Texto e áudio enviados com sucesso');
                     }
@@ -7552,8 +7737,8 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 const response = await postAgenteWhatsappMidia(form);
 
                 if (!response.ok) {
+                    // O aviso (toast + "Reenviar" na bolha) vem de acompanharEnvioChat.
                     console.error('Erro ao enviar mídia:', response.statusText);
-                    showToast('Erro ao enviar arquivo.', 'error');
                     return;
                 }
 
@@ -10350,6 +10535,98 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
         window.closeContactDetailsCrmAddModal = closeContactDetailsCrmAddModal;
         window.onContactDetailsCrmAddQuadroChange = onContactDetailsCrmAddQuadroChange;
         window.saveContactDetailsCrmAddModal = saveContactDetailsCrmAddModal;
+
+        // Pixel da Meta: o botão só aparece quando a conta tem pixel ativo (Configurações > Pixel).
+        const PIXEL_EVENTO_NOMES = {
+            Purchase: 'Compra (Purchase)', Lead: 'Lead', CompleteRegistration: 'Cadastro concluído',
+            Contact: 'Contato', Schedule: 'Agendamento', SubmitApplication: 'Envio de formulário',
+            InitiateCheckout: 'Início de checkout', AddPaymentInfo: 'Dados de pagamento', AddToCart: 'Adicionar ao carrinho',
+            AddToWishlist: 'Lista de desejos', ViewContent: 'Visualização de conteúdo', Subscribe: 'Assinatura',
+            StartTrial: 'Início de teste', Search: 'Pesquisa', CustomizeProduct: 'Personalizar produto',
+            Donate: 'Doação', FindLocation: 'Encontrar localização'
+        };
+        let pixelChatStatusPromise = null;
+
+        function obterStatusPixelChat() {
+            if (!pixelChatStatusPromise) {
+                pixelChatStatusPromise = fetch('__HUB_BACK_URL__/pixel-meta/status', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: '{}'
+                })
+                    .then(r => r.ok ? r.json() : null)
+                    .catch(() => null)
+                    .then(info => {
+                        // Falhou: tenta de novo na próxima abertura de conversa.
+                        if (!info) pixelChatStatusPromise = null;
+                        return info;
+                    });
+            }
+            return pixelChatStatusPromise;
+        }
+
+        async function atualizarBotaoPixelChat() {
+            const info = await obterStatusPixelChat();
+            const btn = document.getElementById('contactDetailsPixelBtn');
+            if (btn) btn.hidden = !(info && info.configurado);
+        }
+
+        async function openPixelEventoModal() {
+            const overlay = document.getElementById('pixelEventoModalOverlay');
+            const select = document.getElementById('pixelEventoSelect');
+            const valorInput = document.getElementById('pixelEventoValorInput');
+            const hint = document.getElementById('pixelEventoContatoHint');
+            if (!overlay || !select || !currentConversationId) return;
+            const info = await obterStatusPixelChat();
+            if (!info || !info.configurado) {
+                showToast('Pixel da Meta não configurado. Cadastre em Configurações > Pixel.', 'error');
+                return;
+            }
+            const eventos = Array.isArray(info.eventos) && info.eventos.length ? info.eventos : ['Purchase', 'Lead'];
+            select.innerHTML = eventos.map(ev => '<option value="' + escapeHtml(ev) + '">' + escapeHtml(PIXEL_EVENTO_NOMES[ev] || ev) + '</option>').join('');
+            if (valorInput) valorInput.value = '';
+            if (hint) {
+                const header = document.querySelector('.chat-header-name, .chat-contact-name');
+                hint.textContent = (header && header.textContent.trim()) || currentConversationPhone || 'Contato';
+            }
+            overlay.classList.add('show');
+        }
+
+        function closePixelEventoModal() {
+            const overlay = document.getElementById('pixelEventoModalOverlay');
+            if (overlay) overlay.classList.remove('show');
+        }
+
+        async function enviarPixelEventoModal() {
+            const select = document.getElementById('pixelEventoSelect');
+            const valorInput = document.getElementById('pixelEventoValorInput');
+            const btn = document.getElementById('pixelEventoEnviarBtn');
+            if (!select || !currentConversationId) return;
+            const evento = select.value;
+            const valor = (valorInput && valorInput.value || '').trim();
+            const textoOriginal = btn ? btn.textContent : '';
+            try {
+                if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+                const res = await fetch('__HUB_BACK_URL__/pixel-meta/enviar-evento', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ conversaId: currentConversationId, evento, valor: valor || null })
+                });
+                let json = null;
+                try { json = await res.json(); } catch (_) { json = null; }
+                if (!res.ok || !json || json.ok === false) throw new Error((json && json.error) || 'Não foi possível enviar o evento.');
+                closePixelEventoModal();
+                showToast('Evento ' + (PIXEL_EVENTO_NOMES[evento] || evento) + ' enviado para o pixel.', 'success');
+            } catch (e) {
+                showToast(e.message || 'Não foi possível enviar o evento.', 'error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
+            }
+        }
+
+        window.openPixelEventoModal = openPixelEventoModal;
+        window.closePixelEventoModal = closePixelEventoModal;
+        window.enviarPixelEventoModal = enviarPixelEventoModal;
         window.chatCrmAddTarefaRow = chatCrmAddTarefaRow;
         window.openConversationSearch = openConversationSearch;
         window.closeConversationSearch = closeConversationSearch;
@@ -12754,6 +13031,10 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             msgMetaPartsEarly.push(`data-message-created-at="${escapeDataAttr(createdIso)}"`);
             msgMetaPartsEarly.push(`data-message-tipo="${escapeDataAttr(tipoRaw)}"`);
             msgMetaPartsEarly.push(`data-message-enviada="${enviada ? '1' : '0'}"`);
+            if (msg.metaStatus === 'failed' && !enviada) {
+                msgMetaPartsEarly.push('data-message-meta-status="failed"');
+                if (msg.metaErro) msgMetaPartsEarly.push(`data-message-meta-erro="${escapeDataAttr(String(msg.metaErro))}"`);
+            }
             msgMetaPartsEarly.push(`data-message-apagada="${apagada ? '1' : '0'}"`);
             msgMetaPartsEarly.push(`data-message-favorita="${favoritaRaw ? '1' : '0'}"`);
             const msgMetaAttrsEarly = msgMetaPartsEarly.join(' ');
@@ -13364,6 +13645,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                                     const icon = blk.querySelector('.message-status-icon');
                                     if (icon) icon.remove();
                                 });
+                                limparFalhaEnvioChat(messageId);
                                 console.log('✅ Status da mensagem atualizado para enviada (ícone removido):', messageId);
                             }
                             

@@ -648,21 +648,18 @@ writeFileSync(
   join(destino, 'Tela.vue'),
   `${componentes.length ? `<script setup>\n${componentes.join('\n')}\n</script>\n\n` : ''}<template>\n    ${trocarCorArbitraria(template)}\n</template>\n`,
 );
-writeFileSync(
-  join(destino, 'montar.js'),
-  `import { montarTela } from '@/nucleo/montar.js';\nimport Tela from './Tela.vue';\n\nmontarTela(Tela);\n`,
-);
 const classicos = arquivos.filter((a) => !a.modulo);
 const modulos = arquivos.filter((a) => a.modulo);
 for (const a of arquivos) writeFileSync(join(destino, 'logica', a.nome), trocarCorArbitraria(a.texto));
 writeFileSync(
   join(destino, 'main.js'),
   [
-    '// A ordem dos imports é a ordem de execução: estilo, a tela montada (DOM pronto) e o código',
-    '// da tela na ordem do HTML antigo (scripts comuns e depois os <script type="module">).',
+    '// A ordem dos imports é a ordem de execução: estilo e o código da tela na ordem do HTML antigo',
+    '// (scripts comuns e depois os <script type="module">). A marcação (Tela.vue) já vem pronta no',
+    '// HTML, pré-renderizada no build (web/build.mjs).',
     ...arquivosCss.map((a) => `import './${a}';`),
     ...(usaChart ? ["import '@/nucleo/chart.js';"] : []),
-    "import './montar.js';",
+    "import '@/nucleo/base.js';",
     ...[...classicos, ...modulos].map((a) => `import './logica/${a.nome}';`),
     '',
   ].join('\n'),

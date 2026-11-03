@@ -270,6 +270,27 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
         </div>
     </div>
 
+    <!-- Modal enviar evento ao pixel da Meta (detalhes do contato no chat) -->
+    <div class="chat-cf-modal-overlay" id="pixelEventoModalOverlay" onclick="if(event.target===this) window.closePixelEventoModal()">
+        <div class="chat-cf-modal-box" onclick="event.stopPropagation()">
+            <div class="chat-cf-modal-head">
+                <h3 class="chat-cf-modal-title">Enviar evento para o pixel</h3>
+                <button type="button" class="chat-cf-modal-close" onclick="window.closePixelEventoModal()" aria-label="Fechar">×</button>
+            </div>
+            <div class="chat-cf-modal-body">
+                <p class="chat-crm-add-contact-hint" id="pixelEventoContatoHint">Contato</p>
+                <label class="chat-cf-label" for="pixelEventoSelect">Evento</label>
+                <select id="pixelEventoSelect" class="chat-cf-select"></select>
+                <label class="chat-cf-label" for="pixelEventoValorInput" style="margin-top:12px;">Valor (opcional)</label>
+                <input type="text" id="pixelEventoValorInput" class="chat-cf-input" placeholder="R$ 0,00" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="chat-cf-modal-foot">
+                <button type="button" class="chat-cf-btn chat-cf-btn-secondary" onclick="window.closePixelEventoModal()">Cancelar</button>
+                <button type="button" class="chat-cf-btn chat-cf-btn-primary" id="pixelEventoEnviarBtn" onclick="window.enviarPixelEventoModal()">Enviar evento</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal editar CRM/etapa (detalhes do contato no chat) -->
     <div class="chat-cf-modal-overlay" id="contactDetailsCrmEditModalOverlay" onclick="if(event.target===this) window.closeContactDetailsCrmEditModal()">
         <div class="chat-cf-modal-box" onclick="event.stopPropagation()">

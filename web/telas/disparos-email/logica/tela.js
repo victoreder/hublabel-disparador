@@ -730,15 +730,17 @@ async function carregarCreditosEmailIa() {
     try {
         const contaId = await obterUserIdComStatus();
         if (!contaId) return;
+        // '*': inclui iaChaveCliente (plano em que a conta usa a própria chave de IA).
         const { data } = await window.supabase
             .from('vw_Contas_Com_Plano')
-            .select('"planoQntCreditos", total_creditos')
+            .select('*')
             .eq('id', contaId)
             .maybeSingle();
+        const chaveCliente = !!(data && data.iaChaveCliente === true);
         const liberados = data && data.planoQntCreditos != null ? Number(data.planoQntCreditos) : 0;
         const usados = data && data.total_creditos != null ? Number(data.total_creditos) : 0;
         const semPlano = !liberados;
-        const esgotado = semPlano || (liberados > 0 && usados >= liberados);
+        const esgotado = !chaveCliente && (semPlano || (liberados > 0 && usados >= liberados));
         creditosEmailIa = { liberados, usados, esgotado };
         const btn = document.getElementById('emailAiBtn');
         const hint = document.getElementById('emailAiHint');
@@ -753,7 +755,7 @@ async function carregarCreditosEmailIa() {
         if (txt) txt.textContent = esgotado ? 'Seus créditos acabaram' : 'Criar e-mail com IA';
         if (hint) hint.textContent = esgotado
             ? 'O plano não tem créditos de IA ou o limite já foi usado.'
-            : 'A IA usa os créditos do seu plano.';
+            : (chaveCliente ? 'A IA usa a sua chave da OpenAI (Configurações > Inteligência Artificial).' : 'A IA usa os créditos do seu plano.');
         if (extra && esgotado) extra.classList.remove('is-open');
         if (gerarBtn) gerarBtn.disabled = esgotado;
     } catch (e) {
@@ -761,7 +763,7 @@ async function carregarCreditosEmailIa() {
     }
 }
 
-function togglePainelEmailIA() {
+async function togglePainelEmailIA() {
     if (creditosEmailIa.esgotado) {
         showError('Seus créditos acabaram.');
         return;
@@ -769,6 +771,8 @@ function togglePainelEmailIA() {
     const extra = document.getElementById('emailAiExtra');
     const btn = document.getElementById('emailAiBtn');
     if (!extra) return;
+    // Ao abrir: plano com a chave de IA do cliente e nenhuma cadastrada avisa e leva para Configurações.
+    if (!extra.classList.contains('is-open') && window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
     const open = extra.classList.toggle('is-open');
     if (btn) btn.classList.toggle('is-open', open);
     if (open) {
@@ -782,6 +786,7 @@ async function gerarEmailComIA() {
         showError('Seus créditos acabaram.');
         return;
     }
+    if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
     const btn = document.getElementById('emailAiGerarBtn');
     const btnText = document.getElementById('emailAiGerarBtnText');
     const ta = document.getElementById('emailHtmlContent');
@@ -3409,6 +3414,8 @@ function isAIEnabled() {
 
 // Função para gerar mensagens com IA
 async function generateAIMessages() {
+    // Plano com a chave de IA do cliente e nenhuma cadastrada: avisa e leva para Configurações.
+    if (window.hubExigirChaveIa && !(await window.hubExigirChaveIa())) return;
     const variationsCount = document.getElementById('aiVariationsCount').value;
     const instructions = document.getElementById('aiInstructions').value;
     const button = document.querySelector('.generate-ai-btn');
@@ -3506,7 +3513,9 @@ async function generateAIMessages() {
         if (!response.ok) {
             const errorText = await response.text();
             console.error('❌ Erro na resposta:', errorText);
-            throw new Error(`Erro na requisição: ${response.status} - ${errorText}`);
+            let errorMsg = null;
+            try { errorMsg = JSON.parse(errorText).error; } catch (_) { /* texto simples */ }
+            throw new Error(errorMsg || `Erro na requisição: ${response.status} - ${errorText}`);
         }
         
         const result = await response.json();

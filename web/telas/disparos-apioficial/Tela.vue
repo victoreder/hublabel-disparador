@@ -274,9 +274,9 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                                 <div class="schedule-section">
                                                     <div class="schedule-title"><span class="schedule-title-bar"></span>Intervalo entre mensagens</div>
                                                     <div class="interval-row">
-                                                        <input type="number" id="intervalMin" name="intervalMin" min="1" max="300" :value.attr="'30'" class="interval-input">
+                                                        <input type="number" id="intervalMin" name="intervalMin" min="5" max="300" :value.attr="'30'" class="interval-input">
                                                         <span class="interval-label">e</span>
-                                                        <input type="number" id="intervalMax" name="intervalMax" min="1" max="300" :value.attr="'60'" class="interval-input">
+                                                        <input type="number" id="intervalMax" name="intervalMax" min="5" max="300" :value.attr="'60'" class="interval-input">
                                                         <span class="interval-label">segundos</span>
                                                     </div>
                                                 </div>
