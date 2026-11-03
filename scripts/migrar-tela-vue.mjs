@@ -1,6 +1,7 @@
 // Ferramenta da migração das telas para Vue: gera web/telas/<slug>/ a partir de public/pages/<slug>.html.
 //
-// Uso: node scripts/migrar-tela-vue.mjs <slug> [--forcar]
+// Uso: node scripts/migrar-tela-vue.mjs <slug> [--forcar] [--destino=<pasta>]
+//      (--destino: gera em <pasta>/<slug> em vez de web/telas/<slug>; usado pelo teste de sincronia)
 //
 // O resultado é o ponto de partida da tela em Vue, que depois é revisado à mão e comparado com o
 // HTML antigo por `npm run test:telas -- --vue <slug>`:
@@ -33,7 +34,8 @@ if (!slug) {
 }
 
 const html = readFileSync(join(raiz, `public/pages/${slug}.html`), 'utf8');
-const destino = join(raiz, `web/telas/${slug}`);
+const pastaDestino = process.argv.find((a) => a.startsWith('--destino='))?.slice('--destino='.length);
+const destino = pastaDestino ? join(pastaDestino, slug) : join(raiz, `web/telas/${slug}`);
 if (existsSync(destino) && !forcar) {
   console.error(`${destino} já existe (use --forcar para gerar de novo; as edições manuais se perdem).`);
   process.exit(1);
