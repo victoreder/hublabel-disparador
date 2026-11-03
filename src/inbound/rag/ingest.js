@@ -1,4 +1,4 @@
-import { supabase, fetchAgente, fetchOpenAIApiKey } from '../../supabase.js';
+import { supabase, fetchAgente } from '../../supabase.js';
 import { getAgentConfig } from '../agent/config.js';
 import { getInboundConfig } from '../config.js';
 import { HttpError } from '../meta/httpError.js';
@@ -174,8 +174,9 @@ export async function ingestKnowledgeDocument({ body, file }) {
     midias,
   } = normalizePayload(prepared.body, file);
 
-  const agentConfig = await getAgentConfig();
-  const openaiApiKey = agentConfig.openaiApiKey || (await fetchOpenAIApiKey());
+  // Chave do plano da conta dona do agente (admin ou a do próprio cliente).
+  const agentConfig = await getAgentConfig(agente?.contaId ?? null);
+  const openaiApiKey = agentConfig.openaiApiKey;
 
   const sourceText = normalizedFile
     ? await extractTextFromFile(normalizedFile)

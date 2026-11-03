@@ -1,4 +1,5 @@
 import { HttpError } from '../meta/httpError.js';
+import { chaveIaDaConta } from '../ia/chaveConta.js';
 import { fetchConfigIaApiKey, openAiChatCompletions, openAiResponsesText } from './openai.js';
 
 const MODELO_PAGINA_VENDAS = process.env.OPENAI_MODEL_PAGINA_VENDAS?.trim() || 'gpt-5.3-codex';
@@ -31,11 +32,12 @@ export async function testarOpenAi() {
 }
 
 /** POST /criar-instrucao — gera a instrução do agente IA a partir do questionário. */
-export async function criarInstrucao(body = {}) {
+export async function criarInstrucao(body = {}, contaId = null) {
   const respostas = String(body.respostas ?? '').replaceAll('"', "'");
   if (!respostas.trim()) throw new HttpError('respostas é obrigatório', 400);
 
-  const apiKey = await fetchConfigIaApiKey();
+  // Chave do plano da conta (admin ou a do próprio cliente).
+  const apiKey = await chaveIaDaConta(contaId);
   const instrucao = await openAiResponsesText({
     apiKey,
     body: {
@@ -50,7 +52,7 @@ export async function criarInstrucao(body = {}) {
 }
 
 /** POST /gerarmensagem-ia — gera N variações de mensagem para os disparos. */
-export async function gerarMensagensIa(body = {}) {
+export async function gerarMensagensIa(body = {}, contaId = null) {
   const quantidade = Number.parseInt(body.quantidadeMensagens, 10);
   if (!Number.isFinite(quantidade) || quantidade < 1 || quantidade > 50) {
     throw new HttpError('quantidadeMensagens deve ser um número entre 1 e 50', 400);
@@ -68,7 +70,8 @@ export async function gerarMensagensIa(body = {}) {
     String(body.instrucoesAdicionais ?? '') +
     '. REGRAS: Não utilize emojis, a não ser que seja pedido. Não invente informações, apenas o que foi informado pelo usuário, toda chamada de interação na mensagem, deve ser para responder a mensagem';
 
-  const apiKey = await fetchConfigIaApiKey();
+  // Chave do plano da conta (admin ou a do próprio cliente).
+  const apiKey = await chaveIaDaConta(contaId);
   const texto = await openAiResponsesText({
     apiKey,
     body: {

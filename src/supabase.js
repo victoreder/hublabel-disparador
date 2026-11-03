@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import ws from 'ws';
 import { config } from './config.js';
 import { addBrazilMobileNine, normalizePhone, removeBrazilMobileNine } from './phone.js';
+import { createUazapiClient } from './uazapi/client.js';
 
 /**
  * Chaves novas do Supabase (sb_secret_*) não são JWT.
@@ -749,7 +750,7 @@ export async function fetchConexaoByContaAndInstance(contaId, instanceName) {
 export async function fetchContextoEnvioChat(idMensagem, idConexao) {
   const { data: mensagem, error: mensagemError } = await supabase
     .from('SAAS_Mensagens')
-    .select('id, contaId, conexaoId, conversaId')
+    .select('id, contaId, conexaoId, conversaId, mensagem, tipoMensagem, arquivoUrl, enviada')
     .eq('id', idMensagem)
     .maybeSingle();
 
@@ -810,6 +811,18 @@ export async function marcarMensagemChatEnviada(
 
   if (error) {
     throw mapSupabaseError(error, `Erro ao marcar mensagem ${idMensagem} como enviada`);
+  }
+}
+
+/** Grava o arquivo da mídia antes do envio, para o reenvio não depender do upload original. */
+export async function salvarArquivoMensagemChat(idMensagem, arquivoUrl) {
+  const { error } = await supabase
+    .from('SAAS_Mensagens')
+    .update({ arquivoUrl })
+    .eq('id', idMensagem);
+
+  if (error) {
+    throw mapSupabaseError(error, `Erro ao salvar arquivo da mensagem ${idMensagem}`);
   }
 }
 
@@ -1205,9 +1218,9 @@ export async function criarCardCrm({
       historicoCRM: [
         {
           tipo: 'criacao',
-          etapa: etapaId,
-          em: new Date().toISOString(),
-          origem: 'agenteIA',
+          etapaDestinoId: etapaId,
+          data: new Date().toISOString(),
+          origem: 'ia',
         },
       ],
     })
@@ -1228,12 +1241,14 @@ export async function moverCardCrm({ cardId, etapaId, quadroId }) {
   if (fetchError) throw mapSupabaseError(fetchError, 'Erro ao buscar card para mover');
 
   const historico = Array.isArray(card?.historicoCRM) ? card.historicoCRM : [];
+  // Mesmo formato que a tela do CRM lê (etapaOrigemId/etapaDestinoId/data). A dashboard usa
+  // esta data para saber quando o card entrou na etapa de venda/agendamento.
   historico.push({
     tipo: 'movimentacao',
-    de: card?.etapaQuadroId ?? null,
-    para: etapaId,
-    em: new Date().toISOString(),
-    origem: 'agenteIA',
+    etapaOrigemId: card?.etapaQuadroId ?? null,
+    etapaDestinoId: etapaId,
+    data: new Date().toISOString(),
+    origem: 'ia',
   });
 
   const { error } = await supabase
@@ -1348,6 +1363,23 @@ export async function notificarHumanoWhatsapp({ job, whatsappDestino, mensagem }
     const json = await response.json().catch(() => ({}));
     if (!response.ok || json.error) {
       throw new Error(json.error?.message || 'Falha ao notificar humano via Meta');
+    }
+    return;
+  }
+
+  const provedorApi = String(job.envio?.provedorApi || '').toLowerCase();
+  if (provedorApi === 'uazapi' || job.canal === 'uazapi') {
+    if (!serverUrl || !apikey) {
+      throw new Error('Dados UazAPI ausentes para notificar humano');
+    }
+    const number = String(whatsappDestino).replace(/\D/g, '');
+    if (!number) throw new Error('WhatsApp de destino inválido para notificar humano');
+
+    const client = createUazapiClient({ baseUrl: serverUrl, instanceToken: apikey });
+    try {
+      await client.sendText(number, mensagem);
+    } catch (error) {
+      throw new Error(error?.message || 'Falha ao notificar humano via UazAPI');
     }
     return;
   }

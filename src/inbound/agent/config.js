@@ -1,5 +1,5 @@
-import { fetchOpenAIApiKey } from '../../supabase.js';
 import { buildPublicWebhookUrl, parseBackUrl, WEBHOOK_PATHS } from '../config.js';
+import { resolverChaveIa } from '../ia/chaveConta.js';
 
 function optionalInt(name, fallback) {
   const raw = process.env[name];
@@ -9,28 +9,25 @@ function optionalInt(name, fallback) {
   return parsed;
 }
 
-let cachedOpenAiKey = null;
-let cachedOpenAiKeyAt = 0;
-const OPENAI_KEY_TTL_MS = 5 * 60 * 1000;
-
-async function getCachedOpenAiKey() {
-  const now = Date.now();
-  if (cachedOpenAiKey && now - cachedOpenAiKeyAt < OPENAI_KEY_TTL_MS) {
-    return cachedOpenAiKey;
-  }
-  cachedOpenAiKey = await fetchOpenAIApiKey();
-  cachedOpenAiKeyAt = now;
-  return cachedOpenAiKey;
+/**
+ * Config do agente para uma conta. A chave OpenAI vem do plano: a do admin
+ * (padrão) ou a do próprio cliente (plano com "iaChaveCliente").
+ * Sem contaId usa a chave do admin.
+ */
+export async function getAgentConfig(contaId = null) {
+  const { apiKey, chaveCliente } = await resolverChaveIa(contaId);
+  return montarAgentConfig(apiKey, chaveCliente);
 }
 
-export async function getAgentConfig() {
-  const openaiApiKey = await getCachedOpenAiKey();
-
+export function montarAgentConfig(openaiApiKey, chaveIaCliente = false) {
   return {
     openaiApiKey,
+    /** true: a chave é do cliente — erros de saldo não são avisados ao super admin. */
+    chaveIaCliente,
     redisUrl: process.env.REDIS_URL?.trim() || null,
     calcularTokenUrl: buildPublicWebhookUrl(parseBackUrl().backUrl, WEBHOOK_PATHS.calcularToken),
     metaGraphApiVersion: process.env.META_GRAPH_API_VERSION?.trim() || 'v25.0',
+    /** Leitura de mídia: fixa, não usa o modelo do agente (ver midiaModelos.js). */
     whisperModel: process.env.OPENAI_WHISPER_MODEL?.trim() || 'whisper-1',
     visionModel: process.env.OPENAI_VISION_MODEL?.trim() || 'gpt-4o-mini',
     embeddingModel: process.env.OPENAI_EMBEDDING_MODEL?.trim() || 'text-embedding-3-small',
@@ -51,6 +48,7 @@ export function supportsCustomTemperature(model) {
   const m = String(model || '').toLowerCase();
   return !(
     m.startsWith('gpt-5') ||
+    m.startsWith('gpt-6') ||
     m.startsWith('o1') ||
     m.startsWith('o3') ||
     m.startsWith('o4')

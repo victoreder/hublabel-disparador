@@ -5,18 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HttpError } from '../meta/httpError.js';
 
-const MIME_OGG = 'audio/ogg';
-
-function jaEhOggOpus(mimetype, originalname) {
-  const mime = String(mimetype || '').toLowerCase();
-  const name = String(originalname || '').toLowerCase();
-  return (
-    mime.includes('ogg') ||
-    mime.includes('opus') ||
-    name.endsWith('.ogg') ||
-    name.endsWith('.opus')
-  );
-}
+/*
+ * Áudio da API oficial vai como M4A/AAC comum (sem "voice"). O OGG/Opus gerado pelo
+ * ffmpeg chega como mensagem de voz, toca no Android e no Web, mas o WhatsApp do iPhone
+ * diz "Não foi possível baixar o áudio". M4A/AAC toca em todos.
+ */
+const MIME_M4A = 'audio/mp4';
 
 function converterComFfmpeg(inputPath, outputPath) {
   return new Promise((resolve, reject) => {
@@ -29,17 +23,23 @@ function converterComFfmpeg(inputPath, outputPath) {
         '-y',
         '-i',
         inputPath,
+        '-vn',
+        '-map_metadata',
+        '-1',
+        '-map_chapters',
+        '-1',
         '-c:a',
-        'libopus',
+        'aac',
         '-b:a',
-        '48k',
+        '64k',
         '-ar',
-        '48000',
+        '44100',
         '-ac',
         '1',
-        '-vn',
+        '-movflags',
+        '+faststart',
         '-f',
-        'ogg',
+        'mp4',
         outputPath,
       ],
       { stdio: ['ignore', 'ignore', 'pipe'] },
@@ -61,7 +61,7 @@ function converterComFfmpeg(inputPath, outputPath) {
         resolve();
         return;
       }
-      reject(new HttpError(`Falha ao converter audio para ogg/opus. ${stderr.trim()}`.trim(), 502));
+      reject(new HttpError(`Falha ao converter audio para m4a. ${stderr.trim()}`.trim(), 502));
     });
   });
 }
@@ -69,18 +69,9 @@ function converterComFfmpeg(inputPath, outputPath) {
 export async function prepararAudioOficial(file) {
   if (!file?.buffer?.length) throw new HttpError('Arquivo obrigatorio.', 400);
 
-  if (jaEhOggOpus(file.mimetype, file.originalname)) {
-    return {
-      buffer: file.buffer,
-      originalname: String(file.originalname || 'audio.ogg').replace(/\.[^.]+$/, '') + '.ogg',
-      mimetype: MIME_OGG,
-      convertido: false,
-    };
-  }
-
   const id = randomUUID();
   const inputPath = join(tmpdir(), `${id}-in`);
-  const outputPath = join(tmpdir(), `${id}.ogg`);
+  const outputPath = join(tmpdir(), `${id}.m4a`);
 
   await writeFile(inputPath, file.buffer);
   try {
@@ -89,8 +80,8 @@ export async function prepararAudioOficial(file) {
     if (!buffer.length) throw new HttpError('Conversao de audio gerou arquivo vazio.', 502);
     return {
       buffer,
-      originalname: 'audio.ogg',
-      mimetype: MIME_OGG,
+      originalname: 'audio.m4a',
+      mimetype: MIME_M4A,
       convertido: true,
     };
   } finally {

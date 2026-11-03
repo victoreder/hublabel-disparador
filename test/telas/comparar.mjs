@@ -178,6 +178,29 @@ const CENARIOS = {
     await page.click('#submitForgotPasswordBtn');
     await page.waitForTimeout(1500);
   },
+  // Criar template: variável sem campo do contato não pode ser enviada; o "?" explica cada parte.
+  'criar-template': {
+    mudaComportamento: true,
+    async aoAbrir({ supa }) {
+      supa.fixtures['SAAS_Conexões'].push({ id: 2, contaId: CONTA_ID, NomeConexao: 'API Oficial Teste', Telefone: '5511911111111', apiOficial: true, waba_id: 'waba-1' });
+    },
+    async depois({ page }) {
+      await page.waitForSelector('#formPanel:not([style*="none"])', { timeout: 20_000 });
+      await page.fill('#templateName', 'teste_campo');
+      await page.fill('#bodyText', 'Oi {' + '{1}}, tudo bem?');
+      await page.fill('#var-body-1', 'Maria');
+      await page.click('#btnSubmit');
+    },
+    async verificar({ page }) {
+      const erro = await page.textContent('#formError');
+      const campoInvalido = await page.evaluate(() => document.getElementById('campo-body-1')?.classList.contains('invalid'));
+      await page.hover('.form-section-title .help-tip');
+      const tip = await page.evaluate(() => document.getElementById('helpTipBubble')?.classList.contains('show'));
+      await page.mouse.move(0, 0);
+      const ok = /campo do contato/.test(erro || '') && campoInvalido === true && tip === true;
+      return { ok, detalhe: `erro="${erro}" campoInvalido=${campoInvalido} tooltip=${tip}` };
+    },
+  },
   async chat({ page, supa, realtime, etapa }) {
     const fx = supa.fixtures;
     etapa('abrir conversa');

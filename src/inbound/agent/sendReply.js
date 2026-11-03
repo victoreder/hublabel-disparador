@@ -7,6 +7,8 @@ import {
 } from '../../evolution/lid.js';
 import { assertContaAtiva, saveMensagemIA, updateConversaUltimaMensagem } from '../../supabase.js';
 import { logger } from '../../logger.js';
+import { prepararAudioOficial } from '../chat/audioOficial.js';
+import { metaUploadWhatsAppMedia } from '../meta/graph.js';
 import {
   createUazapiClient,
   extractUazapiMessageId,
@@ -370,6 +372,40 @@ async function sendEvolutionChunk(job, kind, text, _number, agentConfig) {
   throw ultimoErro || new Error('Falha ao enviar pela Evolution');
 }
 
+const AUDIO_META_MAX_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Áudio por link chega quebrado no celular conforme o formato (webm, vorbis...). Baixa,
+ * converte para M4A e sobe como mídia, igual ao envio de áudio do chat.
+ */
+async function enviarAudioMeta(job, to, mediaUrl, agentConfig) {
+  try {
+    const res = await fetch(mediaUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status} ao baixar o audio`);
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (buffer.length > AUDIO_META_MAX_BYTES) throw new Error('Audio maior que 16 MB');
+    const audio = await prepararAudioOficial({
+      buffer,
+      mimetype: String(res.headers.get('content-type') || ''),
+      originalname: fileNameFromUrl(mediaUrl),
+    });
+    const mediaId = await metaUploadWhatsAppMedia({
+      version: agentConfig.metaGraphApiVersion,
+      phoneNumberId: job.envio?.phoneNumberId,
+      accessToken: job.envio?.accessToken,
+      buffer: audio.buffer,
+      mimeType: audio.mimetype,
+      filename: audio.originalname,
+    });
+    return metaRequest(job, buildMetaPayload(to, 'audio', { id: mediaId }), agentConfig);
+  } catch (error) {
+    logger.warn('Agente: falha ao converter audio para a Meta — enviando por link', {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return metaRequest(job, buildMetaPayload(to, 'audio', { link: mediaUrl }), agentConfig);
+  }
+}
+
 async function sendMetaChunk(job, kind, text, to, agentConfig) {
   if (kind === 'text') {
     return metaRequest(
@@ -395,7 +431,7 @@ async function sendMetaChunk(job, kind, text, to, agentConfig) {
     return metaRequest(job, buildMetaPayload(to, 'video', { link: mediaUrl }), agentConfig);
   }
   if (kind === 'audio') {
-    return metaRequest(job, buildMetaPayload(to, 'audio', { link: mediaUrl }), agentConfig);
+    return enviarAudioMeta(job, to, mediaUrl, agentConfig);
   }
 
   return metaRequest(

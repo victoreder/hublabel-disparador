@@ -1,6 +1,8 @@
 import { sendDispatchEmail } from '../../email/smtp.js';
 import { logger } from '../../logger.js';
+import { resolveProvedorApi } from '../../provedorApi.js';
 import { supabase } from '../../supabase.js';
+import { createUazapiClient, extractUazapiMessageId } from '../../uazapi/client.js';
 import {
   AuthAdminError,
   atualizarConta,
@@ -137,8 +139,9 @@ async function salvarUltimoPayload(table, token, payload) {
 }
 
 async function enviarTextoEvolution({ evolutionBaseUrl, conexao, numero, texto }) {
+  const baseUrl = String(conexao.urlApi || evolutionBaseUrl || '').replace(/\/+$/, '');
   const res = await fetch(
-    `${evolutionBaseUrl}/message/sendText/${encodeURIComponent(conexao.instanceName)}`,
+    `${baseUrl}/message/sendText/${encodeURIComponent(conexao.instanceName)}`,
     {
       method: 'POST',
       headers: { apikey: conexao.Apikey, 'Content-Type': 'application/json' },
@@ -149,6 +152,29 @@ async function enviarTextoEvolution({ evolutionBaseUrl, conexao, numero, texto }
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(`Evolution ${res.status}: ${JSON.stringify(json)?.slice(0, 300)}`);
   return json;
+}
+
+async function enviarTextoUazapi({ conexao, numero, texto }) {
+  const baseUrl = String(conexao.urlApi || '').replace(/\/+$/, '');
+  if (!baseUrl || !conexao.Apikey) throw new Error('Conexão UazAPI incompleta (urlApi/Apikey)');
+  const digitos = String(numero ?? '').replace(/@.+$/, '').replace(/\D/g, '');
+  if (!digitos) throw new Error('Telefone do lead vazio');
+  const uazapi = createUazapiClient({ baseUrl, instanceToken: conexao.Apikey });
+  return uazapi.sendText(digitos, texto, { delay: 1000 });
+}
+
+/** Envia o texto pelo provedor da conexão e devolve { remoteJid, messageId }. */
+async function enviarTexto({ evolutionBaseUrl, conexao, numero, texto }) {
+  if (resolveProvedorApi(conexao) === 'uazapi') {
+    const json = await enviarTextoUazapi({ conexao, numero, texto });
+    const digitos = String(numero ?? '').replace(/@.+$/, '').replace(/\D/g, '');
+    return {
+      remoteJid: json?.chatid || json?.message?.chatid || `${digitos}@s.whatsapp.net`,
+      messageId: extractUazapiMessageId(json),
+    };
+  }
+  const json = await enviarTextoEvolution({ evolutionBaseUrl, conexao, numero, texto });
+  return { remoteJid: json?.key?.remoteJid ?? null, messageId: json?.key?.id ?? null };
 }
 
 /** POST /token — chamado em segundo plano (a resposta HTTP já foi enviada). */
@@ -188,13 +214,13 @@ export async function processarWebhookLead({ token, payload, evolutionBaseUrl })
   // Como no n8n: falha no envio não derruba o contato já sincronizado.
   let envio;
   try {
-    envio = await enviarTextoEvolution({ evolutionBaseUrl, conexao, numero: dados.telefone, texto: mensagem });
+    envio = await enviarTexto({ evolutionBaseUrl, conexao, numero: dados.telefone, texto: mensagem });
   } catch (error) {
     logger.warn('[webhook-token] falha ao enviar mensagem padrão', { token, message: error.message });
     return { status: 'contato_salvo_envio_falhou' };
   }
 
-  const remoteJid = envio?.key?.remoteJid;
+  const { remoteJid, messageId } = envio;
   if (!remoteJid) return { status: 'enviado_sem_key' };
 
   const { error: convError } = await supabase.rpc('f_hub_conversa_ou_mensagem', {
@@ -202,7 +228,7 @@ export async function processarWebhookLead({ token, payload, evolutionBaseUrl })
     p_id_conexao: conexao.id,
     p_user_id: conexao.idUsuario,
     p_mensagem: mensagem,
-    p_message_id: envio?.key?.id ?? null,
+    p_message_id: messageId,
     p_id_agente: config.idAgente ?? null,
   });
   if (convError) throw new Error(`f_conversa_ou_mensagem: ${convError.message}`);

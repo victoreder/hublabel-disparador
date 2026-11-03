@@ -13,7 +13,7 @@ const { corParaRgb, normalizarCorHex, sanitizarNome, sanitizarTelefone, sanitiza
 const { mapearCamposLead, mapearCamposPagamento, montarMensagemLead } = await import(
   '../src/inbound/acoes/webhookEntrada.js'
 );
-const { buildTemplatePayload } = await import('../src/inbound/acoes/enviarTemplate.js');
+const { buildTemplatePayload, listarVariaveisSemVinculo, mensagemErroMeta } = await import('../src/inbound/acoes/enviarTemplate.js');
 const { hojeMaisDias } = await import('../src/inbound/acoes/usuarios.js');
 
 const PAGES_DIR = new URL('../public/pages/', import.meta.url);
@@ -215,6 +215,71 @@ test('/enviar-template: monta componentes como o n8n', () => {
     },
     { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: 'XYZ' }] },
   ]);
+});
+
+test('/enviar-template: cabeçalho de imagem usa a mídia salva no template', () => {
+  const base = {
+    contato: { telefone: '5547992201622', nome: 'Ana' },
+    valoresCampos: [],
+    camposPersonalizados: [],
+  };
+  const componentes = [
+    { type: 'HEADER', format: 'IMAGE', example: { header_handle: ['https://scontent.whatsapp.net/v/exemplo.jpg'] } },
+    { type: 'BODY', text: 'Status confirmado!' },
+    { type: 'FOOTER', text: 'Rodapé' },
+    { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Ok' }] },
+  ];
+
+  const comMidia = buildTemplatePayload({
+    ...base,
+    template: {
+      nome: 'pedido',
+      componentes: { componentes, variaveisCampos: { headerMidia: { type: 'image', link: 'https://s3/pedido.jpg' } } },
+    },
+  });
+  assert.deepEqual(comMidia.template.components, [
+    { type: 'header', parameters: [{ type: 'image', image: { link: 'https://s3/pedido.jpg' } }] },
+  ]);
+
+  const soExemplo = buildTemplatePayload({ ...base, template: { nome: 'pedido', componentes } });
+  assert.deepEqual(soExemplo.template.components[0], {
+    type: 'header',
+    parameters: [{ type: 'image', image: { link: 'https://scontent.whatsapp.net/v/exemplo.jpg' } }],
+  });
+
+  assert.throws(
+    () =>
+      buildTemplatePayload({
+        ...base,
+        template: { nome: 'pedido', componentes: [{ type: 'HEADER', format: 'IMAGE' }, componentes[1]] },
+      }),
+    /sem mídia cadastrada/,
+  );
+});
+
+test('/enviar-template: variável sem campo vinculado não é enviada', () => {
+  const template = { nome: 'compromisso', componentes: { componentes: [{ type: 'BODY', text: 'Olá, {{1}}' }], variaveisCampos: { body: {} } } };
+  assert.deepEqual(listarVariaveisSemVinculo(template.componentes), ['corpo {{1}}']);
+  assert.throws(
+    () => buildTemplatePayload({ template, contato: { telefone: '5547992201622', nome: 'Ana' } }),
+    /variável sem campo vinculado: corpo \{\{1\}\}/,
+  );
+
+  const vinculado = buildTemplatePayload({
+    template: { ...template, variaveisCampos: { body: { 1: 'nome' } } },
+    contato: { telefone: '5547992201622', nome: 'Ana' },
+  });
+  assert.deepEqual(vinculado.template.components, [{ type: 'body', parameters: [{ type: 'text', text: 'Ana' }] }]);
+});
+
+test('/enviar-template: erro da Meta guarda código e detalhes', () => {
+  assert.equal(
+    mensagemErroMeta(
+      { error: { code: 132012, message: 'Parameter format does not match format in the created template', error_data: { details: 'header: Format mismatch, expected IMAGE, received UNKNOWN' } } },
+      400,
+    ),
+    '(#132012) Parameter format does not match format in the created template — header: Format mismatch, expected IMAGE, received UNKNOWN',
+  );
 });
 
 test('hojeMaisDias segue meia-noite de São Paulo (como $today.plus do n8n)', () => {

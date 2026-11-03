@@ -1,5 +1,5 @@
 import { logger } from '../../logger.js';
-import { enviarMensagemChat, enviarMidiaChat } from '../chat/send.js';
+import { enviarMensagemChat, enviarMidiaChat, reenviarMensagemChat } from '../chat/send.js';
 import { HttpError } from '../meta/httpError.js';
 
 function normalizeAction(value) {
@@ -59,7 +59,8 @@ export function isChatSendRequest(req) {
   const isSendAction =
     action === 'enviarmensagem' ||
     action === 'enviarmidia' ||
-    action === 'enviaraudio';
+    action === 'enviaraudio' ||
+    action === 'reenviarmensagem';
 
   // Mesmo com acao explícita, webhook Evolution não entra no fluxo de envio do chat.
   if (!isSendAction || isEvolutionWebhookShape(body)) return false;
@@ -110,9 +111,13 @@ export async function handleChatSendRequest(req, res) {
   });
 
   try {
-    const result = isMedia
-      ? await enviarMidiaChat(body, uploaded, req.app.locals.inboundConfig)
-      : await enviarMensagemChat(body, req.app.locals.inboundConfig);
+    const inboundConfig = req.app.locals.inboundConfig;
+    const result =
+      action === 'reenviarmensagem'
+        ? await reenviarMensagemChat(body, inboundConfig)
+        : isMedia
+          ? await enviarMidiaChat(body, uploaded, inboundConfig)
+          : await enviarMensagemChat(body, inboundConfig);
 
     logger.info('[chat-envio] ok', {
       durationMs: Date.now() - startedAt,

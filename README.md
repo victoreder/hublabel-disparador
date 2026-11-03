@@ -236,9 +236,17 @@ O HTML em `public/pages` fica como está; a otimização acontece ao servir (`sr
 | `/sincronizar-supabase`, `/email-supabase` | SMTP / e-mail de reset no Auth do Supabase (via PAT) |
 | `/enviar-teste-email` | Teste de SMTP |
 | `/enviar-template` | Envia template da API Oficial pelo chat/CRM |
+| `/pixel-meta/status`, `/pixel-meta/salvar`, `/pixel-meta/enviar-evento` | Pixel da Meta da conta (ver abaixo) |
 | `/token?id=` | Webhook de leads (`SAAS_Webhook`): teste salva payload; ativo cria contato e manda a mensagem padrão |
 | `/integracao?id=` | Gateway de pagamento (`SAAS_IntegracaoPagamento`): cria/renova usuário e envia boas-vindas |
 | `/criar-pv`, `/personalizar-pv`, `/personalizar-pagina`, `GET /buscar-pv`, `GET /pv` | Página de vendas (`SAAS_PaginaVendas`) |
+
+### Pixel da Meta (API de Conversões)
+
+- **Configurações > Pixel**: o admin da conta cadastra o ID do pixel e o token da API de Conversões (testados na Meta antes de salvar; o token fica em `SAAS_Contas_Pixel_Meta`, só `service_role`, e a tela vê só o final). Opcional: código de evento de teste, evento/moeda da venda e se a venda do CRM é enviada.
+- **Venda no CRM**: card que entra numa etapa do tipo `venda` (de qualquer lugar: Kanban, chat, contatos, agente IA) é enfileirado em `SAAS_Pixel_Eventos` pelo trigger `trg_cards_pixel_venda` do SQL do setup. O inbound processa a fila a cada 15 s e envia 1 min depois da movimentação, com o valor atual do card; se o card sair da etapa de venda antes disso, o evento é descartado. Erro 429/5xx tenta de novo (até 5 vezes).
+- **Chat**: nos detalhes da conversa, o botão *Pixel* (aparece só com pixel ativo) envia o evento escolhido (Purchase, Lead, Schedule...), com valor opcional.
+- Telefone, e-mail, nome e id do contato vão com hash SHA-256; `event_id` único por evento (deduplicação na Meta). Os últimos 15 eventos aparecem na aba Pixel.
 
 ### Segurança das ações
 
@@ -247,8 +255,8 @@ As telas recebem um script (injetado pelo servidor) que manda o token da sessão
 | Nível | Rotas |
 |---|---|
 | Super admin (`super_admin = true`) | `/criar-usuario`, `/excluir-conta`, `/personalizar-saas`, `/criar-pv`, `/personalizar-pv`, `/personalizar-pagina`, `/sincronizar-supabase`, `/email-supabase`, `/alterar-credencial-smtp` |
-| Admin da conta (`funcao = 'admin'`) | `/adicionar-usuario` — o membro entra sempre na conta de quem está logado |
-| Usuário logado, conta ativa | `/uploadmedia`, `/gerarmensagem-ia`, `/criar-instrucao`, `/testar-openai`, `/enviar-teste-email`, `/enviar-template` (só conexão/contato da própria conta), `/inserir-conhecimento` |
+| Admin da conta (`funcao = 'admin'`) | `/adicionar-usuario` — o membro entra sempre na conta de quem está logado; `/pixel-meta/salvar` |
+| Usuário logado, conta ativa | `/uploadmedia`, `/gerarmensagem-ia`, `/criar-instrucao`, `/testar-openai`, `/enviar-teste-email`, `/enviar-template` (só conexão/contato da própria conta), `/inserir-conhecimento`, `/pixel-meta/status`, `/pixel-meta/enviar-evento` (só conversa da própria conta) |
 | Público | telas, `/pv`, `/buscar-pv`, `/usuario-gratis` (limite por IP; `CADASTRO_GRATIS_ATIVO=false` desliga), `/token` e `/integracao` (id secreto na URL + limite por IP) |
 
 Integrações externas sem tela podem chamar as rotas protegidas com o header `x-api-key: <HUB_API_KEY>` (vale como super admin).
