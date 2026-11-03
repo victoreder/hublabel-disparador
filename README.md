@@ -232,6 +232,24 @@ O HTML em `public/pages` fica como está; a otimização acontece ao servir (`sr
 - **Chat**: nos detalhes da conversa, o botão *Pixel* (aparece só com pixel ativo) envia o evento escolhido (Purchase, Lead, Schedule...), com valor opcional.
 - Telefone, e-mail, nome e id do contato vão com hash SHA-256; `event_id` único por evento (deduplicação na Meta). Os últimos 15 eventos aparecem na aba Pixel.
 
+### Custos da API Oficial (`src/inbound/meta/custos.js`)
+
+Regras da Meta (cobrança por mensagem, desde 07/2025; mudanças de 01/10/2026):
+
+- Só mensagem **entregue** é cobrada; mensagem com erro (ou nunca entregue) não conta.
+- Cada template é cobrado (não há mais agrupamento por conversa de 24h): 3 templates para o mesmo contato no mesmo dia = 3 cobranças.
+- Marketing e autenticação são sempre cobrados; utilidade também é cobrada dentro da janela de atendimento (desde 01/10/2026).
+- Serviço (mensagem livre na janela de 24h): **1.000 grátis por número por mês**, cobrança a partir da 1.001ª.
+- Contato que veio de anúncio Clique para WhatsApp: tudo grátis por até 7 dias.
+
+Como o sistema conta:
+
+- **Conexões > Custos** (`POST /meta-custos`): quantidades e custo do `pricing_analytics` da Meta (por número/período, na moeda da conta), em US$ e R$ (a outra moeda pela cotação). Se a Meta não devolver custo (ex.: conta na linha de crédito de um parceiro), estima pela tabela de preços. Mostra também o saldo das 1.000 mensagens de serviço grátis do mês.
+- **Detalhes do disparo** (`POST /meta-custos-disparo`): custo da campanha. O worker registra cada template enviado em `SAAS_Meta_Cobrancas` (com disparo/detalhe) e o webhook de status completa com o objeto `pricing` da Meta (`billable`, `category`, `type`). Valor = templates cobrados × tabela de preços.
+- Tabela de preços (destinatário +55, vigente desde 01/10/2026) no código; override com `META_PRECOS_JSON` (`{"USD":{"marketing":0.0625,...},"BRL":{...}}`).
+- Cotação US$→R$: AwesomeAPI (cache de 6h); `META_COTACAO_USD_BRL` fixa um valor. Sem rede, usa a razão entre as tabelas da Meta.
+- `META_CUSTOS_LIMITE_MINUTO` (padrão 20): consultas por usuário por minuto.
+
 ### Segurança das ações
 
 As telas recebem um script (injetado pelo servidor) que manda o token da sessão do Supabase no header `X-Hub-Session` em toda chamada às rotas protegidas. O servidor valida o token no Supabase Auth e confere o usuário em `SAAS_Usuarios`. A lista fica em `ROTAS_PROTEGIDAS` (`src/inbound/auth/autenticar.js`):

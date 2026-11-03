@@ -50,6 +50,8 @@ export const ROTAS_PROTEGIDAS = Object.freeze({
   '/testar-openai': NIVEL.LOGADO,
   '/enviar-teste-email': NIVEL.LOGADO,
   '/enviar-template': NIVEL.LOGADO,
+  '/meta-custos': NIVEL.LOGADO,
+  '/meta-custos-disparo': NIVEL.LOGADO,
   '/inserir-conhecimento': NIVEL.LOGADO,
   '/auth/trocar-senha': NIVEL.LOGADO,
   '/sistema/versao': NIVEL.LOGADO,

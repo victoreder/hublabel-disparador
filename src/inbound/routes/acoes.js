@@ -18,6 +18,7 @@ import {
 import { processarIntegracaoPagamento, processarWebhookLead } from '../acoes/webhookEntrada.js';
 import { protegida, tokenDaSessao } from '../auth/autenticar.js';
 import { envInt, ipDoCliente, limitarTaxa } from '../auth/rateLimit.js';
+import { custosConexao, custosDisparo } from '../meta/custos.js';
 import { HttpError } from '../meta/httpError.js';
 import { PESO, registrarInfracao } from '../seguranca/jail.js';
 import { login, trocarSenha } from '../seguranca/login.js';
@@ -333,6 +334,22 @@ export function registerAcoesRoutes(app, { inboundConfig }) {
       return enviarTemplate(req.body, { graphVersion: inboundConfig.metaGraphApiVersion });
     },
     opcoes('/enviar-template'),
+  );
+
+  // Custos da API Oficial (só conexões/disparos da própria conta).
+  postJson(
+    app,
+    '/meta-custos',
+    (req) => custosConexao(req.body, req.usuario, { version: inboundConfig.metaGraphApiVersion }),
+    opcoes('/meta-custos', { middlewares: [limitePorUsuario('meta-custos', envInt('META_CUSTOS_LIMITE_MINUTO', 20))] }),
+  );
+  postJson(
+    app,
+    '/meta-custos-disparo',
+    (req) => custosDisparo(req.body, req.usuario),
+    opcoes('/meta-custos-disparo', {
+      middlewares: [limitePorUsuario('meta-custos-disparo', envInt('META_CUSTOS_LIMITE_MINUTO', 20))],
+    }),
   );
 
   // Base de conhecimento (mesmo handler de /agente-no-whatsapp/inserir-conhecimento)
