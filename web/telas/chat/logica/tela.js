@@ -39,7 +39,10 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     autoRefreshToken: true,
                     detectSessionInUrl: true,
                     storage: window.localStorage
-                }
+                },
+                // Heartbeat do Realtime num Web Worker: com a aba em segundo plano o navegador
+                // segura os timers da página, o heartbeat atrasa e o servidor derruba o socket.
+                realtime: { worker: true }
             });
 
             // Também definir window.supabase para compatibilidade
@@ -67,6 +70,19 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
         let replyingToPreviewText = null;    // Texto do preview (ex.: "Áudio", "Imagem", ou texto da mensagem)
         let signatureActive = false;  // Assinatura: incluir nome nas mensagens de texto (estado em cookie)
         let conversationsSubscription = null;
+        /** Canal privado "chat-conta:<contaId>": aviso do banco quando a conversa muda de dono/setor/status. */
+        let conversationsContaBroadcastSubscription = null;
+        let conversationsContaBroadcastTopico = null;
+        /**
+         * unsubscribe() do realtime-js é assíncrono: o canal só sai da lista quando o servidor
+         * confirma. Pedir de novo o mesmo tópico antes disso devolve o canal que está saindo e a
+         * inscrição nova morre junto com ele (ex.: reabrir a mesma conversa). Tópico único evita.
+         */
+        let realtimeTopicoSeq = 0;
+        function topicoRealtimeUnico(base) {
+            realtimeTopicoSeq += 1;
+            return base + ':' + Date.now().toString(36) + '-' + realtimeTopicoSeq;
+        }
         let messagesSubscription = null;
         let conversationsReloadTimer = null;
         /** contaId usado na última inscrição Realtime da sidebar (reinscreve se mudar). */
@@ -1426,6 +1442,11 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     if (conversationsSubscription) {
                         conversationsSubscription.unsubscribe();
                         conversationsSubscription = null;
+                    }
+                    if (conversationsContaBroadcastSubscription) {
+                        conversationsContaBroadcastSubscription.unsubscribe();
+                        conversationsContaBroadcastSubscription = null;
+                        conversationsContaBroadcastTopico = null;
                     }
                     if (messagesSubscription) {
                         messagesSubscription.unsubscribe();
@@ -12790,6 +12811,37 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             return contaId === String(currentUserId);
         }
 
+        /**
+         * Etiqueta adicionada/removida num contato: atualiza o painel da conversa aberta e o
+         * ícone de etiquetas da lista lateral. No DELETE só vem a chave (contatoId, etiquetaId).
+         */
+        function handleContatoEtiquetaRealtime(row) {
+            const contatoId = row.contatoId ?? row.contatoid ?? null;
+            if (!contatoId) return;
+            const contaIdRow = row.contaId ?? row.contaid ?? null;
+            if (contaIdRow && currentUserId && String(contaIdRow) !== String(currentUserId)) return;
+            if (currentConversationContatoId && String(contatoId) === String(currentConversationContatoId)) {
+                scheduleRefreshContactDetailsEtiquetasRealtime();
+            }
+            const naLista = document.querySelector('.conversation-item[data-contato-id="' + CSS.escape(String(contatoId)) + '"]');
+            if (naLista) scheduleConversationsReload();
+        }
+
+        // Aba volta a ficar visível depois de um tempo escondida: o navegador pode ter
+        // derrubado o socket e eventos se perderam no caminho.
+        let conversationsHiddenAt = 0;
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                conversationsHiddenAt = Date.now();
+                return;
+            }
+            if (conversationsHiddenAt && Date.now() - conversationsHiddenAt > 60000 && conversationsSubscription) {
+                scheduleConversationsReload();
+                if (currentConversationId) fetchNewMessagesForCurrentConversation();
+            }
+            conversationsHiddenAt = 0;
+        });
+
         /** Garante canal Realtime da sidebar; reinscreve se contaId mudou. */
         function ensureConversationsRealtimeSubscription(forceResubscribe) {
             if (!currentUserId) return;
@@ -12813,9 +12865,34 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
 
             console.log('🔔 Ativando Realtime para conversas (RLS filtra automaticamente por auth.uid())');
 
+            // postgres_changes só entrega o UPDATE a quem ainda vê a conversa depois dele: quem
+            // perde a conversa (transferida para outro atendente/setor) não recebe nada. O trigger
+            // trg_realtime_conversa_alterada avisa a conta inteira neste tópico privado.
+            // O tópico é fixo (é o que o trigger usa): só recria quando a conta muda.
+            const topicoConta = currentUserId ? 'chat-conta:' + String(currentUserId) : null;
+            if (conversationsContaBroadcastSubscription && conversationsContaBroadcastTopico !== topicoConta) {
+                conversationsContaBroadcastSubscription.unsubscribe();
+                conversationsContaBroadcastSubscription = null;
+                conversationsContaBroadcastTopico = null;
+            }
+            if (topicoConta && !conversationsContaBroadcastSubscription) {
+                conversationsContaBroadcastTopico = topicoConta;
+                conversationsContaBroadcastSubscription = supabase
+                    .channel(topicoConta, { config: { private: true } })
+                    .on('broadcast', { event: 'conversa_alterada' }, () => {
+                        scheduleConversationsReload();
+                    })
+                    .subscribe((status) => {
+                        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                            console.warn('Realtime (aviso de conversa da conta):', status);
+                        }
+                    });
+            }
+            let conversationsChannelJaInscrito = false;
+
             // RLS filtra automaticamente no Realtime
             conversationsSubscription = supabase
-                .channel('conversations-changes')
+                .channel(topicoRealtimeUnico('conversations-changes'))
                 // Caminho preferido (Supabase): Broadcast com payload controlado por trigger no banco.
                 // Mantemos postgres_changes abaixo como fallback/retrocompatibilidade.
                 .on('broadcast', { event: '*' }, (broadcastEvent) => {
@@ -12883,13 +12960,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
 
                     // Broadcast de etiquetas do contato da conversa aberta
                     if (table === 'SAAS_Contatos_Etiquetas') {
-                        const row = newRow || oldRow || {};
-                        const contatoId = row.contatoId ?? row.contatoid ?? null;
-                        if (!contatoId || !currentConversationContatoId) return;
-                        if (String(contatoId) !== String(currentConversationContatoId)) return;
-                        const contaIdPayload = String(row.contaId ?? row.contaid ?? '');
-                        if (contaIdPayload && String(currentUserId) && contaIdPayload !== String(currentUserId)) return;
-                        scheduleRefreshContactDetailsEtiquetasRealtime();
+                        handleContatoEtiquetaRealtime(newRow || oldRow || {});
                     }
                 })
                 .on('postgres_changes', {
@@ -12965,13 +13036,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     schema: 'public',
                     table: 'SAAS_Contatos_Etiquetas'
                 }, (payload) => {
-                    const row = payload.new || payload.old || {};
-                    const contatoId = row.contatoId ?? row.contatoid ?? null;
-                    if (!contatoId || !currentConversationContatoId) return;
-                    if (String(contatoId) !== String(currentConversationContatoId)) return;
-                    const contaIdRow = row.contaId ?? row.contaid ?? null;
-                    if (contaIdRow && currentUserId && String(contaIdRow) !== String(currentUserId)) return;
-                    scheduleRefreshContactDetailsEtiquetasRealtime();
+                    handleContatoEtiquetaRealtime(payload.new || payload.old || {});
                 })
                 // Fallback robusto: se nova mensagem chegar e a tabela de conversa nao disparar
                 // Realtime para este cliente, ainda assim atualiza a sidebar de conversas.
@@ -12992,6 +13057,9 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 .subscribe((status) => {
                     if (status === 'SUBSCRIBED') {
                         console.log('✅ Realtime de conversas ATIVADO com sucesso!');
+                        // Reconectou (rede caiu, aba dormiu): o que mudou no intervalo não é reenviado.
+                        if (conversationsChannelJaInscrito) scheduleConversationsReload();
+                        conversationsChannelJaInscrito = true;
                     } else if (status === 'CHANNEL_ERROR') {
                         console.error('❌ Erro ao ativar Realtime de conversas');
                     } else if (status === 'TIMED_OUT') {
@@ -13386,12 +13454,13 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             }
 
             console.log('🔔 Ativando Realtime para mensagens (conversaId:', conversaIdNum, ')');
+            let messagesChannelJaInscrito = false;
 
             // RLS filtra automaticamente por auth.uid().
             // Mantemos a filtragem principal por conversaId no callback para evitar
             // perdas de evento quando há variação de nome/tipo da coluna no payload.
             messagesSubscription = supabase
-                .channel(`messages-${conversationId}`)
+                .channel(topicoRealtimeUnico(`messages-${conversationId}`))
                 // Caminho preferido (Supabase): Broadcast.
                 // Aqui usamos Broadcast para disparar sincronização da conversa aberta.
                 .on('broadcast', { event: '*' }, (broadcastEvent) => {
@@ -13494,10 +13563,15 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     
                     // Buscar mensagem respondida se houver
                     (async () => {
+                        // Mensagem minha que chegou antes da resposta do insert: espera a otimista ganhar o ID real.
+                        if (isSent && messageId && await esperarMensagemOtimista(messagesEl, messageId)) return;
                         let repliedMessage = null;
                         if (newMessage.mensagemRespondida) {
                             repliedMessage = await getMessageByEvolutionId(newMessage.mensagemRespondida);
                         }
+                        // Durante os awaits a busca de fallback pode ter desenhado a mesma mensagem.
+                        if (messageId && mensagemJaNaTela(messagesEl, messageId)) return;
+                        if (String(currentConversationId) !== String(conversaIdNum)) return;
                         
                         const replyPreview = repliedMessage ? generateReplyPreview(repliedMessage) : '';
                         
@@ -13581,10 +13655,12 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                             `;
                         }
                         
+                        const estavaNoFim = chatMensagensNoFim(messagesEl);
+                        removerPlaceholderConversaVazia(messagesEl);
                         appendDateDividerIfNeeded(messagesEl, createdIsoIns);
                         messagesEl.appendChild(messageDiv);
                         initAudioWidgetDurations(messageDiv);
-                        messagesEl.scrollTop = messagesEl.scrollHeight;
+                        if (estavaNoFim || isSent) messagesEl.scrollTop = messagesEl.scrollHeight;
                         scheduleChatFloatingDateChipUpdate();
 
                         // Atualizar preview na lista de conversas (tipo pode vir como tipoMensagem ou tipo_mensagem do DB)
@@ -13722,6 +13798,11 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 .subscribe((status) => {
                     if (status === 'SUBSCRIBED') {
                         console.log('✅ Realtime de mensagens ATIVADO com sucesso!');
+                        // Reconectou: busca as mensagens que chegaram enquanto o socket estava fora.
+                        if (messagesChannelJaInscrito && String(currentConversationId) === String(conversaIdNum)) {
+                            fetchNewMessagesForCurrentConversation();
+                        }
+                        messagesChannelJaInscrito = true;
                     } else if (status === 'CHANNEL_ERROR') {
                         console.error('❌ Erro ao ativar Realtime de mensagens');
                     } else if (status === 'TIMED_OUT') {
@@ -13738,9 +13819,63 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
         // nao entrega o INSERT — ex.: RLS complexa com SECURITY DEFINER)
         // ============================================
         let _fetchNewMsgsTimer = null;
+        let _fetchNewMsgsInFlight = false;
+        let _fetchNewMsgsPending = false;
         function fetchNewMessagesForCurrentConversation() {
             if (_fetchNewMsgsTimer) clearTimeout(_fetchNewMsgsTimer);
-            _fetchNewMsgsTimer = setTimeout(_doFetchNewMessages, 150);
+            _fetchNewMsgsTimer = setTimeout(_runFetchNewMessages, 150);
+        }
+
+        /** Uma busca por vez; a pedida durante uma busca roda logo depois. */
+        async function _runFetchNewMessages() {
+            _fetchNewMsgsTimer = null;
+            if (_fetchNewMsgsInFlight) {
+                _fetchNewMsgsPending = true;
+                return;
+            }
+            _fetchNewMsgsInFlight = true;
+            try {
+                await _doFetchNewMessages();
+            } finally {
+                _fetchNewMsgsInFlight = false;
+                if (_fetchNewMsgsPending) {
+                    _fetchNewMsgsPending = false;
+                    fetchNewMessagesForCurrentConversation();
+                }
+            }
+        }
+
+        /** Mensagem (real ou otimista que já ganhou o ID real) já está desenhada. */
+        function mensagemJaNaTela(messagesEl, messageId) {
+            if (!messagesEl || !messageId) return false;
+            const id = String(messageId);
+            return !!(messagesEl.querySelector('[data-message-id="' + id + '"]')
+                || messagesEl.querySelector('[data-real-message-id="' + id + '"]'));
+        }
+
+        /**
+         * Envio otimista: a mensagem aparece com ID "temp-..." e só ganha o ID real quando o insert
+         * responde. O Realtime pode chegar antes; espera até 2 s para não desenhar duas vezes.
+         * Retorna true se a mensagem apareceu na tela nesse meio-tempo.
+         */
+        async function esperarMensagemOtimista(messagesEl, messageId) {
+            for (let i = 0; i < 20; i++) {
+                if (mensagemJaNaTela(messagesEl, messageId)) return true;
+                if (!messagesEl.querySelector('[data-message-id^="temp-"]')) return false;
+                await new Promise((r) => setTimeout(r, 100));
+            }
+            return mensagemJaNaTela(messagesEl, messageId);
+        }
+
+        /** Perto do fim da conversa: mensagem nova rola junto (lendo o histórico, não pula). */
+        function chatMensagensNoFim(messagesEl) {
+            if (!messagesEl) return true;
+            return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 160;
+        }
+
+        function removerPlaceholderConversaVazia(messagesEl) {
+            const ph = messagesEl && messagesEl.querySelector('[data-empty-conversation-placeholder]');
+            if (ph) ph.remove();
         }
 
         async function _doFetchNewMessages() {
@@ -13758,8 +13893,9 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     if (!isNaN(id) && id > maxId) maxId = id;
                 });
 
-                // Se nao há mensagens na UI (pode ser sync em andamento), nao buscar
-                if (maxId === 0) return;
+                // Sem mensagens na UI: só busca se a conversa está vazia de fato (placeholder);
+                // senão o carregamento inicial ainda está em andamento.
+                if (maxId === 0 && !messagesEl.querySelector('[data-empty-conversation-placeholder]')) return;
 
                 // Buscar mensagens com ID > maxId
                 const { data: newMessages, error } = await supabase
@@ -13792,13 +13928,24 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     if (resp.data) resp.data.forEach(function (r) { repliedMap[r.messageEvolutionId] = r; });
                 }
 
+                // Minha mensagem ainda sem ID real (insert não respondeu): espera para não duplicar.
+                if (newMessages.some(function (m) { return m.fromMe === true && !mensagemJaNaTela(messagesEl, m.id); })) {
+                    const ultimaMinha = newMessages.filter(function (m) { return m.fromMe === true; }).pop();
+                    if (ultimaMinha) await esperarMensagemOtimista(messagesEl, ultimaMinha.id);
+                }
+                if (String(currentConversationId) !== String(conversaIdNum)) return;
+
                 // Renderizar e adicionar novas mensagens
                 var added = 0;
+                var estavaNoFim = chatMensagensNoFim(messagesEl);
+                var temMinha = false;
                 newMessages.forEach(function (msg) {
                     var msgId = msg.id ? msg.id.toString() : null;
                     // Pular se ja existe na UI (evita duplicação com Realtime de mensagens)
-                    if (msgId && messagesEl.querySelector('[data-message-id="' + msgId + '"]')) return;
+                    if (msgId && mensagemJaNaTela(messagesEl, msgId)) return;
 
+                    removerPlaceholderConversaVazia(messagesEl);
+                    if (msg.fromMe === true) temMinha = true;
                     var html = renderMessageHtml(msg, repliedMap);
                     appendDateDividerIfNeeded(messagesEl, getMensagemCreatedAt(msg) || '');
                     messagesEl.insertAdjacentHTML('beforeend', html);
@@ -13807,7 +13954,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
 
                 if (added > 0) {
                     initAudioWidgetDurations(messagesEl);
-                    messagesEl.scrollTop = messagesEl.scrollHeight;
+                    if (estavaNoFim || temMinha) messagesEl.scrollTop = messagesEl.scrollHeight;
                     scheduleChatFloatingDateChipUpdate();
                     console.log('✅ ' + added + ' nova(s) mensagem(ns) adicionada(s) via fallback Realtime');
                     scheduleConversationsReload();
