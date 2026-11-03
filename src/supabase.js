@@ -305,7 +305,7 @@ export async function fetchCamposPersonalizados(contaId) {
 export async function fetchTemplateMeta(templateId) {
   const { data, error } = await supabase
     .from('SAAS_Templates_Meta')
-    .select('id, nome, idioma, status, conexaoId, componentes, variaveisCampos, metaTemplateId')
+    .select('id, nome, idioma, status, categoria, conexaoId, componentes, variaveisCampos, metaTemplateId')
     .eq('id', templateId)
     .maybeSingle();
 
@@ -1488,4 +1488,42 @@ export async function saveTemplateMessageToChat({
   }
 
   return data;
+}
+
+/** Custo API Oficial: liga o wamid do template ao disparo (o webhook completa com o pricing da Meta). */
+export async function registrarEnvioCobranca({ wamid, conexaoId, contaId, telefone, disparoId, detalheId, categoriaTemplate }) {
+  const { error } = await supabase.rpc('f_meta_registrar_envio_cobranca', {
+    p_wamid: wamid,
+    p_conexao_id: conexaoId ?? null,
+    p_conta_id: contaId ?? null,
+    p_telefone: telefone ?? null,
+    p_disparo_id: disparoId ?? null,
+    p_detalhe_id: detalheId ?? null,
+    p_categoria_template: categoriaTemplate ?? null,
+  });
+  if (error) throw mapSupabaseError(error, 'Erro ao registrar envio em SAAS_Meta_Cobrancas');
+}
+
+/** Mensagens entregues (as que a Meta cobra/conta) agrupadas por categoria/cobrança/tipo. */
+export async function fetchResumoCobrancas({ conexaoId = null, inicio = null, fim = null, disparoId = null }) {
+  const { data, error } = await supabase.rpc('f_meta_resumo_cobrancas', {
+    p_conexao_id: conexaoId,
+    p_inicio: inicio,
+    p_fim: fim,
+    p_disparo_id: disparoId,
+  });
+  if (error) throw mapSupabaseError(error, 'Erro ao resumir SAAS_Meta_Cobrancas');
+  return data ?? [];
+}
+
+/** Templates do disparo ainda sem entrega confirmada pela Meta (nem falha). */
+export async function contarCobrancasAguardando(disparoId) {
+  const { count, error } = await supabase
+    .from('SAAS_Meta_Cobrancas')
+    .select('id', { count: 'exact', head: true })
+    .eq('idDisparo', disparoId)
+    .is('entregueEm', null)
+    .is('falhouEm', null);
+  if (error) throw mapSupabaseError(error, 'Erro ao contar SAAS_Meta_Cobrancas');
+  return count ?? 0;
 }

@@ -1455,6 +1455,20 @@
                         </div>
                     </div>
 
+                    <!-- Custo da campanha (API Oficial) -->
+                    <div class="custo-disparo-section bg-white rounded-3xl p-6 shadow-soft border border-slate-100 flex flex-col min-h-[160px]" id="custoDisparoCard" style="display:none;">
+                        <h3 class="section-title text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-slate-300" aria-hidden="true"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"></path><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4z"></path></svg>
+                            Custo estimado (Meta)
+                        </h3>
+                        <div class="flex items-baseline justify-between gap-2 flex-wrap">
+                            <span class="text-2xl font-black text-slate-900 tabular-nums leading-none" id="custoDisparoBrl">—</span>
+                            <span class="text-[12px] font-bold text-slate-500 tabular-nums" id="custoDisparoUsd"></span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 mt-3" id="custoDisparoCategorias"></div>
+                        <p class="text-[10px] text-slate-400 font-medium mt-auto pt-3 leading-snug" id="custoDisparoNota">Só templates entregues são cobrados pela Meta.</p>
+                    </div>
+
                     <!-- Completion Forecast Card -->
                     <div class="finalizacao-section bg-white rounded-3xl p-6 shadow-soft border border-slate-100 flex flex-col min-h-[160px]">
                         <h3 class="section-title text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 w-full text-left shrink-0">Previsão de Finalização</h3>
@@ -3245,6 +3259,63 @@
             return conexoesArray.length > 0 ? conexoesArray.join(', ') : '-';
         }
 
+        // ===== Custo da campanha (API Oficial): templates entregues × tabela da Meta =====
+        let custoDisparoUltimaConsulta = 0;
+        let custoDisparoEmAndamento = false;
+        function formatarBrlCusto(v) {
+            const n = Number(v) || 0;
+            const casas = n > 0 && n < 1 ? 4 : 2;
+            return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas });
+        }
+        function formatarUsdCusto(v) {
+            const n = Number(v) || 0;
+            const casas = n > 0 && n < 1 ? 4 : 2;
+            return 'US$ ' + n.toLocaleString('en-US', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+        }
+        async function carregarCustoDisparo(idDisparo) {
+            const card = document.getElementById('custoDisparoCard');
+            if (!card || !idDisparo) return;
+            card.style.display = 'flex';
+            // Atualizações frequentes da tela não precisam reconsultar o custo a cada vez.
+            if (custoDisparoEmAndamento || Date.now() - custoDisparoUltimaConsulta < 30000) return;
+            custoDisparoEmAndamento = true;
+            custoDisparoUltimaConsulta = Date.now();
+            try {
+                const res = await fetch('__HUB_BACK_URL__/meta-custos-disparo', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ disparoId: idDisparo })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.ok === false) throw new Error(data.error || 'Falha ao consultar custo');
+                document.getElementById('custoDisparoBrl').textContent = formatarBrlCusto(data.total && data.total.brl);
+                document.getElementById('custoDisparoUsd').textContent = formatarUsdCusto(data.total && data.total.usd);
+                const nomes = { marketing: 'Marketing', utility: 'Utilidade', authentication: 'Autenticação', service: 'Serviço' };
+                const box = document.getElementById('custoDisparoCategorias');
+                box.innerHTML = '';
+                Object.keys(nomes).forEach((chave) => {
+                    const c = (data.categorias || {})[chave];
+                    if (!c || !c.mensagens) return;
+                    const el = document.createElement('div');
+                    el.className = 'bg-slate-50 rounded-xl p-2.5 border border-slate-100';
+                    el.innerHTML =
+                        '<p class="text-[8px] font-bold text-slate-400 uppercase mb-0.5">' + nomes[chave] + '</p>' +
+                        '<p class="text-[13px] font-bold text-slate-700 leading-tight tabular-nums">' + formatarBrlCusto(c.brl) + '</p>' +
+                        '<p class="text-[10px] text-slate-500 tabular-nums">' + formatarUsdCusto(c.usd) + ' · ' + (c.cobradas || 0).toLocaleString('pt-BR') + ' cobrada(s)</p>';
+                    box.appendChild(el);
+                });
+                const notas = ['Só templates entregues são cobrados pela Meta.'];
+                if (data.aguardandoEntrega) notas.push(data.aguardandoEntrega.toLocaleString('pt-BR') + ' aguardando confirmação de entrega.');
+                if (data.cotacao && data.cotacao.valor) notas.push('US$ 1 = ' + formatarBrlCusto(data.cotacao.valor) + '.');
+                document.getElementById('custoDisparoNota').textContent = notas.join(' ');
+            } catch (e) {
+                console.warn('Custo do disparo:', e);
+                document.getElementById('custoDisparoNota').textContent = 'Não foi possível calcular o custo agora.';
+            } finally {
+                custoDisparoEmAndamento = false;
+            }
+        }
+
         function preencherConfiguracoes(disparo, mensagens) {
             // Verificar se é disparo de grupos e ocultar configuracoes
             const configContainer = document.getElementById('configContainer');
@@ -3253,6 +3324,7 @@
             if (disparo.TipoDisparo === 'Grupos' || isDisparoApiOficial(disparo)) {
                 console.log('Disparo de grupos ou API Oficial — ocultando configuracoes');
                 configSection.style.display = 'none';
+                if (isDisparoApiOficial(disparo)) carregarCustoDisparo(disparo.id || getIdDisparo());
                 return;
             } else {
                 console.log('Disparo individual detectado - mostrando configuracoes');
