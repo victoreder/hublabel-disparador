@@ -1046,6 +1046,11 @@
         .usage-fill.danger { background: linear-gradient(90deg, #ff6b6b 0%, #ee5a52 100%); }
         .usage-fill.unlimited { background: linear-gradient(90deg, #__HUB_COR__ 0%, #__HUB_COR__ 100%); }
 
+        .btn-cancelar-assinatura { color: #dc2626; background: #fff; border-color: #fecaca; }
+        .btn-cancelar-assinatura:not([hidden]) { display: inline-flex; }
+        .btn-cancelar-assinatura:hover { background: #fef2f2; border-color: #fca5a5; }
+        body.dark-mode .btn-cancelar-assinatura { color: #f87171; background: transparent; border-color: rgba(248, 113, 113, 0.35); }
+        body.dark-mode .btn-cancelar-assinatura:hover { background: rgba(248, 113, 113, 0.1); }
         #btnAdicionarUsuario.btn-limite-plano {
             background: #94a3b8 !important;
             color: #f8fafc !important;
@@ -2011,7 +2016,11 @@
                                         <h3 class="text-xl font-extrabold text-slate-900 italic mb-1">Plano atual</h3>
                                         <p class="text-sm text-slate-500">Gerencie seu plano e uso. Caso queira mudar de plano fale com o suporte</p>
                                     </div>
-                                    <a href="https://wa.me/__HUB_TELEFONE_SUPORTE__" target="_blank" class="bg-brand-50 text-brand-600 border border-brand-100 px-5 py-2.5 rounded-2xl text-sm font-bold hover:bg-brand-100 transition-all flex-shrink-0">Falar com Suporte</a>
+                                    <div class="flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
+                                        <a href="https://wa.me/__HUB_TELEFONE_SUPORTE__" target="_blank" class="bg-brand-50 text-brand-600 border border-brand-100 px-5 py-2.5 rounded-2xl text-sm font-bold hover:bg-brand-100 transition-all flex-shrink-0">Falar com Suporte</a>
+                                        <!-- Link configurado no admin (Integração de pagamento → Configurar link de cancelamento); vazio = botão escondido -->
+                                        <a id="btnCancelarAssinatura" href="__HUB_LINK_CANCELAMENTO__" target="_blank" rel="noopener" hidden class="btn-cancelar-assinatura border px-4 py-2.5 rounded-2xl text-sm font-bold transition-all flex-shrink-0 items-center gap-2"><i class="fa-solid fa-ban" aria-hidden="true"></i>Cancelar assinatura</a>
+                                    </div>
                                 </div>
 
                                 <!-- Plan Card Dark -->
@@ -7159,6 +7168,14 @@
                 else { phoneInput.placeholder = 'Preencher telefone'; phoneInput.style.borderColor = '#ff6b6b'; phoneInput.style.backgroundColor = 'rgba(255, 107, 107, 0.1)'; }
 
                 window.currentUserPassword = configData.senha;
+
+                // Cancelar assinatura: só com link configurado no admin e só para o admin da conta.
+                const btnCancelarAssinatura = document.getElementById('btnCancelarAssinatura');
+                if (btnCancelarAssinatura) {
+                    const hrefCancelamento = (btnCancelarAssinatura.getAttribute('href') || '').trim();
+                    const temLinkCancelamento = /^https?:\/\//i.test(hrefCancelamento);
+                    btnCancelarAssinatura.hidden = !(temLinkCancelamento && configData.funcao === 'admin');
+                }
 
                 const currentPlanElement = document.getElementById('currentPlan');
                 const planFeaturesElement = document.querySelector('.plan-features');
