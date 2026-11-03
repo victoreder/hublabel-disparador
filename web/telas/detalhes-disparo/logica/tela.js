@@ -79,6 +79,9 @@ exporNoWindow({
     get inserirDadosDisparo() { return inserirDadosDisparo; }, set inserirDadosDisparo(v) { inserirDadosDisparo = v; },
     get formatarDiasSemana() { return formatarDiasSemana; }, set formatarDiasSemana(v) { formatarDiasSemana = v; },
     get extrairConexoesUnicas() { return extrairConexoesUnicas; }, set extrairConexoesUnicas(v) { extrairConexoesUnicas = v; },
+    get formatarBrlCusto() { return formatarBrlCusto; }, set formatarBrlCusto(v) { formatarBrlCusto = v; },
+    get formatarUsdCusto() { return formatarUsdCusto; }, set formatarUsdCusto(v) { formatarUsdCusto = v; },
+    get carregarCustoDisparo() { return carregarCustoDisparo; }, set carregarCustoDisparo(v) { carregarCustoDisparo = v; },
     get preencherConfiguracoes() { return preencherConfiguracoes; }, set preencherConfiguracoes(v) { preencherConfiguracoes = v; },
     get sincronizarPrevisaoFinalizacaoIcone() { return sincronizarPrevisaoFinalizacaoIcone; }, set sincronizarPrevisaoFinalizacaoIcone(v) { sincronizarPrevisaoFinalizacaoIcone = v; },
     get calcularPrevisaoFinalizacao() { return calcularPrevisaoFinalizacao; }, set calcularPrevisaoFinalizacao(v) { calcularPrevisaoFinalizacao = v; },
@@ -1745,6 +1748,63 @@ function extrairConexoesUnicas(arrayMensagens) {
     return conexoesArray.length > 0 ? conexoesArray.join(', ') : '-';
 }
 
+// ===== Custo da campanha (API Oficial): templates entregues × tabela da Meta =====
+let custoDisparoUltimaConsulta = 0;
+let custoDisparoEmAndamento = false;
+function formatarBrlCusto(v) {
+    const n = Number(v) || 0;
+    const casas = n > 0 && n < 1 ? 4 : 2;
+    return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas });
+}
+function formatarUsdCusto(v) {
+    const n = Number(v) || 0;
+    const casas = n > 0 && n < 1 ? 4 : 2;
+    return 'US$ ' + n.toLocaleString('en-US', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+}
+async function carregarCustoDisparo(idDisparo) {
+    const card = document.getElementById('custoDisparoCard');
+    if (!card || !idDisparo) return;
+    card.style.display = 'flex';
+    // Atualizações frequentes da tela não precisam reconsultar o custo a cada vez.
+    if (custoDisparoEmAndamento || Date.now() - custoDisparoUltimaConsulta < 30000) return;
+    custoDisparoEmAndamento = true;
+    custoDisparoUltimaConsulta = Date.now();
+    try {
+        const res = await fetch('__HUB_BACK_URL__/meta-custos-disparo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ disparoId: idDisparo })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) throw new Error(data.error || 'Falha ao consultar custo');
+        document.getElementById('custoDisparoBrl').textContent = formatarBrlCusto(data.total && data.total.brl);
+        document.getElementById('custoDisparoUsd').textContent = formatarUsdCusto(data.total && data.total.usd);
+        const nomes = { marketing: 'Marketing', utility: 'Utilidade', authentication: 'Autenticação', service: 'Serviço' };
+        const box = document.getElementById('custoDisparoCategorias');
+        box.innerHTML = '';
+        Object.keys(nomes).forEach((chave) => {
+            const c = (data.categorias || {})[chave];
+            if (!c || !c.mensagens) return;
+            const el = document.createElement('div');
+            el.className = 'bg-slate-50 rounded-xl p-2.5 border border-slate-100';
+            el.innerHTML =
+                '<p class="text-[8px] font-bold text-slate-400 uppercase mb-0.5">' + nomes[chave] + '</p>' +
+                '<p class="text-[13px] font-bold text-slate-700 leading-tight tabular-nums">' + formatarBrlCusto(c.brl) + '</p>' +
+                '<p class="text-[10px] text-slate-500 tabular-nums">' + formatarUsdCusto(c.usd) + ' · ' + (c.cobradas || 0).toLocaleString('pt-BR') + ' cobrada(s)</p>';
+            box.appendChild(el);
+        });
+        const notas = ['Só templates entregues são cobrados pela Meta.'];
+        if (data.aguardandoEntrega) notas.push(data.aguardandoEntrega.toLocaleString('pt-BR') + ' aguardando confirmação de entrega.');
+        if (data.cotacao && data.cotacao.valor) notas.push('US$ 1 = ' + formatarBrlCusto(data.cotacao.valor) + '.');
+        document.getElementById('custoDisparoNota').textContent = notas.join(' ');
+    } catch (e) {
+        console.warn('Custo do disparo:', e);
+        document.getElementById('custoDisparoNota').textContent = 'Não foi possível calcular o custo agora.';
+    } finally {
+        custoDisparoEmAndamento = false;
+    }
+}
+
 function preencherConfiguracoes(disparo, mensagens) {
     // Verificar se é disparo de grupos e ocultar configuracoes
     const configContainer = document.getElementById('configContainer');
@@ -1753,6 +1813,7 @@ function preencherConfiguracoes(disparo, mensagens) {
     if (disparo.TipoDisparo === 'Grupos' || isDisparoApiOficial(disparo)) {
         console.log('Disparo de grupos ou API Oficial — ocultando configuracoes');
         configSection.style.display = 'none';
+        if (isDisparoApiOficial(disparo)) carregarCustoDisparo(disparo.id || getIdDisparo());
         return;
     } else {
         console.log('Disparo individual detectado - mostrando configuracoes');

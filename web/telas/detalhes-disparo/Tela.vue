@@ -259,6 +259,20 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                         </div>
                     </div>
 
+                    <!-- Custo da campanha (API Oficial) -->
+                    <div class="custo-disparo-section bg-white rounded-3xl p-6 shadow-soft border border-slate-100 flex flex-col min-h-[160px]" id="custoDisparoCard" style="display:none;">
+                        <h3 class="section-title text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-slate-300" aria-hidden="true"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"></path><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4z"></path></svg>
+                            Custo estimado (Meta)
+                        </h3>
+                        <div class="flex items-baseline justify-between gap-2 flex-wrap">
+                            <span class="text-2xl font-black text-slate-900 tabular-nums leading-none" id="custoDisparoBrl">—</span>
+                            <span class="text-[12px] font-bold text-slate-500 tabular-nums" id="custoDisparoUsd"></span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 mt-3" id="custoDisparoCategorias"></div>
+                        <p class="text-[10px] text-slate-400 font-medium mt-auto pt-3 leading-snug" id="custoDisparoNota">Só templates entregues são cobrados pela Meta.</p>
+                    </div>
+
                     <!-- Completion Forecast Card -->
                     <div class="finalizacao-section bg-white rounded-3xl p-6 shadow-soft border border-slate-100 flex flex-col min-h-[160px]">
                         <h3 class="section-title text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 w-full text-left shrink-0">Previsão de Finalização</h3>

@@ -135,6 +135,21 @@ exporNoWindow({
     get validarFormMetaPerfil() { return validarFormMetaPerfil; }, set validarFormMetaPerfil(v) { validarFormMetaPerfil = v; },
     get lerFormMetaPerfil() { return lerFormMetaPerfil; }, set lerFormMetaPerfil(v) { lerFormMetaPerfil = v; },
     get montarCamposAlteradosMetaPerfil() { return montarCamposAlteradosMetaPerfil; }, set montarCamposAlteradosMetaPerfil(v) { montarCamposAlteradosMetaPerfil = v; },
+    get metaCustosIndex() { return metaCustosIndex; }, set metaCustosIndex(v) { metaCustosIndex = v; },
+    get metaCustosPeriodo() { return metaCustosPeriodo; }, set metaCustosPeriodo(v) { metaCustosPeriodo = v; },
+    get metaCustosSeq() { return metaCustosSeq; }, set metaCustosSeq(v) { metaCustosSeq = v; },
+    get META_CUSTOS_CATEGORIAS() { return META_CUSTOS_CATEGORIAS; }, set META_CUSTOS_CATEGORIAS(v) { META_CUSTOS_CATEGORIAS = v; },
+    get formatarBrlMetaCustos() { return formatarBrlMetaCustos; }, set formatarBrlMetaCustos(v) { formatarBrlMetaCustos = v; },
+    get formatarUsdMetaCustos() { return formatarUsdMetaCustos; }, set formatarUsdMetaCustos(v) { formatarUsdMetaCustos = v; },
+    get formatarQtdMetaCustos() { return formatarQtdMetaCustos; }, set formatarQtdMetaCustos(v) { formatarQtdMetaCustos = v; },
+    get formatarDataMetaCustos() { return formatarDataMetaCustos; }, set formatarDataMetaCustos(v) { formatarDataMetaCustos = v; },
+    get ymdHojeSp() { return ymdHojeSp; }, set ymdHojeSp(v) { ymdHojeSp = v; },
+    get periodoMetaCustos() { return periodoMetaCustos; }, set periodoMetaCustos(v) { periodoMetaCustos = v; },
+    get selecionarPeriodoMetaCustos() { return selecionarPeriodoMetaCustos; }, set selecionarPeriodoMetaCustos(v) { selecionarPeriodoMetaCustos = v; },
+    get abrirModalMetaCustos() { return abrirModalMetaCustos; }, set abrirModalMetaCustos(v) { abrirModalMetaCustos = v; },
+    get fecharModalMetaCustos() { return fecharModalMetaCustos; }, set fecharModalMetaCustos(v) { fecharModalMetaCustos = v; },
+    get carregarMetaCustos() { return carregarMetaCustos; }, set carregarMetaCustos(v) { carregarMetaCustos = v; },
+    get renderizarMetaCustos() { return renderizarMetaCustos; }, set renderizarMetaCustos(v) { renderizarMetaCustos = v; },
     get abrirModalMetaPerfil() { return abrirModalMetaPerfil; }, set abrirModalMetaPerfil(v) { abrirModalMetaPerfil = v; },
     get sincronizarMetaPerfil() { return sincronizarMetaPerfil; }, set sincronizarMetaPerfil(v) { sincronizarMetaPerfil = v; },
     get definirErroCampoDisplayName() { return definirErroCampoDisplayName; }, set definirErroCampoDisplayName(v) { definirErroCampoDisplayName = v; },
@@ -1184,6 +1199,14 @@ function createConexaoCard(conexao, index) {
         </span>` : '';
 
     const acoesHtml = ehApiOficial ? `
+            <button class="btn-verificar" onclick="abrirModalMetaCustos(${index})" title="Custos das mensagens (Meta)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"></path>
+                    <path d="M4 6v12a2 2 0 0 0 2 2h14v-4"></path>
+                    <path d="M18 12a2 2 0 0 0 0 4h4v-4z"></path>
+                </svg>
+                Custos
+            </button>
             <button class="btn-config-conexao" onclick="abrirModalConfigConexao('${instanceNameAttr}', ${index})" title="Configuracoes">
                 ${configBtnSvg}
             </button>` : (instanceNameSeguro ? `
@@ -2770,6 +2793,175 @@ function montarCamposAlteradosMetaPerfil() {
     }
 
     return campos;
+}
+
+// ===== Custos da API Oficial (marketing / utilidade / serviço) =====
+var metaCustosIndex = null;
+var metaCustosPeriodo = 'mes';
+var metaCustosSeq = 0;
+var META_CUSTOS_CATEGORIAS = [
+    { chave: 'marketing', nome: 'Marketing', cor: '#8b5cf6' },
+    { chave: 'utility', nome: 'Utilidade', cor: '#0ea5e9' },
+    { chave: 'service', nome: 'Serviço', cor: '#10b981' },
+    { chave: 'authentication', nome: 'Autenticação', cor: '#f59e0b' }
+];
+
+function formatarBrlMetaCustos(v) {
+    var n = Number(v) || 0;
+    var casas = n > 0 && n < 1 ? 4 : 2;
+    return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas });
+}
+function formatarUsdMetaCustos(v) {
+    var n = Number(v) || 0;
+    var casas = n > 0 && n < 1 ? 4 : 2;
+    return 'US$ ' + n.toLocaleString('en-US', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+}
+function formatarQtdMetaCustos(n) { return (Number(n) || 0).toLocaleString('pt-BR'); }
+function formatarDataMetaCustos(ymd) {
+    var p = String(ymd || '').split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '—';
+}
+function ymdHojeSp() {
+    return new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function periodoMetaCustos() {
+    var hoje = ymdHojeSp();
+    var ano = Number(hoje.slice(0, 4));
+    var mes = Number(hoje.slice(5, 7));
+    if (metaCustosPeriodo === 'anterior') {
+        var a = mes === 1 ? ano - 1 : ano;
+        var m = mes === 1 ? 12 : mes - 1;
+        var ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+        var mm = String(m).padStart(2, '0');
+        return { inicio: a + '-' + mm + '-01', fim: a + '-' + mm + '-' + String(ultimo).padStart(2, '0') };
+    }
+    if (metaCustosPeriodo === 'custom') {
+        return {
+            inicio: document.getElementById('metaCustosInicio').value || null,
+            fim: document.getElementById('metaCustosFim').value || null
+        };
+    }
+    return { inicio: hoje.slice(0, 8) + '01', fim: hoje };
+}
+
+function selecionarPeriodoMetaCustos(periodo) {
+    metaCustosPeriodo = periodo;
+    document.querySelectorAll('#metaCustosModal .meta-custos-periodo > button').forEach(function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-periodo') === periodo);
+    });
+    document.getElementById('metaCustosDatas').classList.toggle('show', periodo === 'custom');
+    if (periodo === 'custom') {
+        var ini = document.getElementById('metaCustosInicio');
+        var fim = document.getElementById('metaCustosFim');
+        if (!ini.value) ini.value = ymdHojeSp().slice(0, 8) + '01';
+        if (!fim.value) fim.value = ymdHojeSp();
+        return;
+    }
+    carregarMetaCustos();
+}
+
+function abrirModalMetaCustos(index) {
+    var conexao = conexoesList[index];
+    if (!conexao || !conexao.id) return;
+    metaCustosIndex = index;
+    var nome = conexao.NomeConexao || conexao.instanceName || 'Conexão';
+    document.getElementById('metaCustosSub').textContent = nome + (conexao.Telefone ? ' · ' + conexao.Telefone : '');
+    document.getElementById('metaCustosModal').classList.add('show');
+    document.body.style.overflow = 'hidden';
+    selecionarPeriodoMetaCustos('mes');
+}
+
+function fecharModalMetaCustos() {
+    document.getElementById('metaCustosModal').classList.remove('show', 'is-loading');
+    document.body.style.overflow = '';
+    metaCustosIndex = null;
+    metaCustosSeq++;
+}
+
+async function carregarMetaCustos() {
+    if (metaCustosIndex == null) return;
+    var conexao = conexoesList[metaCustosIndex];
+    if (!conexao) return;
+    var modal = document.getElementById('metaCustosModal');
+    var erroEl = document.getElementById('metaCustosErro');
+    var seq = ++metaCustosSeq;
+    erroEl.classList.remove('show');
+    modal.classList.add('is-loading');
+    try {
+        var periodo = periodoMetaCustos();
+        var res = await fetch('__HUB_BACK_URL__/meta-custos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conexaoId: conexao.id, inicio: periodo.inicio, fim: periodo.fim })
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (seq !== metaCustosSeq) return;
+        if (!res.ok || data.ok === false) throw new Error(data.error || 'Não foi possível consultar os custos.');
+        renderizarMetaCustos(data);
+    } catch (e) {
+        if (seq !== metaCustosSeq) return;
+        erroEl.textContent = e.message || 'Erro ao consultar custos.';
+        erroEl.classList.add('show');
+    } finally {
+        if (seq === metaCustosSeq) modal.classList.remove('is-loading');
+    }
+}
+
+function renderizarMetaCustos(data) {
+    document.getElementById('metaCustosTotalBrl').textContent = formatarBrlMetaCustos(data.total && data.total.brl);
+    document.getElementById('metaCustosTotalUsd').textContent = formatarUsdMetaCustos(data.total && data.total.usd);
+
+    var grid = document.getElementById('metaCustosGrid');
+    grid.innerHTML = '';
+    META_CUSTOS_CATEGORIAS.forEach(function (cat) {
+        var c = (data.categorias || {})[cat.chave] || {};
+        if (cat.chave === 'authentication' && !c.mensagens) return;
+        var linhas = [formatarQtdMetaCustos(c.mensagens) + ' entregue(s)'];
+        if (c.cobradas) linhas.push(formatarQtdMetaCustos(c.cobradas) + ' cobrada(s)');
+        if (c.gratisServico) linhas.push(formatarQtdMetaCustos(c.gratisServico) + ' grátis');
+        if (c.gratisAnuncio) linhas.push(formatarQtdMetaCustos(c.gratisAnuncio) + ' grátis (anúncio)');
+        var card = document.createElement('div');
+        card.className = 'meta-custos-card';
+        card.innerHTML =
+            '<h4><span class="meta-custos-dot" style="background:' + cat.cor + '"></span>' + cat.nome + '</h4>' +
+            '<div class="v-brl">' + formatarBrlMetaCustos(c.brl) + '</div>' +
+            '<div class="v-usd">' + formatarUsdMetaCustos(c.usd) + '</div>' +
+            '<div class="v-qtd">' + linhas.join(' · ') + '</div>';
+        grid.appendChild(card);
+    });
+
+    var f = data.franquiaServico || { limite: 1000, usadas: 0, restantes: 1000, excedentes: 0 };
+    var franquia = document.getElementById('metaCustosFranquia');
+    var pct = f.limite ? Math.min(100, Math.round((f.usadas / f.limite) * 100)) : 0;
+    var esgotada = f.restantes <= 0;
+    var precoServico = data.precos && data.precos.BRL ? data.precos.BRL.service : null;
+    franquia.classList.toggle('is-esgotada', esgotada);
+    franquia.innerHTML =
+        '<div class="meta-custos-franquia-topo"><span>Mensagens de serviço grátis (mês atual)</span>' +
+        '<span>' + formatarQtdMetaCustos(f.restantes) + ' de ' + formatarQtdMetaCustos(f.limite) + ' restantes</span></div>' +
+        '<div class="meta-custos-barra"><span style="width:' + pct + '%"></span></div>' +
+        '<small>' + (esgotada
+            ? 'Franquia esgotada: ' + formatarQtdMetaCustos(f.excedentes) + ' mensagem(ns) de serviço cobrada(s) além das grátis' +
+              (precoServico ? ' (~' + formatarBrlMetaCustos(precoServico) + ' cada)' : '') + '. '
+            : formatarQtdMetaCustos(f.usadas) + ' usada(s). ') +
+        'Renova em ' + formatarDataMetaCustos(f.renovaEm) + '.</small>';
+
+    var avisos = [];
+    avisos.push('Período: ' + formatarDataMetaCustos(data.periodo && data.periodo.inicio) + ' a ' + formatarDataMetaCustos(data.periodo && data.periodo.fim) + '.');
+    if (data.fonteValor === 'meta') {
+        avisos.push('Valores aproximados informados pela Meta (conta em ' + (data.moedaConta || '—') + '); a outra moeda é convertida pela cotação.');
+    } else {
+        avisos.push('Estimativa: mensagens cobradas × tabela da Meta para o Brasil (vigente desde ' + formatarDataMetaCustos(data.precos && data.precos.vigencia) + ').');
+    }
+    if (data.meta && data.meta.ok === false) {
+        avisos.push('Relatório da Meta indisponível (' + (data.meta.erro || 'erro') + ') — quantidades do registro do sistema.');
+    }
+    if (data.cotacao && data.cotacao.valor) {
+        avisos.push('Cotação US$ 1 = ' + formatarBrlMetaCustos(data.cotacao.valor) + '.');
+    }
+    avisos.push('A Meta só cobra mensagens entregues; mensagens com erro não contam. Cada template é cobrado, mesmo vários para o mesmo contato no mesmo dia.');
+    document.getElementById('metaCustosAviso').textContent = avisos.join(' ');
 }
 
 async function abrirModalMetaPerfil(index) {

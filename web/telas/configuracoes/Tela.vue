@@ -180,7 +180,11 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                                         <h3 class="text-xl font-extrabold text-slate-900 italic mb-1">Plano atual</h3>
                                         <p class="text-sm text-slate-500">Gerencie seu plano e uso. Caso queira mudar de plano fale com o suporte</p>
                                     </div>
-                                    <a href="https://wa.me/__HUB_TELEFONE_SUPORTE__" target="_blank" class="bg-brand-50 text-brand-600 border border-brand-100 px-5 py-2.5 rounded-2xl text-sm font-bold hover:bg-brand-100 transition-all flex-shrink-0">Falar com Suporte</a>
+                                    <div class="flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
+                                        <a href="https://wa.me/__HUB_TELEFONE_SUPORTE__" target="_blank" class="bg-brand-50 text-brand-600 border border-brand-100 px-5 py-2.5 rounded-2xl text-sm font-bold hover:bg-brand-100 transition-all flex-shrink-0">Falar com Suporte</a>
+                                        <!-- Link configurado no admin (Integração de pagamento → Configurar link de cancelamento); vazio = botão escondido -->
+                                        <a id="btnCancelarAssinatura" href="__HUB_LINK_CANCELAMENTO__" target="_blank" rel="noopener" hidden class="btn-cancelar-assinatura border px-4 py-2.5 rounded-2xl text-sm font-bold transition-all flex-shrink-0 items-center gap-2"><i class="fa-solid fa-ban" aria-hidden="true"></i>Cancelar assinatura</a>
+                                    </div>
                                 </div>
 
                                 <!-- Plan Card Dark -->

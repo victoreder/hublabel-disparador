@@ -787,6 +787,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="10,8 16,12 10,16 10,8"></polygon></svg>
                                 <span>Ver tutorial</span>
                             </button>
+                            <button type="button" id="btn-config-cancelamento" class="emails-tutorial-tag" title="Link do botão Cancelar assinatura (Configurações → Plano e Uso)">
+                                <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                                <span>Configurar link de cancelamento</span>
+                            </button>
                             <button type="button" id="btn-nova-integracao-pagamento" class="planos-btn-create">
                                 <i class="fa-solid fa-plus" aria-hidden="true"></i>
                                 Nova integração
@@ -1422,6 +1426,61 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                 <div style="display: flex; gap: 12px; margin-left: auto;">
                     <button type="button" class="modal-nc-btn-ghost" id="btnIntegPagCancelar">Cancelar</button>
                     <button type="button" class="modal-nc-btn-primary" id="btnIntegPagSalvar">
+                        <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                        <span class="modal-nc-btn-label">Salvar</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Link de cancelamento (Integração de pagamento) -->
+    <div id="modal-cancelamento-assinatura" class="modal modal-nc-overlay modal-shell-nc" role="dialog" aria-modal="true" aria-labelledby="modal-cancelamento-title">
+        <div class="modal-content modal-nc">
+            <button type="button" class="modal-nc-close" id="fechar-modal-cancelamento" aria-label="Fechar">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+            <div class="modal-nc-header">
+                <h2 class="modal-nc-title" id="modal-cancelamento-title">Link de cancelamento</h2>
+                <p class="modal-nc-kicker">Botão cancelar assinatura</p>
+            </div>
+            <div class="modal-nc-divider" aria-hidden="true"></div>
+            <div class="modal-nc-body">
+                <p class="info-text" style="margin: 0 0 14px;">Para onde o cliente vai ao clicar em <strong>Cancelar assinatura</strong> (Configurações → Plano e Uso).</p>
+                <div class="cancel-opcoes" role="radiogroup" aria-label="Tipo de cancelamento">
+                    <label class="cancel-opcao">
+                        <input type="radio" name="cancelamentoTipo" :value.attr="'link'">
+                        <i class="fa-solid fa-link" aria-hidden="true"></i>
+                        <span><strong>Link da plataforma</strong><small>Página de cancelamento da sua plataforma de pagamento</small></span>
+                    </label>
+                    <label class="cancel-opcao">
+                        <input type="radio" name="cancelamentoTipo" :value.attr="'whatsapp'">
+                        <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+                        <span><strong>Mensagem no WhatsApp</strong><small>Abre uma conversa com o seu número</small></span>
+                    </label>
+                </div>
+                <div id="cancelamentoCampoLink" class="modal-nc-field--full" style="margin-top: 16px;" hidden>
+                    <label class="modal-nc-label" for="cancelamentoLink">Link de cancelamento <span class="modal-nc-req" aria-hidden="true">*</span></label>
+                    <div class="modal-nc-input-wrap">
+                        <i class="fa-solid fa-link modal-nc-ico" aria-hidden="true"></i>
+                        <input type="url" id="cancelamentoLink" class="modal-nc-input" placeholder="https://sua-plataforma.com/cancelar" autocomplete="off">
+                    </div>
+                </div>
+                <div id="cancelamentoCampoWhatsapp" class="modal-nc-field--full" style="margin-top: 16px;" hidden>
+                    <label class="modal-nc-label" for="cancelamentoTelefone">Seu WhatsApp <span class="modal-nc-req" aria-hidden="true">*</span></label>
+                    <div class="modal-nc-input-wrap">
+                        <i class="fa-brands fa-whatsapp modal-nc-ico" aria-hidden="true"></i>
+                        <input type="text" id="cancelamentoTelefone" class="modal-nc-input" placeholder="5511999998877" inputmode="numeric" autocomplete="off">
+                    </div>
+                    <p class="info-text" style="margin: 8px 0 0;">Com DDI e DDD. O cliente cai no WhatsApp com a mensagem: <strong>“Olá, quero cancelar minha assinatura.”</strong></p>
+                </div>
+            </div>
+            <div class="modal-nc-divider" aria-hidden="true"></div>
+            <div class="modal-nc-footer" style="justify-content: space-between;">
+                <button type="button" class="modal-nc-btn-ghost" id="btnCancelamentoRemover" style="color: #ef4444; display: none;">Remover botão</button>
+                <div style="display: flex; gap: 12px; margin-left: auto;">
+                    <button type="button" class="modal-nc-btn-ghost" id="btnCancelamentoFechar">Cancelar</button>
+                    <button type="button" class="modal-nc-btn-primary" id="btnCancelamentoSalvar">
                         <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                         <span class="modal-nc-btn-label">Salvar</span>
                     </button>

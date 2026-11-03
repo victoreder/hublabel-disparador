@@ -7,7 +7,16 @@ process.env.SUPABASE_URL ??= 'http://localhost';
 
 const { toTemplate } = await import('../scripts/extract-n8n-pages.mjs');
 const { applyReplacements, buildReplacements } = await import('../src/inbound/paginas/render.js');
-const { corParaRgb, normalizarCorHex, sanitizarNome, sanitizarTelefone, sanitizarUrl } = await import(
+const {
+  corParaRgb,
+  linkCancelamento,
+  normalizarCancelamento,
+  normalizarCorHex,
+  sanitizarNome,
+  sanitizarTelefone,
+  sanitizarUrl,
+  validarCancelamento,
+} = await import(
   '../src/inbound/paginas/personalizacao.js'
 );
 const { mapearCamposLead, mapearCamposPagamento, montarMensagemLead } = await import(
@@ -113,6 +122,57 @@ test('render preenche todos os placeholders com stack + personalização', async
   assert.doesNotMatch(replacements.__HUB_LOGO_URL__, /['"]/);
   assert.equal(replacements.__HUB_INICIAL__, 'M');
   assert.match(out, /value="Minha Marca"/);
+});
+
+test('link de cancelamento: link da plataforma, WhatsApp com mensagem pronta ou vazio', () => {
+  assert.equal(linkCancelamento(null), '');
+  assert.equal(linkCancelamento({ tipo: null, link: 'https://x.com', telefone: null }), '');
+  assert.equal(
+    linkCancelamento(normalizarCancelamento({ cancelamentoTipo: 'link', cancelamentoLink: 'https://pay.com/cancelar' })),
+    'https://pay.com/cancelar',
+  );
+  assert.equal(
+    linkCancelamento(normalizarCancelamento({ cancelamentoTipo: 'WhatsApp', cancelamentoTelefone: '+55 (11) 99999-8877' })),
+    'https://wa.me/5511999998877?text=Ol%C3%A1%2C%20quero%20cancelar%20minha%20assinatura.',
+  );
+  // Link com aspas (quebraria o href) é descartado; tipo desconhecido não vira botão.
+  assert.equal(linkCancelamento(normalizarCancelamento({ cancelamentoTipo: 'link', cancelamentoLink: 'https://a.com/"x' })), '');
+  assert.equal(linkCancelamento(normalizarCancelamento({ cancelamentoTipo: 'email', cancelamentoLink: 'https://a.com' })), '');
+
+  assert.deepEqual(validarCancelamento({ tipo: '' }), {
+    cancelamentoTipo: null,
+    cancelamentoLink: null,
+    cancelamentoTelefone: null,
+  });
+  assert.deepEqual(validarCancelamento({ tipo: 'whatsapp', telefone: '55 11 99999-8877', link: 'https://x.com' }), {
+    cancelamentoTipo: 'whatsapp',
+    cancelamentoLink: null,
+    cancelamentoTelefone: '5511999998877',
+  });
+  assert.throws(() => validarCancelamento({ tipo: 'link', link: 'javascript:alert(1)' }), /link válido/);
+  assert.throws(() => validarCancelamento({ tipo: 'whatsapp', telefone: '123' }), /telefone/);
+  assert.throws(() => validarCancelamento({ tipo: 'sms' }), /inválido/);
+});
+
+test('configurações: botão Cancelar assinatura recebe o link do admin', async () => {
+  const personalizacao = {
+    nome: 'X',
+    cor: '00AA00',
+    telefoneSuporte: '1',
+    logoUrl: null,
+    faviconUrl: null,
+    versao: 0,
+    cancelamento: { tipo: 'whatsapp', link: null, telefone: '5511999998877' },
+  };
+  const replacements = buildReplacements({
+    inboundConfig: { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' },
+    personalizacao,
+  });
+  const html = await readFile(new URL('configuracoes.html', PAGES_DIR), 'utf8');
+  const out = applyReplacements(html, replacements);
+  assert.match(out, /id="btnCancelarAssinatura" href="https:\/\/wa\.me\/5511999998877\?text=Ol%C3%A1/);
+  assert.equal(replacements.__HUB_CANCELAMENTO_TIPO__, 'whatsapp');
+  assert.equal(replacements.__HUB_CANCELAMENTO_TELEFONE__, '5511999998877');
 });
 
 test('render: sem favicon usa o ícone padrão com a inicial na cor do sistema', () => {

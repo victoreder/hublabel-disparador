@@ -9,7 +9,7 @@ import { logger } from '../../logger.js';
 import { buildAuthScript, chaveSessaoSupabase, injectAuthScript } from './authScript.js';
 import { buildAvisoAtualizacaoScript } from './avisoAtualizacaoScript.js';
 import { otimizarTela } from './otimizar.js';
-import { corParaRgb, getPersonalizacao } from './personalizacao.js';
+import { corParaRgb, getPersonalizacao, linkCancelamento } from './personalizacao.js';
 import { compilarTailwind, usaTailwindCdn } from './tailwind.js';
 import { buildChaveIaScript, TELAS_COM_CHAVE_IA } from './chaveIaScript.js';
 import { buildTrocaSenhaScript, injectTrocaSenhaScript, TELAS_SEM_TROCA_SENHA } from './trocaSenhaScript.js';
@@ -127,6 +127,12 @@ export function buildReplacements({ inboundConfig, personalizacao }) {
     __HUB_COR__: personalizacao.cor,
     __HUB_NOME__: personalizacao.nome,
     __HUB_TELEFONE_SUPORTE__: personalizacao.telefoneSuporte,
+    // Botão "Cancelar assinatura" (Configurações → Plano e Uso); vazio = botão escondido.
+    __HUB_LINK_CANCELAMENTO__: linkCancelamento(personalizacao.cancelamento),
+    // Valores atuais do modal "Configurar link de cancelamento" (admin → Integração de pagamento).
+    __HUB_CANCELAMENTO_TIPO__: personalizacao.cancelamento?.tipo ?? '',
+    __HUB_CANCELAMENTO_LINK__: personalizacao.cancelamento?.link ?? '',
+    __HUB_CANCELAMENTO_TELEFONE__: personalizacao.cancelamento?.telefone ?? '',
     // Versão da imagem (menu lateral "Versão atual"); antes vinha da tabela SAAS_Versao.
     __HUB_VERSAO__: /^\d/.test(APP_VERSION) ? `v${APP_VERSION}` : APP_VERSION,
   };

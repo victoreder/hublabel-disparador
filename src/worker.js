@@ -38,6 +38,7 @@ import {
   markDetailFailed,
   markDetailSent,
   releaseDetail,
+  registrarEnvioCobranca,
   saveTemplateMessageToChat,
 } from './supabase.js';
 
@@ -215,6 +216,24 @@ export function createWorker() {
         statusHttp: result.status,
         respostaHttp: respostaHttpMerged,
       });
+      if (metaMessageId) {
+        try {
+          await registrarEnvioCobranca({
+            wamid: metaMessageId,
+            conexaoId: detail.idConexao,
+            contaId: result.contaId,
+            telefone: result.phoneUsed,
+            disparoId: detail.idDisparo,
+            detalheId: detail.id,
+            categoriaTemplate: result.categoriaTemplate,
+          });
+        } catch (cobrancaError) {
+          logger.warn('Disparo enviado, mas falhou ao registrar custo', {
+            detailId: detail.id,
+            message: cobrancaError.message,
+          });
+        }
+      }
       const mostrarMensagem = disparo?.mostrarMensagem !== false;
       const salvarNoChat = !isWebhookPhoneRetryResend(detail.respostaHttp);
       if (metaMessageId && result.chat && mostrarMensagem && salvarNoChat) {
@@ -461,6 +480,7 @@ async function sendDetail(detail) {
         phoneVariantIndex: i,
         chat,
         contaId,
+        categoriaTemplate: template.categoria ?? null,
         nomeContato: contatoEnvio.nome ?? null,
       };
     } catch (error) {

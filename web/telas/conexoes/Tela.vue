@@ -287,6 +287,44 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
     </div>
 
     <!-- Modal Perfil API Oficial (Meta) -->
+    <div class="meta-perfil-modal" id="metaCustosModal" role="dialog" aria-modal="true" aria-labelledby="metaCustosTitulo" onclick="if(event.target === this) fecharModalMetaCustos()">
+        <div class="meta-perfil-modal-content meta-custos-content" onclick="event.stopPropagation()">
+            <div class="meta-perfil-loading">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation:spin 0.8s linear infinite"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+                <span>Consultando custos na Meta...</span>
+            </div>
+            <button type="button" class="meta-perfil-close" onclick="fecharModalMetaCustos()" title="Fechar" aria-label="Fechar">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+            <div class="meta-custos-scroll">
+                <h3 class="meta-custos-title" id="metaCustosTitulo">Custos da API Oficial</h3>
+                <p class="meta-custos-sub" id="metaCustosSub">—</p>
+                <div class="meta-custos-periodo">
+                    <button type="button" data-periodo="mes" class="is-active" onclick="selecionarPeriodoMetaCustos('mes')">Este mês</button>
+                    <button type="button" data-periodo="anterior" onclick="selecionarPeriodoMetaCustos('anterior')">Mês passado</button>
+                    <button type="button" data-periodo="custom" onclick="selecionarPeriodoMetaCustos('custom')">Personalizado</button>
+                    <div class="meta-custos-datas" id="metaCustosDatas">
+                        <input type="date" id="metaCustosInicio" aria-label="Início">
+                        <span>até</span>
+                        <input type="date" id="metaCustosFim" aria-label="Fim">
+                        <button type="button" onclick="carregarMetaCustos()">Aplicar</button>
+                    </div>
+                </div>
+                <div class="meta-custos-erro" id="metaCustosErro"></div>
+                <div class="meta-custos-total">
+                    <div>
+                        <div class="meta-custos-total-label">Total gasto no período</div>
+                        <div class="meta-custos-total-brl" id="metaCustosTotalBrl">R$ 0,00</div>
+                    </div>
+                    <div class="meta-custos-total-usd" id="metaCustosTotalUsd">US$ 0.00</div>
+                </div>
+                <div class="meta-custos-grid" id="metaCustosGrid"></div>
+                <div class="meta-custos-franquia" id="metaCustosFranquia"></div>
+                <p class="meta-custos-aviso" id="metaCustosAviso"></p>
+            </div>
+        </div>
+    </div>
+
     <div class="meta-perfil-modal" id="metaPerfilModal" role="dialog" aria-modal="true" aria-labelledby="metaPerfilNomeExibir" onclick="if(event.target === this) fecharModalMetaPerfil()">
         <div class="meta-perfil-modal-content" onclick="event.stopPropagation()">
             <div class="meta-perfil-loading" id="metaPerfilLoading">

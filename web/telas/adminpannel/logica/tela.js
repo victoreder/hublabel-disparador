@@ -4320,6 +4320,91 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             }
         }
 
+        // ===== Link de cancelamento (botão "Cancelar assinatura" em Configurações → Plano e Uso) =====
+        const CONFIGURAR_CANCELAMENTO_URL = '__HUB_BACK_URL__/configurar-cancelamento';
+        let cancelamentoAtual = {
+            tipo: '__HUB_CANCELAMENTO_TIPO__',
+            link: '__HUB_CANCELAMENTO_LINK__',
+            telefone: '__HUB_CANCELAMENTO_TELEFONE__'
+        };
+
+        function cancelamentoTipoSelecionado() {
+            return document.querySelector('#modal-cancelamento-assinatura input[name="cancelamentoTipo"]:checked')?.value || '';
+        }
+
+        function atualizarCamposCancelamento() {
+            const tipo = cancelamentoTipoSelecionado();
+            const campoLink = document.getElementById('cancelamentoCampoLink');
+            const campoWhats = document.getElementById('cancelamentoCampoWhatsapp');
+            if (campoLink) campoLink.hidden = tipo !== 'link';
+            if (campoWhats) campoWhats.hidden = tipo !== 'whatsapp';
+        }
+
+        function abrirModalCancelamento() {
+            const tipo = cancelamentoAtual.tipo === 'whatsapp' ? 'whatsapp' : 'link';
+            document.querySelectorAll('#modal-cancelamento-assinatura input[name="cancelamentoTipo"]').forEach((r) => {
+                r.checked = r.value === tipo;
+            });
+            const link = document.getElementById('cancelamentoLink');
+            const tel = document.getElementById('cancelamentoTelefone');
+            if (link) link.value = cancelamentoAtual.link || '';
+            if (tel) tel.value = cancelamentoAtual.telefone || '';
+            const btnRemover = document.getElementById('btnCancelamentoRemover');
+            if (btnRemover) btnRemover.style.display = cancelamentoAtual.tipo ? 'inline-flex' : 'none';
+            atualizarCamposCancelamento();
+            const modal = document.getElementById('modal-cancelamento-assinatura');
+            if (modal) modal.style.display = 'flex';
+            (tipo === 'whatsapp' ? tel : link)?.focus();
+        }
+
+        function fecharModalCancelamento() {
+            const modal = document.getElementById('modal-cancelamento-assinatura');
+            if (modal) modal.style.display = 'none';
+        }
+
+        async function salvarCancelamento(remover) {
+            const body = { tipo: '' };
+            if (!remover) {
+                body.tipo = cancelamentoTipoSelecionado();
+                if (body.tipo === 'link') {
+                    body.link = (document.getElementById('cancelamentoLink')?.value || '').trim();
+                    if (!/^https?:\/\/\S+$/i.test(body.link)) {
+                        showError('Cole o link completo, começando com https://');
+                        return;
+                    }
+                } else if (body.tipo === 'whatsapp') {
+                    body.telefone = (document.getElementById('cancelamentoTelefone')?.value || '').replace(/\D/g, '');
+                    if (body.telefone.length < 10) {
+                        showError('Informe o WhatsApp com DDI e DDD (ex.: 5511999998877).');
+                        return;
+                    }
+                } else {
+                    showError('Escolha link da plataforma ou mensagem no WhatsApp.');
+                    return;
+                }
+            }
+            const btn = document.getElementById(remover ? 'btnCancelamentoRemover' : 'btnCancelamentoSalvar');
+            const originalHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Salvando...'; }
+            try {
+                const res = await fetch(CONFIGURAR_CANCELAMENTO_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.ok === false) throw new Error(data.error || `Erro ${res.status}`);
+                const c = data.cancelamento || {};
+                cancelamentoAtual = { tipo: c.tipo || '', link: c.link || '', telefone: c.telefone || '' };
+                fecharModalCancelamento();
+                showSuccess(remover ? 'Botão de cancelamento removido.' : 'Link de cancelamento salvo.');
+            } catch (e) {
+                showError(e.message || 'Erro ao salvar link de cancelamento.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+            }
+        }
+
         function abrirModalIntegracaoPagamento(editar) {
             integPagEditandoId = editar ? editar.id : null;
             integPagCriadoPorTeste = false;
@@ -6166,6 +6251,18 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             document.querySelectorAll('[data-close="mdlModalRegraAtivacao"]').forEach(function (el) {
                 el.addEventListener('click', fecharMdlModalRegraAtivacao);
             });
+
+            document.getElementById('btn-config-cancelamento')?.addEventListener('click', abrirModalCancelamento);
+            document.getElementById('fechar-modal-cancelamento')?.addEventListener('click', fecharModalCancelamento);
+            document.getElementById('btnCancelamentoFechar')?.addEventListener('click', fecharModalCancelamento);
+            document.getElementById('modal-cancelamento-assinatura')?.addEventListener('click', (e) => {
+                if (e.target.id === 'modal-cancelamento-assinatura') fecharModalCancelamento();
+            });
+            document.querySelectorAll('#modal-cancelamento-assinatura input[name="cancelamentoTipo"]').forEach((r) => {
+                r.addEventListener('change', atualizarCamposCancelamento);
+            });
+            document.getElementById('btnCancelamentoSalvar')?.addEventListener('click', () => salvarCancelamento(false));
+            document.getElementById('btnCancelamentoRemover')?.addEventListener('click', () => salvarCancelamento(true));
 
             document.getElementById('btn-nova-integracao-pagamento')?.addEventListener('click', () => {
                 if (!planosOriginais.length) {

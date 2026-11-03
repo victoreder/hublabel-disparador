@@ -990,6 +990,11 @@ body.dark-mode .config-color-picker-shell {
 .usage-fill.danger { background: linear-gradient(90deg, #ff6b6b 0%, #ee5a52 100%); }
 .usage-fill.unlimited { background: linear-gradient(90deg, #__HUB_COR__ 0%, #__HUB_COR__ 100%); }
 
+.btn-cancelar-assinatura { color: #dc2626; background: #fff; border-color: #fecaca; }
+.btn-cancelar-assinatura:not([hidden]) { display: inline-flex; }
+.btn-cancelar-assinatura:hover { background: #fef2f2; border-color: #fca5a5; }
+body.dark-mode .btn-cancelar-assinatura { color: #f87171; background: transparent; border-color: rgba(248, 113, 113, 0.35); }
+body.dark-mode .btn-cancelar-assinatura:hover { background: rgba(248, 113, 113, 0.1); }
 #btnAdicionarUsuario.btn-limite-plano {
     background: #94a3b8 !important;
     color: #f8fafc !important;

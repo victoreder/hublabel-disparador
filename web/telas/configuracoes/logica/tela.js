@@ -4334,6 +4334,14 @@ async function carregarDadosUsuario() {
 
         window.currentUserPassword = configData.senha;
 
+        // Cancelar assinatura: só com link configurado no admin e só para o admin da conta.
+        const btnCancelarAssinatura = document.getElementById('btnCancelarAssinatura');
+        if (btnCancelarAssinatura) {
+            const hrefCancelamento = (btnCancelarAssinatura.getAttribute('href') || '').trim();
+            const temLinkCancelamento = /^https?:\/\//i.test(hrefCancelamento);
+            btnCancelarAssinatura.hidden = !(temLinkCancelamento && configData.funcao === 'admin');
+        }
+
         const currentPlanElement = document.getElementById('currentPlan');
         const planFeaturesElement = document.querySelector('.plan-features');
         if (currentPlanElement && configData.plano_nome) currentPlanElement.textContent = configData.plano_nome;

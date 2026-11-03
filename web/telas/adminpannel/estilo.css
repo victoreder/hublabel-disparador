@@ -7540,6 +7540,26 @@
             padding-bottom: 0.5rem;
         }
 
+        #modal-cancelamento-assinatura .cancel-opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 560px) { #modal-cancelamento-assinatura .cancel-opcoes { grid-template-columns: 1fr; } }
+        #modal-cancelamento-assinatura .cancel-opcao {
+            display: flex; align-items: flex-start; gap: 10px; padding: 14px; cursor: pointer;
+            border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        #modal-cancelamento-assinatura .cancel-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+        #modal-cancelamento-assinatura .cancel-opcao > i { font-size: 1.1rem; color: #6b7280; margin-top: 2px; }
+        #modal-cancelamento-assinatura .cancel-opcao strong { display: block; font-size: 0.875rem; color: #111827; }
+        #modal-cancelamento-assinatura .cancel-opcao small { display: block; font-size: 0.75rem; color: #6b7280; margin-top: 2px; line-height: 1.35; }
+        #modal-cancelamento-assinatura .cancel-opcao:has(input:checked) {
+            border-color: #__HUB_COR__; box-shadow: 0 0 0 3px rgba(__HUB_COR_RGB__, 0.15);
+        }
+        #modal-cancelamento-assinatura .cancel-opcao:has(input:checked) > i { color: #__HUB_COR__; }
+        #modal-cancelamento-assinatura .cancel-opcao:has(input:focus-visible) { outline: 2px solid #__HUB_COR__; outline-offset: 2px; }
+        body.dark-mode #modal-cancelamento-assinatura .cancel-opcao { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.12); }
+        body.dark-mode #modal-cancelamento-assinatura .cancel-opcao strong { color: #f1f5f9; }
+        body.dark-mode #modal-cancelamento-assinatura .cancel-opcao small,
+        body.dark-mode #modal-cancelamento-assinatura .cancel-opcao > i { color: #94a3b8; }
+
         #integracao-pagamento-content .integ-pag-intro {
             margin: 0;
             font-size: 0.875rem;
