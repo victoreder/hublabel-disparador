@@ -2,7 +2,7 @@ import { statusAtualizacaoRecente } from '../../atualizacao.js';
 import { logger } from '../../logger.js';
 import { personalizarPaginaIa } from '../acoes/ia.js';
 import { buscarPaginaVendas, criarPaginaVendas, salvarPaginaVendas } from '../paginas/paginaVendas.js';
-import { salvarPersonalizacao } from '../paginas/personalizacao.js';
+import { salvarCancelamento, salvarPersonalizacao } from '../paginas/personalizacao.js';
 import {
   getAsset,
   getVendor,
@@ -142,6 +142,21 @@ export function registerPaginasRoutes(app, { inboundConfig }) {
       return { ok: true, personalizacao };
     },
     somenteSuperAdmin('/personalizar-saas'),
+  );
+
+  // Admin → Integração de pagamento → "Configurar link de cancelamento".
+  postJson(
+    app,
+    '/configurar-cancelamento',
+    async (req) => {
+      const cancelamento = await salvarCancelamento(req.body ?? {});
+      logger.info('[personalizacao] link de cancelamento atualizado', {
+        tipo: cancelamento.tipo,
+        por: req.usuario?.authUserId ?? 'api-key',
+      });
+      return { ok: true, cancelamento };
+    },
+    somenteSuperAdmin('/configurar-cancelamento'),
   );
 
   logger.info('[paginas] telas registradas', { total: slugs.length, slugs });
