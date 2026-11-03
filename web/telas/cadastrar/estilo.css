@@ -1,0 +1,128 @@
+body { background-color: #ffffff; }
+.success-message, .error-message { display: none; }
+.success-message.show, .error-message.show { display: block; }
+.loading-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top: 2px solid white;
+    border-radius: 50%;
+    animation: spin-cadastro 1s linear infinite;
+    display: none;
+}
+.cadastro-btn.loading .loading-spinner { display: block; }
+/* Verde marca fixo (#__HUB_COR__) — garante mesmo tom no CDN Tailwind */
+button.cadastro-btn {
+    background-color: #__HUB_COR__;
+    box-shadow: 0 4px 20px rgba(__HUB_COR_RGB__, 0.4);
+}
+button.cadastro-btn:hover:not(:disabled) {
+    background-color: color-mix(in srgb, #__HUB_COR__ 85%, black);
+}
+.cadastro-robot-badge {
+    background-color: #__HUB_COR__;
+    border-color: #__HUB_COR__;
+    box-shadow: 0 0 20px rgba(__HUB_COR_RGB__, 0.4);
+}
+.password-strength { margin-top: 8px; font-size: 0.8rem; font-weight: 600; color: #64748b; }
+.strength-bar {
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 2px;
+    margin-top: 5px;
+    overflow: hidden;
+}
+.strength-fill { height: 100%; transition: all 0.3s ease; border-radius: 2px; width: 0; }
+.strength-weak { background: #ef4444; width: 25%; }
+.strength-medium { background: #f97316; width: 50%; }
+.strength-strong { background: #__HUB_COR__; width: 75%; }
+.strength-very-strong { background: #__HUB_COR__; width: 100%; }
+.toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 10000;
+    pointer-events: none;
+}
+.toast-notification {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #__HUB_COR__;
+    padding: 15px 20px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+    font-weight: 600;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 350px;
+    transform: translateX(400px);
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+    pointer-events: auto;
+}
+.toast-notification.show { transform: translateX(0); opacity: 1; }
+.toast-notification.success {
+    background: #f0fdf4;
+    border-color: #__HUB_COR__;
+    color: #__HUB_COR__;
+}
+.toast-notification.error {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+.toast-notification.info {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #b45309;
+}
+@keyframes spin-cadastro {
+    to { transform: rotate(360deg); }
+}
+.bg-pattern {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+/* === Dropdowns <select>: fundo branco e texto preto (light e dark) === */
+body.light-mode select,
+body.dark-mode select,
+body:not(.light-mode) select {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+body.light-mode select option,
+body.dark-mode select option,
+body:not(.light-mode) select option,
+body.light-mode select optgroup,
+body.dark-mode select optgroup,
+body:not(.light-mode) select optgroup {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}
+body.light-mode select[class],
+body.dark-mode select[class],
+body:not(.light-mode) select[class] {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+body.light-mode select[class] option,
+body.dark-mode select[class] option,
+body:not(.light-mode) select[class] option {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}
+
+.toast-container{position:fixed!important;top:max(20px,env(safe-area-inset-top,0px))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;z-index:200100!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;width:min(380px,calc(100vw - 28px))!important;pointer-events:none!important;box-sizing:border-box!important}
+.toast-notification{pointer-events:auto!important;margin:0!important;padding:10px 14px 10px 0!important;border-radius:12px!important;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif!important;font-size:13px!important;line-height:1.35!important;letter-spacing:-.01em!important;font-weight:400!important;display:flex!important;align-items:center!important;gap:0!important;opacity:0!important;transform:translateY(-8px) scale(.98)!important;transition:opacity .22s ease,transform .22s ease!important;color:rgba(0,0,0,.88)!important;background:rgba(255,255,255,.76)!important;backdrop-filter:saturate(180%) blur(22px)!important;-webkit-backdrop-filter:saturate(180%) blur(22px)!important;border:1px solid rgba(0,0,0,.09)!important;box-shadow:0 4px 16px rgba(0,0,0,.1),0 0 0 .5px rgba(0,0,0,.04) inset!important;max-width:none!important}
+.toast-notification.show{opacity:1!important;transform:translateY(0) scale(1)!important}
+.toast-notification::before{content:''!important;align-self:stretch!important;width:4px!important;min-height:2.5em!important;margin:6px 12px 6px 8px!important;border-radius:3px!important;flex-shrink:0!important;background:rgba(0,122,255,.95)!important}
+.toast-notification.info::before{background:rgba(0,122,255,.95)!important}.toast-notification.success::before{background:rgba(52,199,89,.95)!important}.toast-notification.error::before{background:rgba(255,59,48,.95)!important}
+.toast-notification .toast-message{flex:1!important;min-width:0!important;word-break:break-word!important;padding-right:4px!important}
+body.dark-mode .toast-notification{color:rgba(255,255,255,.92)!important;background:rgba(44,44,46,.78)!important;border:1px solid rgba(255,255,255,.12)!important;box-shadow:0 8px 28px rgba(0,0,0,.45),0 0 0 .5px rgba(255,255,255,.06) inset!important}
+body.dark-mode .toast-notification.info::before{background:rgba(10,132,255,.95)!important}body.dark-mode .toast-notification.success::before{background:rgba(48,209,88,.95)!important}body.dark-mode .toast-notification.error::before{background:rgba(255,69,58,.95)!important}

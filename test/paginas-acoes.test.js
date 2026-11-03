@@ -32,12 +32,25 @@ const PAGES_DIR = new URL('../public/pages/', import.meta.url);
  * saem em /assets/<hash>; aqui o conteúdo de cada asset volta para o lugar da sua tag.
  */
 async function telaCompleta(slug, cfg) {
-  const { getAsset, renderPage } = await import('../src/inbound/paginas/render.js');
-  return (await renderPage(slug, cfg)).body
-    .toString('utf8')
-    .replace(/<(script|link)[^>]*\/assets\/([\w-]+\.(?:m?js|css))"[^>]*>(?:<\/script>)?/g, (_, _t, nome) =>
-      getAsset(nome).body.toString('utf8'),
-    );
+  const { getAppAsset, getAsset, renderPage } = await import('../src/inbound/paginas/render.js');
+  const html = (await renderPage(slug, cfg)).body.toString('utf8');
+  // Telas em Vue (com o build em public/app): os arquivos do build também entram, inclusive os que eles importam.
+  const app = [];
+  for (const [, versao, nome] of html.matchAll(/\/app\/([\w-]+)\/assets\/([\w.-]+\.(?:m?js|css))"/g)) {
+    const pendentes = [nome];
+    while (pendentes.length) {
+      const n = pendentes.pop();
+      if (app.some((a) => a.nome === n)) continue;
+      const texto = (await getAppAsset(versao, `assets/${n}`, cfg)).body.toString('utf8');
+      app.push({ nome: n, texto });
+      for (const [, dep] of texto.matchAll(/\.\/([\w.-]+\.js)/g)) pendentes.push(dep);
+    }
+  }
+  return (
+    html.replace(/<(script|link)[^>]*\/assets\/([\w-]+\.(?:m?js|css))"[^>]*>(?:<\/script>)?/g, (tag, _t, nome) =>
+      tag.includes('/app/') ? '' : getAsset(nome).body.toString('utf8'),
+    ) + app.map((a) => a.texto).join('\n')
+  );
 }
 
 test('extração troca domínios, anon key e personalização por placeholders', () => {
@@ -581,13 +594,15 @@ test('aviso de nova versão: vai nas telas do sistema e leva para a aba Atualiza
   assert.match(dashboard, /https:\/\/painel\.cliente\.com\/adminpannel#atualizacoes/);
   assert.doesNotMatch(loginHtml, /hubAvisoVersao/);
   // Aba Atualizações: consulta a versão ao entrar e ensina a rodar o setup.
-  assert.match(admin, /id="atualizacoes-tab"/);
-  assert.match(admin, /id="atualizacoes-content"/);
+  // (id="..." no HTML; id:`...` na marcação compilada da tela em Vue)
+  assert.match(admin, /id[=:]["`]atualizacoes-tab["`]/);
+  assert.match(admin, /id[=:]["`]atualizacoes-content["`]/);
   assert.match(admin, /https:\/\/painel\.cliente\.com\/sistema\/versao/);
   assert.match(admin, /setup-hublabel\.sh/);
   assert.match(admin, /#atualizacoes/);
   // Menu lateral: versão da imagem (não mais a tabela SAAS_Versao).
-  assert.match(dashboard, /Versão atual: dev</);
+  // (no HTML antigo termina em "<"; na tela em Vue a marcação compilada termina em aspas ou crase)
+  assert.match(dashboard, /Versão atual: dev[<"`]/);
   assert.doesNotMatch(dashboard, /SAAS_Versao/);
   // O token da sessão vai junto, mas qualquer usuário logado pode consultar (sem 403 no jail).
   assert.equal(ROTAS_PROTEGIDAS['/sistema/versao'], NIVEL.LOGADO);

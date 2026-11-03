@@ -16,3 +16,8 @@ Mudanças de banco (novas funções/índices) vão para o repositório `setup-hu
 
 - HTML em `public/pages/*.html`, servido e otimizado por `src/inbound/paginas/` (ver README, "Desempenho das telas").
 - Ao mexer numa tela, rode `npm run test:telas -- --base=HEAD <tela>`: compara a tela nova com a do último commit no Chromium.
+- Telas em Vue: `web/` (build em `public/app` por `npm run build:web`; ver README, "Telas em Vue"). O HTML antigo de
+  `public/pages` é o plano B (`TELAS_VUE=0`): correção numa tela migrada vale para as duas versões.
+  `npm run test:telas -- --vue <tela>` compara a versão em Vue com o HTML antigo.
+- Mudou um `public/pages/<tela>.html`? Rode `node scripts/migrar-tela-vue.mjs <tela> --forcar` para levar a mudança ao Vue;
+  `test/telas-vue-sincronia.test.js` (no `npm test`) falha se as duas versões ficarem diferentes.

@@ -1,0 +1,4 @@
+body { background: #f8fafc; }
+.legal-content h2 { scroll-margin-top: 96px; }
+.legal-content a { color: #__HUB_COR__; font-weight: 600; }
+.legal-content a:hover { color: #1eb85a; text-decoration: underline; }

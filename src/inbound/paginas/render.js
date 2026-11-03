@@ -13,6 +13,7 @@ import { corParaRgb, getPersonalizacao, linkCancelamento } from './personalizaca
 import { compilarTailwind, usaTailwindCdn } from './tailwind.js';
 import { buildChaveIaScript, TELAS_COM_CHAVE_IA } from './chaveIaScript.js';
 import { buildTrocaSenhaScript, injectTrocaSenhaScript, TELAS_SEM_TROCA_SENHA } from './trocaSenhaScript.js';
+import { APP_BASE_PLACEHOLDER, lerArquivoApp, telaVueLigada, templateVue, versaoApp } from './vue.js';
 
 const gzipAsync = promisify(gzip);
 const brotliAsync = promisify(brotliCompress);
@@ -208,19 +209,34 @@ async function montarTela(slug, template, replacements, inboundConfig, personali
   }
 }
 
-/** HTML final de uma tela, com cache por combinação de valores. */
-export async function renderPage(slug, inboundConfig) {
-  const template = loadPageTemplates().get(slug);
-  if (template == null) return null;
+/** Valores dos placeholders das telas em Vue: os de sempre + o endereço dos arquivos do build. */
+function replacementsVue(replacements, inboundConfig) {
+  const versao = versaoApp(replacements);
+  const todos = { ...replacements, [APP_BASE_PLACEHOLDER]: `${inboundConfig.backUrl.replace(/\/+$/, '')}/app/${versao}/` };
+  lembrarVersao(versao, todos);
+  return todos;
+}
+
+/**
+ * HTML final de uma tela, com cache por combinação de valores.
+ * Sai a versão em Vue quando ela existe e está ligada (ver vue.js); `legado: true` força o HTML antigo.
+ */
+export async function renderPage(slug, inboundConfig, { legado = false } = {}) {
+  const htmlAntigo = loadPageTemplates().get(slug);
+  if (htmlAntigo == null) return null;
+  const vue = !legado && telaVueLigada(slug);
+  const template = vue ? templateVue(slug) : htmlAntigo;
 
   const personalizacao = await getPersonalizacao();
-  const replacements = buildReplacements({ inboundConfig, personalizacao });
-  const key = JSON.stringify({ replacements, otimizar: otimizacaoLigada() });
+  const base = buildReplacements({ inboundConfig, personalizacao });
+  const replacements = vue ? replacementsVue(base, inboundConfig) : base;
+  const key = JSON.stringify({ replacements, otimizar: otimizacaoLigada(), vue });
+  const slot = vue ? `${slug}|vue` : slug;
 
-  const cached = rendered.get(slug);
+  const cached = rendered.get(slot);
   if (cached?.key === key) return cached;
 
-  const chave = `${slug}\n${key}`;
+  const chave = `${slot}\n${key}`;
   if (!renderizando.has(chave)) {
     renderizando.set(
       chave,
@@ -234,13 +250,14 @@ export async function renderPage(slug, inboundConfig) {
           }
           const entry = {
             key,
+            vue,
             ...(await criarEntrada(tela.html, 'text/html; charset=utf-8')),
             assets: nomes,
           };
           // Mantém os assets da versão anterior (uma aba pode ter recebido o HTML antigo agora há pouco).
-          const anterior = rendered.get(slug);
+          const anterior = rendered.get(slot);
           entry.assetsAnteriores = anterior && anterior.key !== key ? anterior.assets : (anterior?.assetsAnteriores ?? []);
-          rendered.set(slug, entry);
+          rendered.set(slot, entry);
           return entry;
         } finally {
           assetsEmMontagem.delete(chave);
@@ -250,6 +267,44 @@ export async function renderPage(slug, inboundConfig) {
     );
   }
   return renderizando.get(chave);
+}
+
+/** Últimas versões de valores dos placeholders usadas pelas telas em Vue (versão → valores). */
+const versoesApp = new Map();
+const MAX_VERSOES_APP = 8;
+/** Arquivos do build já com os valores trocados (`versão/caminho` → entrada comprimida). */
+const arquivosApp = new Map();
+
+function lembrarVersao(versao, replacements) {
+  if (versoesApp.has(versao)) return;
+  versoesApp.set(versao, replacements);
+  while (versoesApp.size > MAX_VERSOES_APP) {
+    const velha = versoesApp.keys().next().value;
+    versoesApp.delete(velha);
+    for (const k of arquivosApp.keys()) if (k.startsWith(`${velha}/`)) arquivosApp.delete(k);
+  }
+}
+
+/**
+ * Arquivo do build das telas em Vue com os placeholders trocados.
+ * Versão desconhecida (ex.: aba aberta antes da personalização mudar e o servidor reiniciar)
+ * sai com os valores atuais e sem cache longo.
+ */
+export async function getAppAsset(versao, caminho, inboundConfig) {
+  const conhecidos = versoesApp.get(versao);
+  const k = `${versao}/${caminho}`;
+  if (conhecidos && arquivosApp.has(k)) return arquivosApp.get(k);
+  const arquivo = lerArquivoApp(caminho);
+  if (!arquivo) return null;
+  let replacements = conhecidos;
+  if (!replacements) {
+    const base = buildReplacements({ inboundConfig, personalizacao: await getPersonalizacao() });
+    replacements = replacementsVue(base, inboundConfig);
+  }
+  const conteudo = arquivo.texto ? applyReplacements(arquivo.corpo.toString('utf8'), replacements) : arquivo.corpo;
+  const entry = { ...(await criarEntrada(conteudo, arquivo.tipo)), imutavel: Boolean(conhecidos) };
+  if (conhecidos) arquivosApp.set(k, entry);
+  return entry;
 }
 
 function limparAssets() {
