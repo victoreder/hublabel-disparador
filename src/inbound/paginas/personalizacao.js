@@ -1,5 +1,6 @@
 import { config } from '../../config.js';
 import { logger } from '../../logger.js';
+import { HttpError } from '../meta/httpError.js';
 import { supabase } from '../../supabase.js';
 
 /**
@@ -17,7 +18,12 @@ export const PERSONALIZACAO_PADRAO = Object.freeze({
   telefoneSuporte: '5548984549300',
   logoUrl: null,
   faviconUrl: null,
+  cancelamento: Object.freeze({ tipo: null, link: null, telefone: null }),
 });
+
+/** Mensagem pronta do botão "Cancelar assinatura" quando o admin escolhe WhatsApp. */
+export const MENSAGEM_CANCELAMENTO = 'Olá, quero cancelar minha assinatura.';
+const TIPOS_CANCELAMENTO = new Set(['link', 'whatsapp']);
 
 let cache = null;
 let cacheAt = 0;
@@ -60,6 +66,28 @@ export function sanitizarUrl(value) {
   return url;
 }
 
+export function normalizarCancelamento(row) {
+  const tipo = String(row?.cancelamentoTipo ?? '').trim().toLowerCase();
+  return {
+    tipo: TIPOS_CANCELAMENTO.has(tipo) ? tipo : null,
+    link: sanitizarUrl(row?.cancelamentoLink),
+    telefone: sanitizarTelefone(row?.cancelamentoTelefone),
+  };
+}
+
+/**
+ * Link do botão "Cancelar assinatura" (Configurações → Plano e Uso).
+ * Vazio quando o admin não configurou: a tela esconde o botão.
+ */
+export function linkCancelamento(cancelamento) {
+  if (!cancelamento?.tipo) return '';
+  if (cancelamento.tipo === 'whatsapp') {
+    if (!cancelamento.telefone) return '';
+    return `https://wa.me/${cancelamento.telefone}?text=${encodeURIComponent(MENSAGEM_CANCELAMENTO)}`;
+  }
+  return cancelamento.link ?? '';
+}
+
 function rowToPersonalizacao(row) {
   return {
     nome: sanitizarNome(row?.nome) ?? PERSONALIZACAO_PADRAO.nome,
@@ -68,7 +96,33 @@ function rowToPersonalizacao(row) {
     logoUrl: sanitizarUrl(row?.logoUrl),
     faviconUrl: sanitizarUrl(row?.faviconUrl),
     versao: row?.updated_at ? new Date(row.updated_at).getTime() : 0,
+    cancelamento: normalizarCancelamento(row),
   };
+}
+
+const COLUNAS = 'nome, cor, "telefoneSuporte", "logoUrl", "faviconUrl", updated_at';
+const COLUNAS_CANCELAMENTO = '"cancelamentoTipo", "cancelamentoLink", "cancelamentoTelefone"';
+/** null = ainda não sabe; false = o SQL do setup desta instalação ainda não criou as colunas. */
+let temColunasCancelamento = null;
+
+/**
+ * Lê/grava a linha com as colunas de cancelamento; se a instalação ainda não
+ * rodou o SQL novo, repete sem elas (a personalização não pode quebrar por isso).
+ */
+async function comColunas(executar) {
+  if (temColunasCancelamento !== false) {
+    const resultado = await executar(`${COLUNAS}, ${COLUNAS_CANCELAMENTO}`);
+    if (!resultado.error) {
+      temColunasCancelamento = true;
+      return resultado;
+    }
+    if (!/cancelamento/i.test(resultado.error.message ?? '')) return resultado;
+    temColunasCancelamento = false;
+    logger.warn('[personalizacao] colunas de cancelamento ausentes — rode o SQL do setup', {
+      message: resultado.error.message,
+    });
+  }
+  return executar(COLUNAS);
 }
 
 export function invalidarPersonalizacao() {
@@ -113,11 +167,9 @@ async function completarComLegado(personalizacao) {
 export async function getPersonalizacao() {
   if (cache && Date.now() - cacheAt < CACHE_TTL_MS) return cache;
 
-  const { data, error } = await supabase
-    .from(PERSONALIZACAO_TABLE)
-    .select('nome, cor, "telefoneSuporte", "logoUrl", "faviconUrl", updated_at')
-    .eq('id', 1)
-    .maybeSingle();
+  const { data, error } = await comColunas((colunas) =>
+    supabase.from(PERSONALIZACAO_TABLE).select(colunas).eq('id', 1).maybeSingle(),
+  );
 
   if (error) {
     if (!avisoTabelaAusente) {
@@ -158,14 +210,55 @@ export async function salvarPersonalizacao(body = {}) {
   if (logo) patch.logoUrl = logo;
   if (favicon) patch.faviconUrl = favicon;
 
-  const { data, error } = await supabase
-    .from(PERSONALIZACAO_TABLE)
-    .upsert({ id: 1, ...patch, updated_at: new Date().toISOString() }, { onConflict: 'id' })
-    .select('nome, cor, "telefoneSuporte", "logoUrl", "faviconUrl", updated_at')
-    .single();
+  const { data, error } = await comColunas((colunas) =>
+    supabase
+      .from(PERSONALIZACAO_TABLE)
+      .upsert({ id: 1, ...patch, updated_at: new Date().toISOString() }, { onConflict: 'id' })
+      .select(colunas)
+      .single(),
+  );
 
   if (error) throw new Error(`Erro ao salvar personalização: ${error.message}`);
 
   invalidarPersonalizacao();
   return rowToPersonalizacao(data);
+}
+
+/**
+ * Admin → Integração de pagamento → "Configurar link de cancelamento".
+ * Body: { tipo: 'link' | 'whatsapp' | '' , link, telefone }. Tipo vazio desliga o botão.
+ */
+export function validarCancelamento(body = {}) {
+  const tipoBruto = String(body.tipo ?? '').trim().toLowerCase();
+  if (!tipoBruto) return { cancelamentoTipo: null, cancelamentoLink: null, cancelamentoTelefone: null };
+  if (!TIPOS_CANCELAMENTO.has(tipoBruto)) throw new HttpError('Tipo de cancelamento inválido.', 400);
+
+  if (tipoBruto === 'link') {
+    const link = sanitizarUrl(body.link);
+    if (!link) throw new HttpError('Informe um link válido (começando com http:// ou https://).', 400);
+    return { cancelamentoTipo: 'link', cancelamentoLink: link, cancelamentoTelefone: null };
+  }
+  const telefone = sanitizarTelefone(body.telefone);
+  if (!telefone) throw new HttpError('Informe um telefone de WhatsApp válido (com DDI e DDD).', 400);
+  return { cancelamentoTipo: 'whatsapp', cancelamentoLink: null, cancelamentoTelefone: telefone };
+}
+
+export async function salvarCancelamento(body = {}) {
+  const patch = validarCancelamento(body);
+  const { data, error } = await supabase
+    .from(PERSONALIZACAO_TABLE)
+    .upsert({ id: 1, ...patch, updated_at: new Date().toISOString() }, { onConflict: 'id' })
+    .select(COLUNAS_CANCELAMENTO)
+    .single();
+
+  if (error) {
+    if (/cancelamento/i.test(error.message ?? '')) {
+      throw new HttpError('O banco ainda não tem as colunas de cancelamento. Rode o SQL do setup e tente de novo.', 409);
+    }
+    throw new Error(`Erro ao salvar link de cancelamento: ${error.message}`);
+  }
+
+  temColunasCancelamento = true;
+  invalidarPersonalizacao();
+  return normalizarCancelamento(data);
 }
