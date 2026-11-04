@@ -3,7 +3,6 @@ import {
   fetchConexaoApiOficialById,
   fetchTemplateMeta,
   insertTemplateMeta,
-  upsertTemplatesMeta,
 } from '../../supabase.js';
 import { parseTemplateComponentes } from '../../resolvePayload.js';
 import { supabase } from '../../supabase.js';
@@ -51,6 +50,26 @@ function assertConexaoApiOficial(conexao) {
   }
 }
 
+/**
+ * Grava o id da Meta no template recém-criado. O status da resposta só entra se o
+ * webhook ainda não tiver trazido um (continua PENDING).
+ */
+async function atualizarTemplateCriado(templateId, metaRes) {
+  const metaTemplateId = metaRes?.id ? String(metaRes.id) : null;
+  if (metaTemplateId) {
+    await supabase.from('SAAS_Templates_Meta').update({ metaTemplateId }).eq('id', templateId);
+  }
+  if (metaRes?.status && metaRes.status !== 'PENDING') {
+    await supabase
+      .from('SAAS_Templates_Meta')
+      .update({ status: metaRes.status })
+      .eq('id', templateId)
+      .eq('status', 'PENDING');
+  }
+  const { data } = await supabase.from('SAAS_Templates_Meta').select('status').eq('id', templateId).maybeSingle();
+  return data ?? {};
+}
+
 export async function handleCreateTemplate(body, { metaGraphApiVersion }) {
   const conexaoId = body.conexaoId || body.conexao_id;
   const name = body.name;
@@ -77,27 +96,33 @@ export async function handleCreateTemplate(body, { metaGraphApiVersion }) {
     metaGraphApiVersion,
   });
 
-  const metaRes = await metaPost({
-    version: metaGraphApiVersion,
-    path: `${conexao.waba_id}/message_templates`,
-    accessToken: conexao.access_token,
-    body: { name, language, category, components: metaComponents },
-  });
-
-  const variaveisCampos = buildVariaveisCampos(body);
-  const componentesSalvar = buildComponentesSalvar(body, components);
-
+  // Grava antes de mandar à Meta: o webhook de status (às vezes instantâneo) só
+  // atualiza templates que já existem no banco — não cria template vindo da Meta.
   const row = await insertTemplateMeta({
     conexaoId,
     wabaId: conexao.waba_id,
     nome: name,
     idioma: language,
     categoria: category,
-    status: metaRes.status || 'PENDING',
-    metaTemplateId: metaRes.id || null,
-    componentes: componentesSalvar,
-    variaveisCampos,
+    status: 'PENDING',
+    componentes: buildComponentesSalvar(body, components),
+    variaveisCampos: buildVariaveisCampos(body),
   });
+
+  let metaRes;
+  try {
+    metaRes = await metaPost({
+      version: metaGraphApiVersion,
+      path: `${conexao.waba_id}/message_templates`,
+      accessToken: conexao.access_token,
+      body: { name, language, category, components: metaComponents },
+    });
+  } catch (error) {
+    await deleteTemplateMetaRow(row.id).catch(() => {});
+    throw error;
+  }
+
+  const final = await atualizarTemplateCriado(row.id, metaRes);
 
   return {
     ok: true,
@@ -106,7 +131,7 @@ export async function handleCreateTemplate(body, { metaGraphApiVersion }) {
     nome: name,
     idioma: language,
     categoria: category,
-    status: row.status || metaRes.status || 'PENDING',
+    status: final.status || metaRes.status || 'PENDING',
     metaTemplateId: metaRes.id || null,
   };
 }
@@ -171,90 +196,6 @@ export async function handleDeleteTemplate(body, { metaGraphApiVersion }) {
   };
 }
 
-function extractQualityScore(qualityScore) {
-  if (qualityScore == null) return null;
-  if (typeof qualityScore === 'string') return qualityScore;
-  if (typeof qualityScore === 'object') {
-    return qualityScore.score ?? qualityScore.quality_score ?? null;
-  }
-  return null;
-}
-
-function mapMetaTemplateToRow(tpl, { conexaoId, wabaId, now }) {
-  const components = Array.isArray(tpl.components) ? tpl.components : [];
-  const rejected = tpl.rejected_reason;
-  const motivoRejeicao =
-    rejected && String(rejected).toUpperCase() !== 'NONE' ? String(rejected) : null;
-
-  return {
-    conexaoId,
-    wabaId,
-    metaTemplateId: tpl.id ? String(tpl.id) : null,
-    nome: tpl.name,
-    idioma: tpl.language || 'pt_BR',
-    categoria: tpl.category || null,
-    status: tpl.status || null,
-    qualidade: extractQualityScore(tpl.quality_score),
-    motivoRejeicao,
-    componentes: { componentes: components },
-    statusUpdatedAt: now,
-    qualidadeUpdatedAt: now,
-    categoriaUpdatedAt: now,
-  };
-}
-
-async function fetchAllMessageTemplates({ wabaId, accessToken, metaGraphApiVersion }) {
-  const templates = [];
-  let after = null;
-
-  for (;;) {
-    const query = {
-      fields: TEMPLATE_LIST_FIELDS,
-      limit: String(TEMPLATE_PAGE_LIMIT),
-    };
-    if (after) query.after = after;
-
-    const page = await metaGet({
-      version: metaGraphApiVersion,
-      path: `${wabaId}/message_templates`,
-      accessToken,
-      query,
-    });
-
-    const batch = Array.isArray(page?.data) ? page.data : [];
-    templates.push(...batch);
-
-    const nextCursor = page?.paging?.cursors?.after;
-    if (!nextCursor || batch.length === 0) break;
-    after = nextCursor;
-  }
-
-  return templates;
-}
-
-/**
- * O upsert da sincronização regrava `componentes`; sem isto apagaria os vínculos
- * (variaveisCampos) e a mídia do cabeçalho que a tela de templates guarda ali dentro.
- */
-async function preservarVariaveisCampos(rows, conexaoId) {
-  if (!rows.length) return;
-  const { data, error } = await supabase
-    .from('SAAS_Templates_Meta')
-    .select('nome, idioma, componentes')
-    .eq('conexaoId', conexaoId);
-  if (error) throw new HttpError(`Erro ao ler templates salvos: ${error.message}`, 500);
-
-  const existentes = new Map(
-    (data ?? []).map((row) => [`${row.nome}|${row.idioma}`, parseTemplateComponentes(row.componentes).variaveisCampos]),
-  );
-  for (const row of rows) {
-    const variaveisCampos = existentes.get(`${row.nome}|${row.idioma}`);
-    if (variaveisCampos && Object.keys(variaveisCampos).length) {
-      row.componentes = { ...row.componentes, variaveisCampos };
-    }
-  }
-}
-
 /**
  * Busca na Meta a estrutura (components) de um template salvo sem ela e grava em
  * SAAS_Templates_Meta, mantendo os vínculos de variáveis. Devolve o novo `componentes`.
@@ -283,7 +224,7 @@ export async function recuperarComponentesTemplate({
   const components = Array.isArray(tpl?.components) ? tpl.components : [];
   if (!components.length) {
     throw new HttpError(
-      `Template "${nome}" sem estrutura salva e não encontrado na Meta. Sincronize os templates.`,
+      `Template "${nome}" sem estrutura salva e não encontrado na Meta. Exclua e crie o template novamente pelo sistema.`,
       400,
     );
   }
@@ -295,52 +236,4 @@ export async function recuperarComponentesTemplate({
   const { error } = await supabase.from('SAAS_Templates_Meta').update({ componentes }).eq('id', templateId);
   if (error) throw new HttpError(`Erro ao salvar estrutura do template: ${error.message}`, 500);
   return componentes;
-}
-
-/**
- * Lista templates já criados no WABA (Meta) e faz upsert em SAAS_Templates_Meta.
- * Body: { conexaoId }
- */
-export async function handleSyncTemplates(body, { metaGraphApiVersion }) {
-  const conexaoId = body.conexaoId || body.conexao_id || body.idConexao;
-
-  if (!conexaoId) throw new HttpError('Campo conexaoId obrigatorio.');
-
-  const conexao = await fetchConexaoApiOficialById(conexaoId);
-  assertConexaoApiOficial(conexao);
-
-  const metaTemplates = await fetchAllMessageTemplates({
-    wabaId: conexao.waba_id,
-    accessToken: conexao.access_token,
-    metaGraphApiVersion,
-  });
-
-  const now = new Date().toISOString();
-  const rows = metaTemplates
-    .filter((tpl) => tpl?.name)
-    .map((tpl) =>
-      mapMetaTemplateToRow(tpl, {
-        conexaoId: Number(conexaoId) || conexaoId,
-        wabaId: conexao.waba_id,
-        now,
-      }),
-    );
-
-  await preservarVariaveisCampos(rows, conexaoId);
-  const saved = rows.length ? await upsertTemplatesMeta(rows) : [];
-
-  return {
-    ok: true,
-    conexaoId: Number(conexaoId) || conexaoId,
-    wabaId: conexao.waba_id,
-    totalMeta: metaTemplates.length,
-    totalSalvos: saved.length,
-    templates: saved.map((row) => ({
-      id: row.id,
-      nome: row.nome,
-      idioma: row.idioma,
-      status: row.status,
-      metaTemplateId: row.metaTemplateId,
-    })),
-  };
 }

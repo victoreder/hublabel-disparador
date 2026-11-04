@@ -35,7 +35,6 @@ export const WEBHOOK_PATHS = {
 };
 
 const RAG_INSERIR_CONHECIMENTO_SUFFIX = 'inserir-conhecimento';
-const SYNC_TEMPLATES_SUFFIX = 'sincronizar-templates';
 const GERAR_EMAIL_SUFFIX = 'gerar-email';
 
 /**
@@ -111,7 +110,6 @@ export function getInboundConfig() {
       process.env.EVOLUTION_BASE_URL?.trim().replace(/\/+$/, '') ||
       'https://evolution2.victoreder.com.br',
     ragPath: buildWebhookSubPath(p.evolution, RAG_INSERIR_CONHECIMENTO_SUFFIX),
-    syncTemplatesPath: buildWebhookSubPath(p.evolution, SYNC_TEMPLATES_SUFFIX),
     gerarEmailPath: buildWebhookSubPath(p.evolution, GERAR_EMAIL_SUFFIX),
     metaApiPaths: {
       token: expressPath(p.metaToken),
@@ -148,11 +146,6 @@ export function getInboundConfig() {
       inserirConhecimentoLegacy: buildPublicWebhookUrl(
         back.backUrl,
         `${p.evolution}/${RAG_INSERIR_CONHECIMENTO_SUFFIX}`,
-      ),
-      sincronizarTemplates: publicUrl(p.evolution),
-      sincronizarTemplatesLegacy: buildPublicWebhookUrl(
-        back.backUrl,
-        `${p.evolution}/${SYNC_TEMPLATES_SUFFIX}`,
       ),
       gerarEmail: publicUrl(p.evolution),
       gerarEmailLegacy: buildPublicWebhookUrl(

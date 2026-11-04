@@ -4664,8 +4664,8 @@
                     alerta = '<button type="button" class="config-template-alerta" data-acao="vincular" title="Há variáveis sem campo do contato vinculado; o envio deste template vai falhar.">' +
                         '<i class="fa-solid fa-triangle-exclamation"></i> Vincular variáveis</button>';
                 } else if (pendencia === 'estrutura') {
-                    alerta = '<button type="button" class="config-template-alerta" data-acao="sincronizar" title="A estrutura deste template não está salva. Sincronize os templates com a Meta.">' +
-                        '<i class="fa-solid fa-triangle-exclamation"></i> Sincronizar template</button>';
+                    alerta = '<span class="config-template-alerta" title="A estrutura deste template não está salva (não foi criado pelo sistema). Exclua e crie o template novamente pelo sistema.">' +
+                        '<i class="fa-solid fa-triangle-exclamation"></i> Template incompleto</span>';
                 }
                 return '<tr data-id="' + t.id + '" class="config-template-row-clickable" role="button" tabindex="0">' +
                     '<td><div class="config-template-name">' + escapeHtmlConfig(t.nome) + '</div>' +
@@ -4683,11 +4683,6 @@
             tbody.querySelectorAll('tr.config-template-row-clickable').forEach(function (row) {
                 row.addEventListener('click', function (e) {
                     if (e.target.closest('.config-template-btn-delete')) return;
-                    const alerta = e.target.closest('.config-template-alerta');
-                    if (alerta && alerta.dataset.acao === 'sincronizar') {
-                        sincronizarTemplatesConfig();
-                        return;
-                    }
                     navigateToPage(getVisualizarTemplateConfigUrl(row.dataset.id));
                 });
                 row.addEventListener('keydown', function (e) {
