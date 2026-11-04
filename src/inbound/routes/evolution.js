@@ -22,11 +22,16 @@ import {
   isRagIngestRequest,
   parseRagMultipart,
 } from './rag.js';
-import {
-  handleSyncTemplatesRequest,
-  isSyncTemplatesRequest,
-} from './syncTemplates.js';
 import { handleGerarEmailRequest, isGerarEmailRequest } from './gerarEmail.js';
+
+/** Pedido antigo de "sincronizar templates" (puxava da Meta); hoje é recusado. */
+function isSyncTemplatesRequest(req) {
+  if (String(req.path || req.originalUrl || '').includes('sincronizar-templates')) return true;
+  const acao = String(req.body?.acao ?? req.body?.action ?? req.query?.acao ?? req.query?.action ?? '')
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+  return ['sincronizartemplates', 'sincronizartemplate', 'synctemplates', 'puxartemplates'].includes(acao);
+}
 
 function isMultipartRequest(req) {
   return String(req.headers['content-type'] || '').toLowerCase().includes('multipart/form-data');
@@ -129,7 +134,11 @@ function evolutionHandler(inboundConfig) {
       }
 
       if (isSyncTemplates) {
-        return handleSyncTemplatesRequest(req, res);
+        // Templates só existem no sistema quando criados pela tela de templates.
+        return res.status(410).json({
+          ok: false,
+          error: 'Sincronizar templates da Meta foi desativado. Crie os templates pelo sistema.',
+        });
       }
 
       if (isRag) {

@@ -9,7 +9,6 @@ import { registerEvolutionRoutes } from '../inbound/routes/evolution.js';
 import { registerMetaApiRoutes, startMetaTokenRenewalCron } from '../inbound/routes/metaApi.js';
 import { registerRagRoutes } from '../inbound/routes/rag.js';
 import { registerGerarEmailRoutes } from '../inbound/routes/gerarEmail.js';
-import { registerSyncTemplatesRoutes } from '../inbound/routes/syncTemplates.js';
 import { registerAcoesRoutes } from '../inbound/routes/acoes.js';
 import { registerPaginasRoutes } from '../inbound/routes/paginas.js';
 import { aplicarSeguranca, registrar404 } from '../inbound/seguranca/middlewares.js';
@@ -109,7 +108,6 @@ export async function startInbound() {
         evolutionLegacy: inboundConfig.evolutionWebhookLegacyPath,
         metaApi: inboundConfig.metaApiPaths,
         rag: inboundConfig.ragPath,
-        syncTemplates: inboundConfig.syncTemplatesPath,
         gerarEmail: inboundConfig.gerarEmailPath,
         slugs: inboundConfig.webhookPaths,
       },
@@ -142,11 +140,6 @@ export async function startInbound() {
     parentPath: inboundConfig.evolutionWebhookPath,
   });
 
-  registerSyncTemplatesRoutes(app, {
-    path: inboundConfig.syncTemplatesPath,
-    parentPath: inboundConfig.evolutionWebhookPath,
-  });
-
   registerGerarEmailRoutes(app, {
     path: inboundConfig.gerarEmailPath,
     parentPath: inboundConfig.evolutionWebhookPath,
@@ -159,10 +152,6 @@ export async function startInbound() {
   logger.info('[inbound] rota RAG registrada', {
     path: inboundConfig.ragPath,
     publicUrl: inboundConfig.publicWebhookUrls.inserirConhecimento,
-  });
-  logger.info('[inbound] rota sincronizar-templates registrada', {
-    path: inboundConfig.syncTemplatesPath,
-    publicUrl: inboundConfig.publicWebhookUrls.sincronizarTemplates,
   });
   logger.info('[inbound] rota gerar-email registrada', {
     path: inboundConfig.gerarEmailPath,
