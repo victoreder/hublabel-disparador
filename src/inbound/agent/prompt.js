@@ -133,6 +133,7 @@ export function buildSystemPrompt(job, agente, { handoff = false } = {}) {
     '- NÃO descreva a ação ao cliente (proibido: "etiqueta removida", "humano notificado", "transferido", "modo: aleatório", telefones de notificação, IDs).',
     '- Texto ao cliente: só conversa natural conforme as INSTRUÇÕES.',
     '- Na mesma resposta, não repita o mesmo marcador duas vezes.',
+    '- CRM (mover card): emita NO MÁXIMO UM marcador de mover por resposta — só o da etapa que a conversa acabou de atingir. NÃO emita os marcadores das outras etapas, nem repita o mover de uma etapa já feita em turnos anteriores.',
     '- Em notificar-humano, "mensagem" é um modelo: ao emitir, troque variáveis ([nome], {nome}, (nome)) e pedidos como "preencha com o resumo da conversa" pelos dados reais da conversa. Mantenha o resto do texto e os demais campos iguais.',
     '- Atenção: transferir-atendente / transferir-setor com atendente / abrir atendimento PAUSAM o agente. Só emita essas se houver o marcador nas INSTRUÇÕES e o usuário realmente pedir transferência humana.',
     !handoff

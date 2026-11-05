@@ -300,6 +300,11 @@ async function executarCrmMover(acao, ctx) {
     return { success: false, error: 'Card CRM não encontrado para o contato' };
   }
 
+  if (Number(card.etapaQuadroId) === etapaId) {
+    // Card já está na etapa: não grava movimentação "X → X" no histórico.
+    return { success: true, skipped: true, reason: 'card-ja-na-etapa', cardId: card.id, etapaId };
+  }
+
   await moverCardCrm({ cardId: card.id, etapaId, quadroId });
   return { success: true, modo: 'mover', cardId: card.id, etapaId };
 }
@@ -397,13 +402,49 @@ async function executarCrmCriar(acao, ctx) {
   };
 }
 
-/** Ação unificada do painel: tipo "crm" + dados.modo = criar | mover | preencher */
-async function executarCrm(acao, ctx) {
-  const modo = String(acao.dados?.modo || '')
+function modoCrm(acao) {
+  return String(acao?.dados?.modo || '')
     .trim()
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+/** A ação só move o card (crm-mover, crm modo mover ou chip antigo só com etapaId). */
+export function isMovimentoCrm(acao) {
+  const tipo = normalizeTipo(acao?.tipo);
+  if (tipo === 'crm-mover') return true;
+  if (tipo !== 'crm') return false;
+  const modo = modoCrm(acao);
+  if (modo === 'mover' || modo === 'move' || modo === 'movimentacao') return true;
+  if (modo) return false;
+  const d = acao?.dados ?? {};
+  const temPreenchimento = d.observacoes === true || d.valor === true || d.tarefa === true;
+  return Boolean(d.etapaId) && !temPreenchimento;
+}
+
+/**
+ * Uma resposta move o card no máximo uma vez por quadro. Quando o modelo copia vários
+ * marcadores de mover (um por etapa), executar todos gerava "Lead novo → Região definida →
+ * Serviço definido" a cada mensagem. Fica só o último marcador de cada quadro.
+ */
+export function manterUltimoMovimentoCrm(segments) {
+  const ultimoPorQuadro = new Map();
+  segments.forEach((segment, i) => {
+    if (segment.type === 'action' && isMovimentoCrm(segment.content)) {
+      ultimoPorQuadro.set(String(segment.content?.dados?.quadroId ?? ''), i);
+    }
+  });
+  const manter = new Set(ultimoPorQuadro.values());
+  return segments.filter((segment, i) => {
+    if (segment.type !== 'action' || !isMovimentoCrm(segment.content)) return true;
+    return manter.has(i);
+  });
+}
+
+/** Ação unificada do painel: tipo "crm" + dados.modo = criar | mover | preencher */
+async function executarCrm(acao, ctx) {
+  const modo = modoCrm(acao);
 
   if (modo === 'criar' || modo === 'create' || modo === 'novo') {
     return executarCrmCriar(acao, ctx);

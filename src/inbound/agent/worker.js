@@ -1,6 +1,6 @@
 import { logger } from '../../logger.js';
 import { fetchAgente, isContaAtiva } from '../../supabase.js';
-import { executeAgentAction, normalizeTipo } from './actions.js';
+import { executeAgentAction, manterUltimoMovimentoCrm, normalizeTipo } from './actions.js';
 import { attachPendingBotoes } from './botoes.js';
 import { getAgentConfig } from './config.js';
 import { ChaveIaClienteAusenteError } from '../ia/chaveConta.js';
@@ -121,7 +121,14 @@ function prepareSegments(segments, toolsExecuted = [], conversaId = null) {
     out.push({ ...segment, content: { ...segment.content, tipo } });
   }
 
-  return out;
+  const semMovimentosExtras = manterUltimoMovimentoCrm(out);
+  if (semMovimentosExtras.length !== out.length) {
+    logger.info('CRM: vários movimentos na mesma resposta — mantido só o último', {
+      conversaId,
+      descartados: out.length - semMovimentosExtras.length,
+    });
+  }
+  return semMovimentosExtras;
 }
 
 /**
