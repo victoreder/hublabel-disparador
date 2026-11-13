@@ -12203,6 +12203,9 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     .eq('contaId', contaId);
                 q = applyConexaoIdsToConversationQuery(q);
                 q = applySetorIdsToConversationQuery(q);
+                if (chatFilterSomenteNaoLidas) {
+                    q = q.eq('lida', false);
+                }
                 if (contatoIds && contatoIds.length > 0) {
                     q = q.in('contatoId', contatoIds);
                 }
@@ -12220,6 +12223,9 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     .not('statusAtendimento', 'ilike', 'aberto');
                 q = applyConexaoIdsToConversationQuery(q);
                 q = applySetorIdsToConversationQuery(q);
+                if (chatFilterSomenteNaoLidas) {
+                    q = q.eq('lida', false);
+                }
                 if (contatoIds && contatoIds.length > 0) {
                     q = q.in('contatoId', contatoIds);
                 }
@@ -12270,6 +12276,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     etiquetaMode: chatFilterEtiquetaMode || 'or',
                     quadro: chatFilterQuadroId ?? null,
                     etapas: Array.isArray(chatFilterEtapaIds) ? chatFilterEtapaIds.slice().sort((a, b) => a - b) : [],
+                    naoLidas: chatFilterSomenteNaoLidas === true,
                     search: hasConversationsSearchFilter() ? ((document.getElementById('searchInput')?.value || '').trim().toLowerCase()) : ''
                 });
                 if (countKey === lastConversationCountsKey) return;
@@ -12493,7 +12500,8 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
 
                 const RAW_CHUNK = 50;
 
-                if (rawData == null && filter === 'aguardando') {
+                // O filtro "última mensagem do cliente" tem caminho próprio (abaixo), que já trata todas as abas.
+                if (rawData == null && filter === 'aguardando' && !chatFilterUltimaMensagemCliente) {
                     let queryAg = supabase.from('SAAS_Conversas_Agentes').select(CONV_LIST_SELECT);
                     queryAg = queryAg.ilike('statusAtendimento', 'aguardando').is('idAgente', null);
                     queryAg = applyConversationListQueryFilters(queryAg);
@@ -12507,7 +12515,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     rawData = resAg.data || [];
                     paginationOffsetAfterLoad = fromAg + rawData.length;
                     paginationHasMoreAfterLoad = (resAg.data || []).length === pageSize;
-                } else if (rawData == null && filter === 'agente-ia') {
+                } else if (rawData == null && filter === 'agente-ia' && !chatFilterUltimaMensagemCliente) {
                     let queryIa = supabase.from('SAAS_Conversas_Agentes').select(CONV_LIST_SELECT);
                     queryIa = queryIa.not('idAgente', 'is', null).not('statusAtendimento', 'ilike', 'aberto');
                     queryIa = applyConversationListQueryFilters(queryIa);
