@@ -183,21 +183,29 @@ export async function statusPixelConta(contaId, { comHistorico = false } = {}) {
   return resposta;
 }
 
-/** Confere pixel + token na Meta antes de salvar. */
-async function validarPixel(pixelId, accessToken) {
-  const url = `https://graph.facebook.com/${config.metaGraphApiVersion}/${encodeURIComponent(pixelId)}?fields=id,name`;
-  let res;
-  try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15_000) });
-  } catch (error) {
-    throw new HttpError(`Não foi possível falar com a Meta: ${error.message}`, 502);
+/**
+ * Confere pixel + token na Meta antes de salvar.
+ *
+ * O token da API de Conversões gerado no Gerenciador de Eventos só pode ENVIAR eventos: ler o
+ * pixel (GET /{pixel}?fields=...) dá "Missing Permission". Por isso o teste é um POST /events
+ * com test_event_code — evento de teste não conta nas conversões e aparece em "Eventos de teste"
+ * quando o código informado é o da tela.
+ */
+export const CODIGO_TESTE_VALIDACAO = 'TEST_HUBLABEL';
+
+export async function validarPixel(pixelId, accessToken, testEventCode) {
+  const body = montarPayloadEvento({
+    evento: 'Lead',
+    eventId: `validacao-${pixelId}-${Date.now()}`,
+    userData: { external_id: [sha256(`hublabel-validacao-${pixelId}`)] },
+    testEventCode: testEventCode || CODIGO_TESTE_VALIDACAO,
+  });
+  const resultado = await enviarParaMeta({ pixelId, accessToken }, body);
+  if (!resultado.ok) {
+    if (resultado.status === 0) throw new HttpError(resultado.mensagem, 502);
+    throw new HttpError(`A Meta recusou o pixel/token: ${resultado.mensagem}`, 400);
   }
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.error) {
-    const msg = json.error?.error_user_msg || json.error?.message || `Meta respondeu ${res.status}`;
-    throw new HttpError(`A Meta recusou o pixel/token: ${msg}`, 400);
-  }
-  return json;
+  return resultado.resposta;
 }
 
 /** Salva a configuração. Token vazio mantém o atual; `remover` apaga tudo. */
@@ -226,7 +234,7 @@ export async function salvarPixelConta(contaId, body = {}) {
   if (!/^[A-Z]{3}$/.test(moeda)) throw new HttpError('Moeda inválida (use o código de 3 letras, ex.: BRL).', 400);
   const testEventCode = String(body.testEventCode ?? '').trim().slice(0, 40);
 
-  if (tokenNovo || pixelId !== atual?.pixelId) await validarPixel(pixelId, accessToken);
+  if (tokenNovo || pixelId !== atual?.pixelId) await validarPixel(pixelId, accessToken, testEventCode);
 
   const { error } = await supabase.from(TABELA_CONFIG).upsert(
     {

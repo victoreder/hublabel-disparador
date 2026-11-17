@@ -72,3 +72,29 @@ test('rotas do pixel são protegidas', () => {
   assert.equal(ROTAS_PROTEGIDAS['/pixel-meta/status'], NIVEL.LOGADO);
   assert.equal(ROTAS_PROTEGIDAS['/pixel-meta/enviar-evento'], NIVEL.LOGADO);
 });
+
+test('validar pixel: envia evento de teste (POST /events), não lê o pixel — token de CAPI não tem permissão de leitura', async () => {
+  const { validarPixel, CODIGO_TESTE_VALIDACAO } = await import('../src/inbound/pixel/metaPixel.js');
+  const original = globalThis.fetch;
+  const chamadas = [];
+  try {
+    globalThis.fetch = async (url, init) => {
+      chamadas.push({ url, init });
+      return new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
+    };
+    await validarPixel('123456789012345', 'EAAB' + 'x'.repeat(30), 'TEST999');
+    assert.equal(chamadas.length, 1);
+    assert.match(chamadas[0].url, /\/123456789012345\/events$/);
+    assert.equal(chamadas[0].init.method, 'POST');
+    assert.equal(JSON.parse(chamadas[0].init.body).test_event_code, 'TEST999');
+
+    await validarPixel('123456789012345', 'EAAB' + 'x'.repeat(30));
+    assert.equal(JSON.parse(chamadas[1].init.body).test_event_code, CODIGO_TESTE_VALIDACAO);
+
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: { message: 'Invalid OAuth access token' } }), { status: 400 });
+    await assert.rejects(validarPixel('123456789012345', 'EAAB' + 'x'.repeat(30)), /recusou o pixel\/token: Invalid OAuth/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
