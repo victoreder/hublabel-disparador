@@ -13,10 +13,10 @@ COPY scripts/build.mjs ./scripts/build.mjs
 COPY web ./web
 RUN npm run build:web
 
-ARG LICENSE_PUBLIC_KEY
-ARG LICENSE_SERVER_URL
+# UPDATE_SERVER_URL é opcional (aviso de nova versão no painel admin). Sem licença.
+ARG UPDATE_SERVER_URL
 ARG APP_VERSION
-RUN LICENSE_PUBLIC_KEY="$LICENSE_PUBLIC_KEY" LICENSE_SERVER_URL="$LICENSE_SERVER_URL" APP_VERSION="$APP_VERSION" node scripts/build.mjs
+RUN UPDATE_SERVER_URL="$UPDATE_SERVER_URL" APP_VERSION="$APP_VERSION" node scripts/build.mjs
 
 # ---- runtime ----
 FROM node:22-alpine

@@ -1,3 +1,5 @@
+> **Obsoleto:** o sistema não tem mais bloqueio de licença. Este guia fica só como histórico do servidor de licenças.
+
 # Licenciamento — guia do vendedor (uso interno, não envie ao cliente)
 
 ## Como funciona

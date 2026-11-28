@@ -1,13 +1,11 @@
 import { getEvolutionConfig } from '../config.js';
 import { createDisparadorEvolution } from '../evolution/disparador.js';
-import { ensureLicense } from '../license.js';
 import { logger } from '../logger.js';
 import { validateSupabaseConnection } from '../supabase.js';
 
 /** Disparos pela Evolution e pela UazAPI (individual + grupos). Retorna { stop } para o desligamento. */
 export async function startEvolution() {
   const config = getEvolutionConfig();
-  await ensureLicense('evolution');
   await validateSupabaseConnection();
 
   const disparador = createDisparadorEvolution(config);

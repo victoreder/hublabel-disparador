@@ -1,27 +1,15 @@
-// Gera a versão distribuível da imagem: um bundle por entrypoint, ofuscado, com a chave
-// pública e a URL do servidor de licenças embutidas. Só o resultado (dist/) vai para a imagem.
+// Gera a versão distribuível da imagem: um bundle por entrypoint, ofuscado. Só o resultado
+// (dist/) vai para a imagem. Não há verificação de licença.
 //
-// Uso: LICENSE_PUBLIC_KEY="<base64 do PEM>" LICENSE_SERVER_URL=https://licenca.exemplo.com node scripts/build.mjs
+// Uso: [UPDATE_SERVER_URL=https://atualizacoes.exemplo.com] node scripts/build.mjs
+// UPDATE_SERVER_URL (ou LICENSE_SERVER_URL, nome antigo) é opcional: só liga o aviso de nova versão.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { createPublicKey } from 'node:crypto';
 import { build } from 'esbuild';
 import JavaScriptObfuscator from 'javascript-obfuscator';
 
-const pubKeyB64 = process.env.LICENSE_PUBLIC_KEY?.trim();
-const serverUrl = process.env.LICENSE_SERVER_URL?.trim();
-
-if (!pubKeyB64 || !serverUrl) {
-  console.error('LICENSE_PUBLIC_KEY e LICENSE_SERVER_URL são obrigatórias para gerar a imagem distribuível.');
-  process.exit(1);
-}
-
-const publicKeyPem = Buffer.from(pubKeyB64, 'base64').toString('utf8');
-if (createPublicKey(publicKeyPem).asymmetricKeyType !== 'ed25519') {
-  console.error('LICENSE_PUBLIC_KEY precisa ser uma chave pública Ed25519 (gere com license-server/scripts/gerar-chaves.js).');
-  process.exit(1);
-}
+const serverUrl = (process.env.UPDATE_SERVER_URL || process.env.LICENSE_SERVER_URL || '').trim();
 
 // APP_VERSION vem do CI (ex.: 1.0.57, uma por build); sem ela, a versão do package.json.
 const version = process.env.APP_VERSION?.trim() || JSON.parse(readFileSync('package.json', 'utf8')).version;
@@ -43,8 +31,7 @@ const result = await build({
   legalComments: 'none',
   write: false,
   define: {
-    __HUBLABEL_LICENSE_PUBKEY__: JSON.stringify(publicKeyPem),
-    __HUBLABEL_LICENSE_SERVER__: JSON.stringify(serverUrl),
+    __HUBLABEL_UPDATE_SERVER__: JSON.stringify(serverUrl),
     __HUBLABEL_VERSION__: JSON.stringify(version),
   },
 });

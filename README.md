@@ -107,39 +107,25 @@ npm start
 
 Health: `http://localhost:3080/health`
 
-## Imagem Docker e licenciamento
+## Imagem Docker
 
 ```
 ghcr.io/victoreder/hublabel-disparador:latest
 ```
 
-Atualizada automaticamente a cada push na `main`. O **repositório é privado**. O **package da imagem é
-público**, mas a imagem contém só o código empacotado e ofuscado, e não roda sem licença válida
-(`LICENCA_EMAIL` nas variáveis da stack).
+Atualizada automaticamente a cada push na `main`. O sistema é aberto: **não há verificação de licença**
+(nada de `LICENCA_EMAIL` nem servidor de licenças para subir).
 
-- Guia do vendedor (setup, criar/revogar/transferir licenças): [`docs/LICENCIAMENTO.md`](docs/LICENCIAMENTO.md)
-- Guia de instalação para o cliente (VPS zerada, EasyPanel, Portainer, sem proxy): [`docs/INSTALACAO-CLIENTE.md`](docs/INSTALACAO-CLIENTE.md)
+- Guia de instalação (VPS zerada, EasyPanel, Portainer, sem proxy): [`docs/INSTALACAO-CLIENTE.md`](docs/INSTALACAO-CLIENTE.md)
 - Modo **tudo em um** (recomendado): `node src/all.js` roda Meta + Evolution/UazAPI + inbound num só container.
   Os serviços separados (`src/index.js`, `src/workers/evolution.js`, `src/inbound.js`) continuam disponíveis.
-- Servidor de licenças: [`license-server/`](license-server/)
-
-### Env de licença (obrigatórias na imagem distribuída)
-
-| Variável | Descrição |
-|----------|-----------|
-| `LICENCA_EMAIL` | E-mail da compra |
-
-Rodando do fonte (`npm start`, `npm test`) a licença não é exigida.
+- Aviso de nova versão no painel admin: opcional, lido do servidor em `UPDATE_SERVER_URL` no build
+  (no CI, a variável `LICENSE_SERVER_URL` do GitHub; o `license-server/` só serve versões e o `install.sh`).
 
 ## Docker (build local)
 
-O build precisa da chave pública e da URL do servidor de licenças (ver `docs/LICENCIAMENTO.md`):
-
 ```bash
-docker build \
-  --build-arg LICENSE_PUBLIC_KEY="..." \
-  --build-arg LICENSE_SERVER_URL="https://licenca.seudominio" \
-  -t hublabel-disparador-meta .
+docker build -t hublabel-disparador-meta .
 docker run -d --name disparador-meta --env-file .env -p 3080:3080 hublabel-disparador-meta
 ```
 

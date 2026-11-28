@@ -11,10 +11,8 @@ O sistema roda num container Docker (modo **tudo em um**). Escolha o cenário da
 
 ## Antes de começar (todos os cenários)
 
-- **E-mail da licença:** o e-mail usado na compra.
 - **Supabase:** em *Project Settings → API*, copie a **Project URL**, a **service_role key** e a **anon public key**.
 - **Domínio:** crie um registro DNS **tipo A**, por exemplo `app.suaempresa.com.br`, apontando para o IP da VPS.
-- **Licença presa ao Supabase:** a licença vale para **uma instalação**. Ela fica presa ao seu Supabase na primeira vez que o sistema sobe. Trocar de VPS mantendo o mesmo Supabase não exige nada.
 
 Depois de instalado:
 
@@ -35,7 +33,7 @@ Requisitos: Ubuntu 22.04+ ou Debian 12+, acesso root e as portas 80 e 443 livres
    curl -fsSL https://LICENCA.SEUDOMINIO.com.br/install.sh | bash
    ```
 
-3. **Perguntas:** responda o que o instalador pedir: domínio, e-mail da licença, Supabase, Evolution (opcional) e S3. Se você não tem S3, responda **S** para ele instalar um MinIO na própria VPS.
+3. **Perguntas:** responda o que o instalador pedir: domínio, Supabase, Evolution (opcional) e S3. Se você não tem S3, responda **S** para ele instalar um MinIO na própria VPS.
 
 O instalador cuida do resto:
 
@@ -64,7 +62,6 @@ Tudo fica em `/opt/hublabel`.
 
      ```env
      NODE_ENV=production
-     LICENCA_EMAIL=email-da-compra@exemplo.com
      SUPABASE_URL=https://seu-projeto.supabase.co
      SUPABASE_SERVICE_ROLE_KEY=
      SUPABASE_ANON_KEY=
@@ -124,11 +121,6 @@ docker compose -f docker-compose.sem-proxy.yml pull && docker compose -f docker-
 
 | Mensagem no log | O que fazer |
 |-----------------|-------------|
-| `defina LICENCA_EMAIL` | Faltou a variável `LICENCA_EMAIL`. |
-| `e-mail sem licença cadastrada` | Use exatamente o e-mail da compra. Se estiver certo, fale com o suporte. |
-| `licença já ativada em outra instalação` | A licença está em uso com outro Supabase. Fale com o suporte para transferir. |
-| `licença suspensa` / `revogada` / `expirada` | Fale com o suporte. |
-| `Servidor de licenças indisponível` | A VPS precisa de acesso à internet (HTTPS de saída). O sistema tenta de novo sozinho. |
 | `Variável de ambiente obrigatória ausente: X` | Preencha a variável X. |
 | Site sem HTTPS logo após instalar | Confira o registro DNS tipo A e aguarde 1 a 2 minutos. |
 
