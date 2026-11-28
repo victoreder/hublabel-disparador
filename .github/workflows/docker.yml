@@ -24,17 +24,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # A imagem distribuída exige licença; sem estas variáveis o build não pode sair.
-      - name: Check license variables
-        env:
-          LICENSE_PUBLIC_KEY: ${{ vars.LICENSE_PUBLIC_KEY }}
-          LICENSE_SERVER_URL: ${{ vars.LICENSE_SERVER_URL }}
-        run: |
-          if [ -z "$LICENSE_PUBLIC_KEY" ] || [ -z "$LICENSE_SERVER_URL" ]; then
-            echo "::error::Defina as variáveis LICENSE_PUBLIC_KEY e LICENSE_SERVER_URL em Settings → Secrets and variables → Actions → Variables (ver docs/LICENCIAMENTO.md)."
-            exit 1
-          fi
-
       # Uma versão por build: major.minor do package.json + número da execução (ex.: 1.0.57).
       # É ela que o sistema do cliente compara com a última para mostrar "nova versão disponível".
       - name: Version
@@ -69,8 +58,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            LICENSE_PUBLIC_KEY=${{ vars.LICENSE_PUBLIC_KEY }}
-            LICENSE_SERVER_URL=${{ vars.LICENSE_SERVER_URL }}
+            UPDATE_SERVER_URL=${{ vars.LICENSE_SERVER_URL }}
             APP_VERSION=${{ steps.versao.outputs.versao }}
 
       # Avisa o servidor de licenças: a partir daqui os sistemas dos clientes mostram o aviso.

@@ -3,8 +3,7 @@ services:
     build:
       context: .
       args:
-        LICENSE_PUBLIC_KEY: ${LICENSE_PUBLIC_KEY}
-        LICENSE_SERVER_URL: ${LICENSE_SERVER_URL}
+        UPDATE_SERVER_URL: ${UPDATE_SERVER_URL:-}
     container_name: hublabel-disparador-meta
     restart: unless-stopped
     ports:
@@ -19,8 +18,7 @@ services:
     build:
       context: .
       args:
-        LICENSE_PUBLIC_KEY: ${LICENSE_PUBLIC_KEY}
-        LICENSE_SERVER_URL: ${LICENSE_SERVER_URL}
+        UPDATE_SERVER_URL: ${UPDATE_SERVER_URL:-}
     container_name: hublabel-disparador-evolution
     restart: unless-stopped
     command: ["node", "src/workers/evolution.js"]
@@ -35,8 +33,7 @@ services:
     build:
       context: .
       args:
-        LICENSE_PUBLIC_KEY: ${LICENSE_PUBLIC_KEY}
-        LICENSE_SERVER_URL: ${LICENSE_SERVER_URL}
+        UPDATE_SERVER_URL: ${UPDATE_SERVER_URL:-}
     container_name: hublabel-disparador-inbound
     restart: unless-stopped
     command: ["node", "src/inbound.js"]

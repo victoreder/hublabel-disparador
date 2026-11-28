@@ -19,9 +19,6 @@ services:
 
     environment:
       NODE_ENV: production
-      ## --- Licença ---
-      LICENCA_EMAIL: EMAIL-DA-COMPRA@EXEMPLO.COM
-
       ## --- Supabase (Project Settings → API) ---
       SUPABASE_URL: https://SEU-PROJETO.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: COLE_AQUI_SUA_SERVICE_ROLE_KEY

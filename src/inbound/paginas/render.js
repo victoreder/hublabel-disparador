@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import { config } from '../../config.js';
-import { APP_VERSION } from '../../license.js';
+import { APP_VERSION } from '../../versao.js';
 import { logger } from '../../logger.js';
 import { buildAuthScript, chaveSessaoSupabase, injectAuthScript } from './authScript.js';
 import { buildAvisoAtualizacaoScript } from './avisoAtualizacaoScript.js';
