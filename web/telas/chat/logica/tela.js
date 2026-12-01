@@ -6743,6 +6743,72 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 // Limpar input
                 fileInput.value = '';
             });
+
+            setupPasteImageListeners();
+        }
+
+        /**
+         * Ctrl+V de imagem no campo de mensagem abre o preview de envio (igual ao WhatsApp).
+         * O texto que já estava digitado vira a legenda; Enter na legenda envia, Shift+Enter quebra linha.
+         */
+        function setupPasteImageListeners() {
+            const messageInput = document.getElementById('messageInput');
+            const captionEl = document.getElementById('mediaPreviewCaption');
+
+            if (messageInput && !messageInput.dataset.pasteImageBound) {
+                messageInput.dataset.pasteImageBound = '1';
+                messageInput.addEventListener('paste', async (e) => {
+                    const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
+                    const images = items
+                        .filter((item) => item.kind === 'file' && (item.type || '').startsWith('image/'))
+                        .map((item) => item.getAsFile())
+                        .filter(Boolean);
+                    if (!images.length) return; // texto comum: deixa colar normalmente
+
+                    e.preventDefault();
+                    if (apiOficialWindowBlocked) {
+                        guardApiOficialWindowBlocked();
+                        return;
+                    }
+
+                    const ext = (t) => ((t || '').split('/')[1] || 'png').replace('jpeg', 'jpg');
+                    const files = images.map((f, i) => new File(
+                        [f],
+                        `imagem-colada-${Date.now()}${images.length > 1 ? '-' + (i + 1) : ''}.${ext(f.type)}`,
+                        { type: f.type || 'image/png' }
+                    ));
+
+                    if (files.length > 1) {
+                        await sendMultipleMediaFiles(files.slice(0, 5), 'image');
+                        return;
+                    }
+
+                    const textoDigitado = messageInput.value || '';
+                    showMediaPreview(files[0], 'image');
+                    if (captionEl) {
+                        captionEl.value = textoDigitado;
+                        setTimeout(() => {
+                            captionEl.focus();
+                            captionEl.setSelectionRange(captionEl.value.length, captionEl.value.length);
+                        }, 30);
+                    }
+                });
+            }
+
+            if (captionEl && !captionEl.dataset.enterSendBound) {
+                captionEl.dataset.enterSendBound = '1';
+                captionEl.addEventListener('keydown', (e) => {
+                    if (e.isComposing) return;
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        confirmSendMedia();
+                    } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        closeMediaPreview();
+                        if (messageInput) messageInput.focus();
+                    }
+                });
+            }
         }
 
         /** Cache das respostas rápidas (carregado só ao abrir o menu) */
