@@ -19,7 +19,28 @@ export const PERSONALIZACAO_PADRAO = Object.freeze({
   logoUrl: null,
   faviconUrl: null,
   cancelamento: Object.freeze({ tipo: null, link: null, telefone: null }),
+  login: Object.freeze({
+    titulo: 'Bem-vindo de volta! 👋',
+    subtitulo: 'Digite suas credenciais para acessar sua conta.',
+    painelTitulo: 'Automatize o seu WhatsApp e',
+    painelDestaque: 'escale as suas vendas.',
+    painelTexto:
+      'Transforme mensagens em receitas com a plataforma completa de CRM, Disparos e Agentes IA. Tudo o que precisa para vender mais e melhor.',
+  }),
 });
+
+/**
+ * Textos da tela de login (Admin → Personalização → Página de Login).
+ * Campo → coluna de SAAS_Personalizacao, limite de caracteres e chave no body do admin.
+ * Coluna vazia (null) = texto padrão; o destaque aceita '' (título sem parte colorida).
+ */
+const CAMPOS_LOGIN = Object.freeze([
+  { campo: 'titulo', coluna: 'loginTitulo', max: 120, body: 'loginTituloNova' },
+  { campo: 'subtitulo', coluna: 'loginSubtitulo', max: 300, body: 'loginSubtituloNova' },
+  { campo: 'painelTitulo', coluna: 'loginPainelTitulo', max: 120, body: 'loginPainelTituloNova' },
+  { campo: 'painelDestaque', coluna: 'loginPainelDestaque', max: 120, body: 'loginPainelDestaqueNova', aceitaVazio: true },
+  { campo: 'painelTexto', coluna: 'loginPainelTexto', max: 400, body: 'loginPainelTextoNova' },
+]);
 
 /** Mensagem pronta do botão "Cancelar assinatura" quando o admin escolhe WhatsApp. */
 export const MENSAGEM_CANCELAMENTO = 'Olá, quero cancelar minha assinatura.';
@@ -53,6 +74,50 @@ export function sanitizarNome(value) {
     .replace(/\s+/g, ' ')
     .trim();
   return nome.slice(0, 80) || null;
+}
+
+/**
+ * Texto livre da tela de login: entra em HTML, atributos value="" e strings JS
+ * (telas em Vue). Aspas viram tipográficas; caracteres que abrem tag, template
+ * ou escape são removidos; quebras de linha viram espaço. Emojis são mantidos.
+ */
+export function sanitizarTexto(value, max = 300) {
+  const texto = String(value ?? '')
+    .replace(/'/g, '’')
+    .replace(/"/g, '”')
+    .replace(/[<>`\\{}]/g, '')
+    .replace(/[\u0000-\u001F\u007F\u2028\u2029]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return texto.slice(0, max).trim() || null;
+}
+
+/** Textos efetivos do login: o que o admin salvou ou o padrão. */
+export function normalizarLogin(row) {
+  const login = {};
+  for (const { campo, coluna, max, aceitaVazio } of CAMPOS_LOGIN) {
+    const bruto = row?.[coluna];
+    if (aceitaVazio && typeof bruto === 'string' && bruto.trim() === '') {
+      login[campo] = '';
+      continue;
+    }
+    login[campo] = sanitizarTexto(bruto, max) ?? PERSONALIZACAO_PADRAO.login[campo];
+  }
+  return login;
+}
+
+/**
+ * Patch das colunas de login a partir do body do admin. Só mexe nos campos que
+ * vieram no body; vazio volta ao padrão (null), exceto o destaque, que fica ''.
+ */
+export function patchLogin(body = {}) {
+  const patch = {};
+  for (const { coluna, max, body: chave, aceitaVazio } of CAMPOS_LOGIN) {
+    if (!(chave in body)) continue;
+    const texto = sanitizarTexto(body[chave], max);
+    patch[coluna] = texto ?? (aceitaVazio ? '' : null);
+  }
+  return patch;
 }
 
 export function sanitizarTelefone(value) {
@@ -97,32 +162,39 @@ function rowToPersonalizacao(row) {
     faviconUrl: sanitizarUrl(row?.faviconUrl),
     versao: row?.updated_at ? new Date(row.updated_at).getTime() : 0,
     cancelamento: normalizarCancelamento(row),
+    login: normalizarLogin(row),
   };
 }
 
 const COLUNAS = 'nome, cor, "telefoneSuporte", "logoUrl", "faviconUrl", updated_at';
 const COLUNAS_CANCELAMENTO = '"cancelamentoTipo", "cancelamentoLink", "cancelamentoTelefone"';
-/** null = ainda não sabe; false = o SQL do setup desta instalação ainda não criou as colunas. */
-let temColunasCancelamento = null;
+const COLUNAS_LOGIN = CAMPOS_LOGIN.map(({ coluna }) => `"${coluna}"`).join(', ');
 
 /**
- * Lê/grava a linha com as colunas de cancelamento; se a instalação ainda não
- * rodou o SQL novo, repete sem elas (a personalização não pode quebrar por isso).
+ * Colunas adicionadas depois da tabela original. Se a instalação ainda não rodou
+ * o SQL novo, a leitura/gravação repete sem elas (a personalização não pode quebrar por isso).
+ * existe: null = ainda não sabe; false = o SQL do setup ainda não criou as colunas.
  */
+const COLUNAS_OPCIONAIS = [
+  { nome: 'cancelamento', colunas: COLUNAS_CANCELAMENTO, erro: /cancelamento/i, existe: null },
+  { nome: 'login', colunas: COLUNAS_LOGIN, erro: /login/i, existe: null },
+];
+
 async function comColunas(executar) {
-  if (temColunasCancelamento !== false) {
-    const resultado = await executar(`${COLUNAS}, ${COLUNAS_CANCELAMENTO}`);
+  for (;;) {
+    const grupos = COLUNAS_OPCIONAIS.filter((g) => g.existe !== false);
+    const resultado = await executar([COLUNAS, ...grupos.map((g) => g.colunas)].join(', '));
     if (!resultado.error) {
-      temColunasCancelamento = true;
+      for (const g of grupos) g.existe = true;
       return resultado;
     }
-    if (!/cancelamento/i.test(resultado.error.message ?? '')) return resultado;
-    temColunasCancelamento = false;
-    logger.warn('[personalizacao] colunas de cancelamento ausentes — rode o SQL do setup', {
+    const ausente = grupos.find((g) => g.erro.test(resultado.error.message ?? ''));
+    if (!ausente) return resultado;
+    ausente.existe = false;
+    logger.warn(`[personalizacao] colunas de ${ausente.nome} ausentes — rode o SQL do setup`, {
       message: resultado.error.message,
     });
   }
-  return executar(COLUNAS);
 }
 
 export function invalidarPersonalizacao() {
@@ -194,7 +266,8 @@ export async function getPersonalizacao() {
 /**
  * Body enviado pela aba Personalização do admin (mesmo contrato do antigo
  * webhook n8n): corNova, nomeNova, logoNova, faviconeNova, telefoneSuporteNova.
- * Só grava os campos válidos que vieram preenchidos.
+ * Só grava os campos válidos que vieram preenchidos. Os textos do login
+ * (loginTituloNova etc.) são gravados sempre que vierem — vazio volta ao padrão.
  */
 export async function salvarPersonalizacao(body = {}) {
   const patch = {};
@@ -210,6 +283,15 @@ export async function salvarPersonalizacao(body = {}) {
   if (logo) patch.logoUrl = logo;
   if (favicon) patch.faviconUrl = favicon;
 
+  const login = patchLogin(body);
+  const grupoLogin = COLUNAS_OPCIONAIS.find((g) => g.nome === 'login');
+  if (Object.keys(login).length) {
+    if (grupoLogin.existe === false) {
+      throw new HttpError('O banco ainda não tem as colunas dos textos do login. Rode o SQL do setup e tente de novo.', 409);
+    }
+    Object.assign(patch, login);
+  }
+
   const { data, error } = await comColunas((colunas) =>
     supabase
       .from(PERSONALIZACAO_TABLE)
@@ -218,7 +300,13 @@ export async function salvarPersonalizacao(body = {}) {
       .single(),
   );
 
-  if (error) throw new Error(`Erro ao salvar personalização: ${error.message}`);
+  if (error) {
+    if (Object.keys(login).length && /login/i.test(error.message ?? '')) {
+      grupoLogin.existe = false;
+      throw new HttpError('O banco ainda não tem as colunas dos textos do login. Rode o SQL do setup e tente de novo.', 409);
+    }
+    throw new Error(`Erro ao salvar personalização: ${error.message}`);
+  }
 
   invalidarPersonalizacao();
   return rowToPersonalizacao(data);
@@ -258,7 +346,7 @@ export async function salvarCancelamento(body = {}) {
     throw new Error(`Erro ao salvar link de cancelamento: ${error.message}`);
   }
 
-  temColunasCancelamento = true;
+  COLUNAS_OPCIONAIS.find((g) => g.nome === 'cancelamento').existe = true;
   invalidarPersonalizacao();
   return normalizarCancelamento(data);
 }

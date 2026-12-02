@@ -655,3 +655,44 @@ test('webhooks da Meta/Evolution ficam fora do limite global', () => {
   assert.equal(essencial({ path: '/login' }), false);
   assert.equal(essencial({ path: '/uploadmedia' }), false);
 });
+
+test('login: título e subtítulo vêm da personalização, com padrão e texto seguro', async () => {
+  const { normalizarLogin, patchLogin, sanitizarTexto, PERSONALIZACAO_PADRAO } = await import(
+    '../src/inbound/paginas/personalizacao.js'
+  );
+  const inboundConfig = { backUrl: 'https://painel.cliente.com', evolutionBaseUrl: '' };
+  const base = { nome: 'X', cor: '00AA00', telefoneSuporte: '1', logoUrl: null, faviconUrl: null, versao: 0 };
+  const html = await readFile(new URL('login.html', PAGES_DIR), 'utf8');
+
+  // Sem nada salvo (ou instalação sem as colunas): textos de sempre.
+  const padrao = applyReplacements(html, buildReplacements({ inboundConfig, personalizacao: base }));
+  assert.match(padrao, />Bem-vindo de volta! 👋<\/h1>/);
+  assert.match(padrao, /Automatize o seu WhatsApp e <span class="text-brand-500">escale as suas vendas\.<\/span>/);
+
+  const login = normalizarLogin({
+    loginTitulo: 'Olá, cliente "VIP" <script>',
+    loginSubtitulo: 'Entre\ncom seu e-mail',
+    loginPainelTitulo: null,
+    loginPainelDestaque: '',
+    loginPainelTexto: 'R$ 10 {por} mês `x` \\',
+  });
+  assert.deepEqual(login, {
+    titulo: 'Olá, cliente ”VIP” script',
+    subtitulo: 'Entre com seu e-mail',
+    painelTitulo: PERSONALIZACAO_PADRAO.login.painelTitulo,
+    painelDestaque: '',
+    painelTexto: 'R$ 10 por mês x',
+  });
+  const out = applyReplacements(html, buildReplacements({ inboundConfig, personalizacao: { ...base, login } }));
+  assert.match(out, />Olá, cliente ”VIP” script<\/h1>/);
+  assert.match(out, />Entre com seu e-mail<\/p>/);
+  assert.doesNotMatch(out, /__HUB_[A-Z_]+__/);
+
+  // Admin: campo apagado volta ao padrão (null); destaque apagado fica sem destaque ('').
+  assert.deepEqual(patchLogin({ loginTituloNova: '  ', loginPainelDestaqueNova: '', nomeNova: 'Y' }), {
+    loginTitulo: null,
+    loginPainelDestaque: '',
+  });
+  assert.deepEqual(patchLogin({ corNova: '00AA00' }), {});
+  assert.equal(sanitizarTexto('a'.repeat(500), 120).length, 120);
+});
