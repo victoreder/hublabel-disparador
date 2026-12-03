@@ -417,6 +417,7 @@ test('níveis de acesso', async () => {
 
   assert.equal(ROTAS_PROTEGIDAS['/criar-usuario'], NIVEL.SUPER_ADMIN);
   assert.equal(ROTAS_PROTEGIDAS['/excluir-conta'], NIVEL.SUPER_ADMIN);
+  assert.equal(ROTAS_PROTEGIDAS['/excluir-conta-conexoes'], NIVEL.SUPER_ADMIN);
   assert.equal(ROTAS_PROTEGIDAS['/adicionar-usuario'], NIVEL.ADMIN_CONTA);
   assert.equal(ROTAS_PROTEGIDAS['/usuario-gratis'], undefined);
 });

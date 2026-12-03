@@ -15131,6 +15131,27 @@
                     .eq('contaId', contaId);
                 if (errUsers) throw errUsers;
 
+                // Apaga na Evolution/UazAPI as instâncias das conexões antes de o banco perder os dados delas.
+                try {
+                    const respConexoes = await fetch(EXCLUIR_CONEXOES_CONTA_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ contaId })
+                    });
+                    const resultadoConexoes = await respConexoes.json().catch(() => ({}));
+                    if (!respConexoes.ok) {
+                        console.warn('Instâncias das conexões não foram excluídas:', respConexoes.status, resultadoConexoes);
+                        showWarning('Não foi possível excluir as instâncias das conexões no servidor do WhatsApp. Verifique-as manualmente.');
+                    } else if (resultadoConexoes.falhas && resultadoConexoes.falhas.length) {
+                        console.warn('Instâncias não excluídas:', resultadoConexoes.falhas);
+                        const nomes = resultadoConexoes.falhas.map((f) => f.instanceName || f.id).join(', ');
+                        showWarning('Não foi possível excluir no servidor do WhatsApp: ' + nomes + '. Verifique-as manualmente.');
+                    }
+                } catch (errConexoes) {
+                    console.warn('Erro ao excluir instâncias das conexões, seguindo com o banco:', errConexoes);
+                    showWarning('Não foi possível excluir as instâncias das conexões no servidor do WhatsApp. Verifique-as manualmente.');
+                }
+
                 const authIds = [...new Set((usuarios || []).map((u) => u.auth_user_id).filter(Boolean))];
                 for (const uid of authIds) {
                     const usuario = (usuarios || []).find((u) => u.auth_user_id === uid) || {};
@@ -16201,6 +16222,7 @@
         // Função para criar usuário via API (POST para webhook) – como antes
         const CRIAR_USUARIO_URL = '__HUB_BACK_URL__/criar-usuario';
         const EXCLUIR_AUTH_USER_URL = '__HUB_BACK_URL__/excluir-conta';
+        const EXCLUIR_CONEXOES_CONTA_URL = '__HUB_BACK_URL__/excluir-conta-conexoes';
 
         function extrairMensagemErroCriarUsuario(result, status) {
             let raw = '';

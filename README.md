@@ -218,6 +218,7 @@ O HTML em `public/pages` fica como está; a otimização acontece ao servir (`sr
 | `/criar-usuario` | Admin cria cliente (plano e vencimento informados) |
 | `/adicionar-usuario` | Adiciona membro na conta |
 | `/excluir-conta` | Remove o usuário do Supabase Auth |
+| `/excluir-conta-conexoes` | Antes de excluir uma conta: desconecta e apaga na Evolution/UazAPI as instâncias das conexões dela |
 | `/testar-openai`, `/criar-instrucao`, `/gerarmensagem-ia` | IA (chave em `SAAS_Config_IA`) |
 | `/sincronizar-supabase`, `/email-supabase` | SMTP / e-mail de reset no Auth do Supabase (via PAT) |
 | `/enviar-teste-email` | Teste de SMTP |
@@ -258,7 +259,7 @@ As telas recebem um script (injetado pelo servidor) que manda o token da sessão
 
 | Nível | Rotas |
 |---|---|
-| Super admin (`super_admin = true`) | `/criar-usuario`, `/excluir-conta`, `/personalizar-saas`, `/criar-pv`, `/personalizar-pv`, `/personalizar-pagina`, `/sincronizar-supabase`, `/email-supabase`, `/alterar-credencial-smtp` |
+| Super admin (`super_admin = true`) | `/criar-usuario`, `/excluir-conta`, `/excluir-conta-conexoes`, `/personalizar-saas`, `/criar-pv`, `/personalizar-pv`, `/personalizar-pagina`, `/sincronizar-supabase`, `/email-supabase`, `/alterar-credencial-smtp` |
 | Admin da conta (`funcao = 'admin'`) | `/adicionar-usuario` — o membro entra sempre na conta de quem está logado; `/pixel-meta/salvar` |
 | Usuário logado, conta ativa | `/uploadmedia`, `/gerarmensagem-ia`, `/criar-instrucao`, `/testar-openai`, `/enviar-teste-email`, `/enviar-template` (só conexão/contato da própria conta), `/inserir-conhecimento`, `/pixel-meta/status`, `/pixel-meta/enviar-evento` (só conversa da própria conta) |
 | Público | telas, `/pv`, `/buscar-pv`, `/usuario-gratis` (limite por IP; `CADASTRO_GRATIS_ATIVO=false` desliga), `/token` e `/integracao` (id secreto na URL + limite por IP) |
