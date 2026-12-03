@@ -14,6 +14,7 @@ exporNoWindow({
     get isNumberLikeValue() { return isNumberLikeValue; }, set isNumberLikeValue(v) { isNumberLikeValue = v; },
     get isDateLikeValue() { return isDateLikeValue; }, set isDateLikeValue(v) { isDateLikeValue = v; },
     get isSampleCompatibleWithFieldType() { return isSampleCompatibleWithFieldType; }, set isSampleCompatibleWithFieldType(v) { isSampleCompatibleWithFieldType = v; },
+    get normalizeCsvCustomFieldValue() { return normalizeCsvCustomFieldValue; }, set normalizeCsvCustomFieldValue(v) { normalizeCsvCustomFieldValue = v; },
     get updateCsvImportStats() { return updateCsvImportStats; }, set updateCsvImportStats(v) { updateCsvImportStats = v; },
     get getCookie() { return getCookie; }, set getCookie(v) { getCookie = v; },
     get setCookie() { return setCookie; }, set setCookie(v) { setCookie = v; },
@@ -532,10 +533,38 @@ function isSampleCompatibleWithFieldType(sampleValue, fieldType) {
     const type = String(fieldType || 'texto').toLowerCase();
     if (!String(sampleValue || '').trim()) return true;
     if (type === 'texto') return true;
-    if (type === 'número') return isNumberLikeValue(sampleValue);
+    if (type === 'número' || type === 'numero') return isNumberLikeValue(sampleValue);
     if (type === 'data') return isDateLikeValue(sampleValue);
     if (type === 'boolean') return isBooleanLikeValue(sampleValue);
     return true;
+}
+
+// Converte o valor da planilha para o formato que a tela do contato grava em
+// SAAS_Valores_Campos_Personalizados (boolean: true/false; número: 1234.56; data: AAAA-MM-DD).
+// Retorna null quando o valor não serve para o tipo do campo.
+function normalizeCsvCustomFieldValue(value, fieldType) {
+    const v = String(value == null ? '' : value).trim();
+    if (!v) return null;
+    const type = String(fieldType || 'texto').toLowerCase();
+    if (type === 'boolean') {
+        const b = v.toLowerCase();
+        if (['true', '1', 'sim', 'yes', 'y', 's'].includes(b)) return 'true';
+        if (['false', '0', 'não', 'nao', 'no', 'n'].includes(b)) return 'false';
+        return null;
+    }
+    if (type === 'número' || type === 'numero') {
+        let n = v.replace(/\s+/g, '');
+        if (n.includes(',')) n = n.replace(/\./g, '').replace(',', '.');
+        else if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(n)) n = n.replace(/\./g, '');
+        if (!/^[-+]?\d+(\.\d+)?$/.test(n) || !Number.isFinite(Number(n))) return null;
+        return String(Number(n));
+    }
+    if (type === 'data') {
+        if (!isDateLikeValue(v)) return null;
+        const br = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        return br ? (br[3] + '-' + br[2] + '-' + br[1]) : v;
+    }
+    return v;
 }
 
 function updateCsvImportStats() {
@@ -4954,7 +4983,13 @@ function onCsvMappingChange(select) {
 
     if (type.startsWith('custom:')) {
         const key = type.slice('custom:'.length).trim();
-        csvImportMapping[idx] = { type: 'custom', key };
+        const field = csvImportCustomFields.find(f => f.nome === key) || null;
+        csvImportMapping[idx] = {
+            type: 'custom',
+            key,
+            campoId: field ? Number(field.id) : null,
+            campoTipo: field ? field.tipo : 'texto'
+        };
     } else if (type) {
         csvImportMapping[idx] = { type, key: type };
     } else {
@@ -5233,12 +5268,15 @@ async function importCsvContactsWithEtiquetas() {
         const importedVariantSet = new Set();
         const preparedRows = [];
         const contactIdsToTag = new Set();
+        // telefone -> [{ idCampo, valor }] para gravar em SAAS_Valores_Campos_Personalizados,
+        // que é de onde a tela do contato e os disparos leem os campos personalizados.
+        const customValuesByPhone = new Map();
         let ignoredInvalid = 0;
         let ignoredDuplicate = 0;
         let updatedExisting = 0;
 
         csvImportRawRows.forEach(row => {
-            const payload = { nome: null, telefone: null, email: null, variaveis: {} };
+            const payload = { nome: null, telefone: null, email: null, variaveis: {}, campos: [] };
             Object.keys(csvImportMapping).forEach(colIdx => {
                 const mapping = csvImportMapping[colIdx];
                 const val = String(row[Number(colIdx)] || '').trim();
@@ -5246,7 +5284,15 @@ async function importCsvContactsWithEtiquetas() {
                 if (mapping.type === 'nome') payload.nome = val;
                 else if (mapping.type === 'email') payload.email = val;
                 else if (mapping.type === 'telefone') payload.telefone = val;
-                else if (mapping.type === 'custom') payload.variaveis[mapping.key] = val;
+                else if (mapping.type === 'custom') {
+                    payload.variaveis[mapping.key] = val;
+                    const idCampo = Number(mapping.campoId);
+                    const valor = normalizeCsvCustomFieldValue(val, mapping.campoTipo);
+                    if (Number.isFinite(idCampo) && idCampo > 0 && valor != null) {
+                        payload.campos = payload.campos.filter(c => c.idCampo !== idCampo);
+                        payload.campos.push({ idCampo, valor });
+                    }
+                }
             });
 
             const phone = normalizeBrTelefoneParaSalvar(normalizeTelefoneForCompare(payload.telefone));
@@ -5261,6 +5307,7 @@ async function importCsvContactsWithEtiquetas() {
                 return;
             }
             variants.forEach(v => importedVariantSet.add(v));
+            if (payload.campos.length) customValuesByPhone.set(phone, payload.campos);
             preparedRows.push({
                 nome: payload.nome || null,
                 telefone: phone,
@@ -5274,6 +5321,7 @@ async function importCsvContactsWithEtiquetas() {
 
         const rowsToInsert = [];
         const rowsToUpdate = [];
+        const customValueRows = [];
         if (preparedRows.length) {
             const candidateVariants = new Set();
             preparedRows.forEach(function (r) {
@@ -5326,10 +5374,13 @@ async function importCsvContactsWithEtiquetas() {
                     updatedExisting += 1;
                 }
                 contactIdsToTag.add(existing.id);
+                (customValuesByPhone.get(r.telefone) || []).forEach(c => {
+                    customValueRows.push({ idCampo: c.idCampo, idContato: existing.id, contaId, valor: c.valor });
+                });
             });
         }
 
-        const hasEtiquetaWork = etiquetaIds.length > 0 && contactIdsToTag.size > 0;
+        const hasEtiquetaWork = (etiquetaIds.length > 0 && contactIdsToTag.size > 0) || customValueRows.length > 0;
         if (!rowsToInsert.length && !rowsToUpdate.length && !hasEtiquetaWork) {
             closeCsvImportProgressModal();
             const onlyExisting = preparedRows.length > 0 && ignoredInvalid === 0 && ignoredDuplicate === 0;
@@ -5355,7 +5406,7 @@ async function importCsvContactsWithEtiquetas() {
 
         const insertedContacts = [];
         let ignoredTimeout = 0;
-        const shouldReturnInsertedIds = etiquetaIds.length > 0;
+        const shouldReturnInsertedIds = etiquetaIds.length > 0 || customValuesByPhone.size > 0;
         const isRetryableImportError = (err) => {
             const msg = String(err?.message || err?.details || err || '').toLowerCase();
             const code = String(err?.code || '').toLowerCase();
@@ -5373,7 +5424,7 @@ async function importCsvContactsWithEtiquetas() {
         };
         const insertContactsBatch = async (batch) => {
             let q = window.supabase.from('SAAS_Contatos').insert(batch);
-            if (shouldReturnInsertedIds) q = q.select('id');
+            if (shouldReturnInsertedIds) q = q.select('id, telefone');
             return q;
         };
         const totalToImport = rowsToInsert.length + rowsToUpdate.length;
@@ -5464,6 +5515,40 @@ async function importCsvContactsWithEtiquetas() {
             }
             if (!ok) ignoredTimeout += 1;
         }
+        // Grava os valores dos campos personalizados (contatos novos e existentes).
+        let customValuesFailed = 0;
+        if (customValuesByPhone.size) {
+            (insertedContacts || []).forEach(c => {
+                const campos = customValuesByPhone.get(c.telefone);
+                if (!campos || c.id == null) return;
+                campos.forEach(cv => customValueRows.push({ idCampo: cv.idCampo, idContato: c.id, contaId, valor: cv.valor }));
+            });
+            const uniqueValueRows = Array.from(
+                new Map(customValueRows.map(v => [v.idCampo + ':' + v.idContato, v])).values()
+            );
+            const VALUES_CHUNK = 200;
+            for (let i = 0; i < uniqueValueRows.length; i += VALUES_CHUNK) {
+                throwIfCsvImportCancelled();
+                const batch = uniqueValueRows.slice(i, i + VALUES_CHUNK);
+                let lastErr = null;
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                    const { error } = await window.supabase
+                        .from('SAAS_Valores_Campos_Personalizados')
+                        .upsert(batch, { onConflict: 'idCampo,idContato' });
+                    if (!error) { lastErr = null; break; }
+                    lastErr = error;
+                    if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 300));
+                }
+                if (lastErr) {
+                    console.warn('Importação CSV: falha ao gravar campos personalizados', lastErr);
+                    customValuesFailed += batch.length;
+                }
+            }
+        }
+        if (customValuesFailed) {
+            showToast('Contatos importados, mas ' + customValuesFailed + ' valor(es) de campos personalizados não foram salvos.', 'error');
+        }
+
         if (totalToImport > 0) {
             updateCsvImportProgress(importedCount, totalToImport, 'Importacao concluida.');
         } else {
