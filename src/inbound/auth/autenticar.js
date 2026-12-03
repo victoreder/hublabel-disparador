@@ -30,6 +30,7 @@ export const NIVEL = Object.freeze({
 export const ROTAS_PROTEGIDAS = Object.freeze({
   '/criar-usuario': NIVEL.SUPER_ADMIN,
   '/excluir-conta': NIVEL.SUPER_ADMIN,
+  '/excluir-conta-conexoes': NIVEL.SUPER_ADMIN,
   '/personalizar-saas': NIVEL.SUPER_ADMIN,
   '/configurar-cancelamento': NIVEL.SUPER_ADMIN,
   '/criar-pv': NIVEL.SUPER_ADMIN,

@@ -5,6 +5,7 @@ import { isValidEmailAddress, sendDispatchEmail } from '../../email/smtp.js';
 import { logger } from '../../logger.js';
 import { fetchConfigEmails } from '../../supabase.js';
 import { enviarTemplate, verificarDonoTemplate } from '../acoes/enviarTemplate.js';
+import { excluirConexoesConta } from '../acoes/excluirConexoesConta.js';
 import { criarInstrucao, gerarMensagensIa, testarOpenAi } from '../acoes/ia.js';
 import { salvarChaveConta, statusChaveConta } from '../ia/chaveConta.js';
 import { enviarEventoConversa, salvarPixelConta, statusPixelConta } from '../pixel/metaPixel.js';
@@ -199,6 +200,13 @@ export function registerAcoesRoutes(app, { inboundConfig }) {
       return { ok: true };
     },
     opcoes('/excluir-conta'),
+  );
+  // Antes da exclusão em cascata: apaga na Evolution/UazAPI as instâncias das conexões da conta.
+  postJson(
+    app,
+    '/excluir-conta-conexoes',
+    (req) => excluirConexoesConta(req.body?.contaId),
+    opcoes('/excluir-conta-conexoes'),
   );
 
   // Admin da conta: o membro sempre entra na conta de quem está logado
