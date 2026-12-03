@@ -473,6 +473,41 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                     <p class="personalizacao-help">Este número será exibido no botão de ajuda do painel dos seus clientes.</p>
                                 </div>
                             </section>
+
+                            <section class="personalizacao-card">
+                                <h3 class="personalizacao-card-kicker is-indigo">
+                                    <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>
+                                    Página de Login
+                                </h3>
+
+                                <div class="personalizacao-field">
+                                    <label class="personalizacao-label" for="personalizacao-login-titulo">Título</label>
+                                    <input id="personalizacao-login-titulo" type="text" :value.attr="'__HUB_LOGIN_TITULO__'" class="form-input" maxlength="120">
+                                </div>
+
+                                <div class="personalizacao-field">
+                                    <label class="personalizacao-label" for="personalizacao-login-subtitulo">Subtítulo</label>
+                                    <input id="personalizacao-login-subtitulo" type="text" :value.attr="'__HUB_LOGIN_SUBTITULO__'" class="form-input" maxlength="300">
+                                    <p class="personalizacao-help">Aparecem acima do formulário de e-mail e senha.</p>
+                                </div>
+
+                                <div class="personalizacao-field">
+                                    <label class="personalizacao-label" for="personalizacao-login-painel-titulo">Título do painel lateral</label>
+                                    <input id="personalizacao-login-painel-titulo" type="text" :value.attr="'__HUB_LOGIN_PAINEL_TITULO__'" class="form-input" maxlength="120">
+                                </div>
+
+                                <div class="personalizacao-field">
+                                    <label class="personalizacao-label" for="personalizacao-login-painel-destaque">Final do título em destaque</label>
+                                    <input id="personalizacao-login-painel-destaque" type="text" :value.attr="'__HUB_LOGIN_PAINEL_DESTAQUE__'" class="form-input" maxlength="120">
+                                    <p class="personalizacao-help">Aparece logo depois do título, na cor principal. Pode deixar vazio.</p>
+                                </div>
+
+                                <div class="personalizacao-field">
+                                    <label class="personalizacao-label" for="personalizacao-login-painel-texto">Texto do painel lateral</label>
+                                    <input id="personalizacao-login-painel-texto" type="text" :value.attr="'__HUB_LOGIN_PAINEL_TEXTO__'" class="form-input" maxlength="400">
+                                    <p class="personalizacao-help">O painel lateral aparece em telas grandes. Campo vazio volta ao texto padrão.</p>
+                                </div>
+                            </section>
                         </div>
 
                         <section class="personalizacao-card">

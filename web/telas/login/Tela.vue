@@ -13,8 +13,8 @@
                     </div>
                 </div>
 
-                <h1 class="text-3xl font-extrabold text-slate-900 mb-2 tracking-tight text-center">Bem-vindo de volta! 👋</h1>
-                <p class="text-slate-500 font-medium mb-8 text-center">Digite suas credenciais para acessar sua conta.</p>
+                <h1 class="text-3xl font-extrabold text-slate-900 mb-2 tracking-tight text-center">__HUB_LOGIN_TITULO__</h1>
+                <p class="text-slate-500 font-medium mb-8 text-center">__HUB_LOGIN_SUBTITULO__</p>
 
                 <form id="loginForm" class="space-y-5 w-full">
                     <div class="success-message rounded-xl border border-success-200 bg-success-50 text-success-800 text-sm font-semibold text-center py-3 px-4" id="successMessage"></div>
@@ -99,10 +99,10 @@
                 </div>
 
                 <h2 class="text-4xl font-black text-white leading-tight mb-6">
-                    Automatize o seu WhatsApp e <span class="text-brand-500">escale as suas vendas.</span>
+                    __HUB_LOGIN_PAINEL_TITULO__ <span class="text-brand-500">__HUB_LOGIN_PAINEL_DESTAQUE__</span>
                 </h2>
                 <p class="text-lg text-slate-300 font-medium leading-relaxed">
-                    Transforme mensagens em receitas com a plataforma completa de CRM, Disparos e Agentes IA. Tudo o que precisa para vender mais e melhor.
+                    __HUB_LOGIN_PAINEL_TEXTO__
                 </p>
             </div>
         </div>

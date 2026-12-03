@@ -2720,6 +2720,12 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             const telefoneSuporte = (document.getElementById('personalizacao-whatsapp')?.value || '').replace(/\D/g, '').trim();
             const logo = getPersonalizacaoLogoUrl();
             const favicone = getPersonalizacaoFaviconUrl();
+            const textoLogin = (id) => (document.getElementById(id)?.value || '').replace(/\s+/g, ' ').trim();
+            const loginTitulo = textoLogin('personalizacao-login-titulo');
+            const loginSubtitulo = textoLogin('personalizacao-login-subtitulo');
+            const loginPainelTitulo = textoLogin('personalizacao-login-painel-titulo');
+            const loginPainelDestaque = textoLogin('personalizacao-login-painel-destaque');
+            const loginPainelTexto = textoLogin('personalizacao-login-painel-texto');
 
             const videos = root ? Array.from(root.querySelectorAll('.personalizacao-video-item')).map((item) => {
                 const input = item.querySelector('input[type="url"]');
@@ -2733,7 +2739,11 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 };
             }) : [];
 
-            return { cor, logo, favicone, nome, telefoneSuporte, videos };
+            return {
+                cor, logo, favicone, nome, telefoneSuporte,
+                loginTitulo, loginSubtitulo, loginPainelTitulo, loginPainelDestaque, loginPainelTexto,
+                videos
+            };
         }
 
         function setPersonalizacaoMediaUrl(tipo, url) {
@@ -2844,10 +2854,18 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     nomeNova: nova.nome,
                     telefoneSuporteAtual: atual.telefoneSuporte,
                     telefoneSuporteNova: nova.telefoneSuporte,
+                    loginTituloNova: nova.loginTitulo,
+                    loginSubtituloNova: nova.loginSubtitulo,
+                    loginPainelTituloNova: nova.loginPainelTitulo,
+                    loginPainelDestaqueNova: nova.loginPainelDestaque,
+                    loginPainelTextoNova: nova.loginPainelTexto,
                     videos
                 };
 
-                const outrosCamposAlterados = personalizacaoMidiaAlterada || ['cor', 'logo', 'favicone', 'nome', 'telefoneSuporte']
+                const outrosCamposAlterados = personalizacaoMidiaAlterada || [
+                    'cor', 'logo', 'favicone', 'nome', 'telefoneSuporte',
+                    'loginTitulo', 'loginSubtitulo', 'loginPainelTitulo', 'loginPainelDestaque', 'loginPainelTexto'
+                ]
                     .some((campo) => (atual[campo] || '') !== (nova[campo] || ''));
                 if (outrosCamposAlterados) {
                     const res = await fetch(WEBHOOK_PERSONALIZAR_SAAS_URL, {
@@ -2858,6 +2876,25 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                     if (!res.ok) {
                         const err = await res.text();
                         throw new Error(err || `Erro ${res.status}`);
+                    }
+                    // Campo de texto do login apagado volta ao padrão: mostra o texto que ficou valendo.
+                    const salvo = await res.json().catch(() => null);
+                    const login = salvo?.personalizacao?.login;
+                    if (login) {
+                        const campos = {
+                            'personalizacao-login-titulo': ['titulo', 'loginTitulo'],
+                            'personalizacao-login-subtitulo': ['subtitulo', 'loginSubtitulo'],
+                            'personalizacao-login-painel-titulo': ['painelTitulo', 'loginPainelTitulo'],
+                            'personalizacao-login-painel-destaque': ['painelDestaque', 'loginPainelDestaque'],
+                            'personalizacao-login-painel-texto': ['painelTexto', 'loginPainelTexto']
+                        };
+                        Object.entries(campos).forEach(([id, [campo, chave]]) => {
+                            const input = document.getElementById(id);
+                            if (input && typeof login[campo] === 'string') {
+                                input.value = login[campo];
+                                nova[chave] = login[campo];
+                            }
+                        });
                     }
                 }
 
