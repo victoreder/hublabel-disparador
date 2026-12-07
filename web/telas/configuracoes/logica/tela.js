@@ -63,6 +63,26 @@ exporNoWindow({
     get excluirEtiquetaConfigDaAcao() { return excluirEtiquetaConfigDaAcao; }, set excluirEtiquetaConfigDaAcao(v) { excluirEtiquetaConfigDaAcao = v; },
     get excluirEtiquetaConfig() { return excluirEtiquetaConfig; }, set excluirEtiquetaConfig(v) { excluirEtiquetaConfig = v; },
     get salvarEtiquetaConfig() { return salvarEtiquetaConfig; }, set salvarEtiquetaConfig(v) { salvarEtiquetaConfig = v; },
+    get escAttrTemplateDisparo() { return escAttrTemplateDisparo; }, set escAttrTemplateDisparo(v) { escAttrTemplateDisparo = v; },
+    get normalizarMensagensTemplateDisparo() { return normalizarMensagensTemplateDisparo; }, set normalizarMensagensTemplateDisparo(v) { normalizarMensagensTemplateDisparo = v; },
+    get resumoTemplateDisparo() { return resumoTemplateDisparo; }, set resumoTemplateDisparo(v) { resumoTemplateDisparo = v; },
+    get carregarTemplatesDisparoConfig() { return carregarTemplatesDisparoConfig; }, set carregarTemplatesDisparoConfig(v) { carregarTemplatesDisparoConfig = v; },
+    get renderTemplatesDisparoLista() { return renderTemplatesDisparoLista; }, set renderTemplatesDisparoLista(v) { renderTemplatesDisparoLista = v; },
+    get usarTemplateDisparo() { return usarTemplateDisparo; }, set usarTemplateDisparo(v) { usarTemplateDisparo = v; },
+    get carregarCamposPersTemplateDisparo() { return carregarCamposPersTemplateDisparo; }, set carregarCamposPersTemplateDisparo(v) { carregarCamposPersTemplateDisparo = v; },
+    get abrirModalTemplateDisparo() { return abrirModalTemplateDisparo; }, set abrirModalTemplateDisparo(v) { abrirModalTemplateDisparo = v; },
+    get fecharModalTemplateDisparo() { return fecharModalTemplateDisparo; }, set fecharModalTemplateDisparo(v) { fecharModalTemplateDisparo = v; },
+    get renderVariacoesTemplateDisparo() { return renderVariacoesTemplateDisparo; }, set renderVariacoesTemplateDisparo(v) { renderVariacoesTemplateDisparo = v; },
+    get textareaVariacaoTemplateDisparo() { return textareaVariacaoTemplateDisparo; }, set textareaVariacaoTemplateDisparo(v) { textareaVariacaoTemplateDisparo = v; },
+    get atualizarTextoTemplateDisparo() { return atualizarTextoTemplateDisparo; }, set atualizarTextoTemplateDisparo(v) { atualizarTextoTemplateDisparo = v; },
+    get inserirVariavelTemplateDisparo() { return inserirVariavelTemplateDisparo; }, set inserirVariavelTemplateDisparo(v) { inserirVariavelTemplateDisparo = v; },
+    get formatarTextoTemplateDisparo() { return formatarTextoTemplateDisparo; }, set formatarTextoTemplateDisparo(v) { formatarTextoTemplateDisparo = v; },
+    get adicionarVariacaoTemplateDisparo() { return adicionarVariacaoTemplateDisparo; }, set adicionarVariacaoTemplateDisparo(v) { adicionarVariacaoTemplateDisparo = v; },
+    get removerVariacaoTemplateDisparo() { return removerVariacaoTemplateDisparo; }, set removerVariacaoTemplateDisparo(v) { removerVariacaoTemplateDisparo = v; },
+    get removerMidiaTemplateDisparo() { return removerMidiaTemplateDisparo; }, set removerMidiaTemplateDisparo(v) { removerMidiaTemplateDisparo = v; },
+    get enviarMidiaTemplateDisparo() { return enviarMidiaTemplateDisparo; }, set enviarMidiaTemplateDisparo(v) { enviarMidiaTemplateDisparo = v; },
+    get salvarTemplateDisparo() { return salvarTemplateDisparo; }, set salvarTemplateDisparo(v) { salvarTemplateDisparo = v; },
+    get excluirTemplateDisparo() { return excluirTemplateDisparo; }, set excluirTemplateDisparo(v) { excluirTemplateDisparo = v; },
     get initEtiquetaConfigColorInputs() { return initEtiquetaConfigColorInputs; }, set initEtiquetaConfigColorInputs(v) { initEtiquetaConfigColorInputs = v; },
     get corSeguraSetorConfig() { return corSeguraSetorConfig; }, set corSeguraSetorConfig(v) { corSeguraSetorConfig = v; },
     get normalizarBuscaSetorConfig() { return normalizarBuscaSetorConfig; }, set normalizarBuscaSetorConfig(v) { normalizarBuscaSetorConfig = v; },
@@ -675,7 +695,7 @@ async function aplicarVisibilidadeOpcoesAvancadas(contaId) {
 
 const CONFIG_TABS_VALIDAS = new Set([
     'perfil', 'plano', 'usuarios', 'chat', 'campos-personalizados',
-    'etiquetas', 'templates-api-oficial', 'integracoes', 'avancadas', 'ia', 'pixel'
+    'etiquetas', 'templates-api-oficial', 'templates-disparo', 'integracoes', 'avancadas', 'ia', 'pixel'
 ]);
 function aplicarAbaDaUrl() {
     const params = new URLSearchParams(window.location.search);
@@ -745,6 +765,16 @@ function switchConfigTab(tabId) {
                 if (cid) await carregarTemplatesConfig(cid);
             } catch (e) {
                 if (e && e.message !== 'STATUS_BLOQUEADO') console.warn('Templates API Oficial:', e);
+            }
+        })();
+    }
+    if (tabId === 'templates-disparo') {
+        (async () => {
+            try {
+                const cid = await obterUserIdComStatus();
+                if (cid) await carregarTemplatesDisparoConfig(cid);
+            } catch (e) {
+                if (e && e.message !== 'STATUS_BLOQUEADO') console.warn('Templates de disparo:', e);
             }
         })();
     }
@@ -1319,6 +1349,416 @@ async function salvarEtiquetaConfig() {
         showError(wasEdit ? 'Nao foi possível atualizar a etiqueta.' : 'Nao foi possível criar a etiqueta.');
     } finally {
         if (btn) btn.disabled = false;
+    }
+}
+
+// ===== Templates de disparo (API não oficial) =====
+// Tabela SAAS_Templates_Disparo (SQL do setup): todos da conta leem; só admin cria/edita/exclui (RLS).
+// mensagens: [{ text, media: { type, filename, link } }], o mesmo formato do create_disparo.
+const TEMPLATE_DISPARO_MAX_VARIACOES = 10;
+const TEMPLATE_DISPARO_MAX_MIDIA = 16 * 1024 * 1024;
+const TEMPLATE_DISPARO_TIPOS_MIDIA = {
+    image: { rotulo: 'Imagem', icone: 'fa-regular fa-image', accept: '.png,.jpg,.jpeg,image/png,image/jpeg' },
+    video: { rotulo: 'Vídeo', icone: 'fa-solid fa-video', accept: 'video/*' },
+    audio: { rotulo: 'Áudio', icone: 'fa-solid fa-music', accept: 'audio/*' },
+    document: { rotulo: 'Documento', icone: 'fa-regular fa-file-lines', accept: '.pdf,.doc,.docx,.txt,.xls,.xlsx,.csv,.zip' }
+};
+const TEMPLATE_DISPARO_VARIAVEIS = [
+    ['nome', 'Nome'], ['saudacao', 'Saudação'], ['hora', 'Hora'], ['data', 'Data'], ['diadasemana', 'Dia da semana'], ['mes', 'Mês']
+];
+let _templatesDisparoCache = [];
+let _templatesDisparoCamposPers = [];
+let _templateDisparoEditor = null; // { id, somenteLeitura, mensagens: [{ text, media, enviando }] }
+
+function escAttrTemplateDisparo(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function normalizarMensagensTemplateDisparo(lista) {
+    return (Array.isArray(lista) ? lista : []).map(function (m) {
+        const text = m && typeof m.text === 'string' ? m.text : '';
+        const md = m && m.media && typeof m.media === 'object' ? m.media : null;
+        const media = md && md.link && TEMPLATE_DISPARO_TIPOS_MIDIA[md.type]
+            ? { type: md.type, filename: String(md.filename || 'arquivo'), link: String(md.link) }
+            : null;
+        return { text, media };
+    });
+}
+
+function resumoTemplateDisparo(row) {
+    const msgs = normalizarMensagensTemplateDisparo(row && row.mensagens);
+    const primeiro = msgs.find(function (m) { return m.text.trim(); });
+    const tipos = [];
+    msgs.forEach(function (m) { if (m.media && !tipos.includes(m.media.type)) tipos.push(m.media.type); });
+    return { qtd: msgs.length, texto: primeiro ? primeiro.text.replace(/\s+/g, ' ').trim() : '', tipos };
+}
+
+async function carregarTemplatesDisparoConfig(contaId) {
+    const emptyEl = document.getElementById('templatesDisparoListEmpty');
+    const listEl = document.getElementById('templatesDisparoList');
+    const btnNovo = document.getElementById('btnNovoTemplateDisparo');
+    const avisoMembro = document.getElementById('templatesDisparoAvisoMembro');
+    if (btnNovo) btnNovo.style.display = _usuarioEhAdminConta ? '' : 'none';
+    if (avisoMembro) avisoMembro.style.display = _usuarioEhAdminConta ? 'none' : '';
+    if (!window.supabase || !contaId) {
+        if (emptyEl) { emptyEl.style.display = 'block'; emptyEl.textContent = 'Sessão indisponível.'; }
+        if (listEl) listEl.style.display = 'none';
+        return;
+    }
+    if (emptyEl) { emptyEl.style.display = 'block'; emptyEl.textContent = 'Carregando...'; }
+    if (listEl) listEl.style.display = 'none';
+    try {
+        const { data, error } = await window.supabase
+            .from('SAAS_Templates_Disparo')
+            .select('id, nome, mensagens, updated_at')
+            .eq('contaId', contaId)
+            .order('nome', { ascending: true });
+        if (error) throw error;
+        _templatesDisparoCache = data || [];
+        renderTemplatesDisparoLista();
+    } catch (e) {
+        console.error(e);
+        _templatesDisparoCache = [];
+        if (emptyEl) { emptyEl.style.display = 'block'; emptyEl.textContent = 'Não foi possível carregar os templates de disparo.'; }
+        if (listEl) listEl.style.display = 'none';
+    }
+}
+
+function renderTemplatesDisparoLista() {
+    const emptyEl = document.getElementById('templatesDisparoListEmpty');
+    const listEl = document.getElementById('templatesDisparoList');
+    const searchEl = document.getElementById('templatesDisparoBusca');
+    if (!emptyEl || !listEl) return;
+    const all = _templatesDisparoCache || [];
+    if (all.length === 0) {
+        emptyEl.style.display = 'block';
+        emptyEl.textContent = _usuarioEhAdminConta
+            ? 'Nenhum template de disparo criado. Clique em "Novo template" para criar o primeiro.'
+            : 'Nenhum template de disparo criado ainda.';
+        listEl.style.display = 'none';
+        listEl.innerHTML = '';
+        return;
+    }
+    const term = normalizarBuscaEtiquetaConfig(searchEl ? searchEl.value : '');
+    const rows = term === '' ? all : all.filter(function (r) { return normalizarBuscaEtiquetaConfig(String(r.nome || '')).includes(term); });
+    if (rows.length === 0) {
+        emptyEl.style.display = 'block';
+        emptyEl.textContent = 'Nenhum template encontrado para esta busca.';
+        listEl.style.display = 'none';
+        listEl.innerHTML = '';
+        return;
+    }
+    emptyEl.style.display = 'none';
+    listEl.style.display = 'block';
+    listEl.innerHTML = rows.map(function (r) {
+        const resumo = resumoTemplateDisparo(r);
+        const id = Number(r.id);
+        const badges = ['<span class="tpl-disp-badge brand">' + resumo.qtd + (resumo.qtd === 1 ? ' variação' : ' variações') + '</span>']
+            .concat(resumo.tipos.map(function (t) {
+                const info = TEMPLATE_DISPARO_TIPOS_MIDIA[t];
+                return '<span class="tpl-disp-badge"><i class="' + info.icone + '"></i>' + info.rotulo + '</span>';
+            })).join('');
+        const usar = '<button type="button" class="tpl-disp-acao" title="Usar em um disparo" aria-label="Usar em um disparo" onclick="event.stopPropagation(); usarTemplateDisparo(' + id + ')"><i class="fa-regular fa-paper-plane"></i></button>';
+        const acoes = usar + (_usuarioEhAdminConta
+            ? '<button type="button" class="tpl-disp-acao" title="Editar" aria-label="Editar template" onclick="event.stopPropagation(); abrirModalTemplateDisparo(' + id + ')"><i class="fa-solid fa-pen"></i></button>' +
+              '<button type="button" class="tpl-disp-acao perigo" title="Excluir" aria-label="Excluir template" onclick="event.stopPropagation(); excluirTemplateDisparo(' + id + ')"><i class="fa-regular fa-trash-can"></i></button>'
+            : '<button type="button" class="tpl-disp-acao" title="Visualizar" aria-label="Visualizar template" onclick="event.stopPropagation(); abrirModalTemplateDisparo(' + id + ')"><i class="fa-regular fa-eye"></i></button>');
+        return '<div class="tpl-disp-row" onclick="abrirModalTemplateDisparo(' + id + ')">' +
+            '<div class="tpl-disp-row-info">' +
+                '<div class="tpl-disp-row-nome">' + escapeHtmlConfig(r.nome || 'Sem nome') + '</div>' +
+                '<div class="tpl-disp-row-resumo">' + escapeHtmlConfig(resumo.texto || 'Somente mídia') + '</div>' +
+            '</div>' +
+            '<div class="tpl-disp-badges">' + badges + '</div>' +
+            '<div class="tpl-disp-acoes">' + acoes + '</div>' +
+        '</div>';
+    }).join('');
+}
+
+function usarTemplateDisparo(id) {
+    window.location.href = '__HUB_BACK_URL__/disparos-individuais?templateDisparo=' + encodeURIComponent(id);
+}
+
+async function carregarCamposPersTemplateDisparo() {
+    try {
+        const contaId = await obterUserIdComStatus();
+        if (!contaId || !window.supabase) return;
+        const { data, error } = await window.supabase
+            .from('SAAS_Campos_Personalizados')
+            .select('nome')
+            .eq('contaId', contaId)
+            .order('nome', { ascending: true });
+        if (error) throw error;
+        const porChave = new Map();
+        (data || []).forEach(function (row) {
+            const rotulo = String(row && row.nome || '').trim();
+            const chave = rotulo.toLowerCase().replace(/\s+/g, '_');
+            if (chave && !porChave.has(chave)) porChave.set(chave, rotulo);
+        });
+        _templatesDisparoCamposPers = Array.from(porChave.entries());
+    } catch (e) {
+        _templatesDisparoCamposPers = [];
+    }
+}
+
+function abrirModalTemplateDisparo(id) {
+    let row = null;
+    if (id != null) {
+        row = (_templatesDisparoCache || []).find(function (r) { return String(r.id) === String(id); });
+        if (!row) { showError('Template não encontrado.'); return; }
+    } else if (!_usuarioEhAdminConta) {
+        showError('Apenas administradores podem criar templates de disparo.');
+        return;
+    }
+    const somenteLeitura = !_usuarioEhAdminConta;
+    const mensagens = row ? normalizarMensagensTemplateDisparo(row.mensagens) : [];
+    if (!mensagens.length) mensagens.push({ text: '', media: null });
+    _templateDisparoEditor = { id: row ? row.id : null, somenteLeitura, mensagens };
+    const titulo = document.getElementById('modalTemplateDisparoTitulo');
+    if (titulo) titulo.textContent = somenteLeitura ? 'Template de disparo' : (row ? 'Editar template de disparo' : 'Novo template de disparo');
+    const nome = document.getElementById('modalTemplateDisparoNome');
+    if (nome) { nome.value = row ? (row.nome || '') : ''; nome.readOnly = somenteLeitura; }
+    const btnSalvar = document.getElementById('btnSalvarTemplateDisparo');
+    if (btnSalvar) btnSalvar.style.display = somenteLeitura ? 'none' : '';
+    const btnCancelar = document.getElementById('btnCancelarTemplateDisparo');
+    if (btnCancelar) btnCancelar.textContent = somenteLeitura ? 'Fechar' : 'Cancelar';
+    renderVariacoesTemplateDisparo();
+    document.getElementById('modalTemplateDisparoOverlay')?.classList.add('show');
+    if (!somenteLeitura) {
+        carregarCamposPersTemplateDisparo().then(function () {
+            if (_templateDisparoEditor && !_templateDisparoEditor.somenteLeitura) renderVariacoesTemplateDisparo();
+        });
+    }
+}
+
+function fecharModalTemplateDisparo() {
+    document.getElementById('modalTemplateDisparoOverlay')?.classList.remove('show');
+    _templateDisparoEditor = null;
+}
+
+function renderVariacoesTemplateDisparo() {
+    const wrap = document.getElementById('modalTemplateDisparoVariacoes');
+    const ed = _templateDisparoEditor;
+    if (!wrap || !ed) return;
+    const ro = ed.somenteLeitura;
+    const total = ed.mensagens.length;
+    wrap.innerHTML = ed.mensagens.map(function (m, i) {
+        let ferramentas = '';
+        if (!ro) {
+            const chips = TEMPLATE_DISPARO_VARIAVEIS.map(function (v) {
+                return '<button type="button" class="tpl-disp-chip" onclick="inserirVariavelTemplateDisparo(' + i + ', \'' + v[0] + '\')">&lt;' + v[1] + '&gt;</button>';
+            }).join('');
+            const campos = _templatesDisparoCamposPers.length
+                ? '<select class="tpl-disp-chip-select" aria-label="Inserir campo personalizado" onchange="if(this.value){inserirVariavelTemplateDisparo(' + i + ', this.value); this.value=\'\';}">' +
+                    '<option value="">+ Campo personalizado</option>' +
+                    _templatesDisparoCamposPers.map(function (c) { return '<option value="' + escAttrTemplateDisparo(c[0]) + '">' + escapeHtmlConfig(c[1]) + '</option>'; }).join('') +
+                  '</select>'
+                : '';
+            ferramentas = '<div class="tpl-disp-ferramentas">' +
+                '<button type="button" class="tpl-disp-chip" title="Negrito" onclick="formatarTextoTemplateDisparo(' + i + ', \'*\')"><strong>B</strong></button>' +
+                '<button type="button" class="tpl-disp-chip" title="Itálico" onclick="formatarTextoTemplateDisparo(' + i + ', \'_\')"><em>I</em></button>' +
+                chips + campos + '</div>';
+        }
+        let midia = '';
+        if (m.enviando) {
+            midia = '<div class="tpl-disp-midia-enviando"><span class="config-templates-spinner"></span> Enviando ' + escapeHtmlConfig(m.enviando) + '...</div>';
+        } else if (m.media) {
+            const info = TEMPLATE_DISPARO_TIPOS_MIDIA[m.media.type];
+            midia = '<div class="tpl-disp-midia-atual"><i class="' + info.icone + '"></i>' +
+                '<span class="tpl-disp-badge">' + info.rotulo + '</span>' +
+                (/^https?:\/\//i.test(m.media.link) ? '<a href="' + escAttrTemplateDisparo(m.media.link) + '" target="_blank" rel="noopener">' + escapeHtmlConfig(m.media.filename) + '</a>' : '<a>' + escapeHtmlConfig(m.media.filename) + '</a>') +
+                (ro ? '' : '<button type="button" class="tpl-disp-remover" onclick="removerMidiaTemplateDisparo(' + i + ')">Remover</button>') +
+                '</div>';
+        } else if (!ro) {
+            midia = '<div class="tpl-disp-midias">' + Object.keys(TEMPLATE_DISPARO_TIPOS_MIDIA).map(function (tipo) {
+                const info = TEMPLATE_DISPARO_TIPOS_MIDIA[tipo];
+                return '<label class="tpl-disp-midia-btn"><i class="' + info.icone + '"></i>' + info.rotulo +
+                    '<input type="file" accept="' + info.accept + '" onchange="enviarMidiaTemplateDisparo(' + i + ', \'' + tipo + '\', this)"></label>';
+            }).join('') + '</div>';
+        }
+        return '<div class="tpl-disp-variacao">' +
+            '<div class="tpl-disp-variacao-head">' +
+                '<span class="tpl-disp-variacao-titulo">Variação ' + (i + 1) + '</span>' +
+                (!ro && total > 1 ? '<button type="button" class="tpl-disp-remover" onclick="removerVariacaoTemplateDisparo(' + i + ')">Remover</button>' : '') +
+            '</div>' +
+            ferramentas +
+            (ro && !String(m.text || '').trim() ? '' : '<textarea class="tpl-disp-textarea" data-variacao="' + i + '" placeholder="Digite a mensagem... Ex.: Olá <nome>, tudo bem?" maxlength="4096"' + (ro ? ' readonly' : '') +
+                ' oninput="atualizarTextoTemplateDisparo(' + i + ', this.value)">' + escapeHtmlConfig(m.text) + '</textarea>') +
+            midia +
+        '</div>';
+    }).join('');
+    const btnAdd = document.getElementById('btnAddVariacaoTemplateDisparo');
+    if (btnAdd) {
+        btnAdd.style.display = ro ? 'none' : '';
+        btnAdd.disabled = total >= TEMPLATE_DISPARO_MAX_VARIACOES;
+    }
+    const contagem = document.getElementById('modalTemplateDisparoContagem');
+    if (contagem) contagem.textContent = total + (total === 1 ? ' variação' : ' variações') + (ro ? '' : ' (máx. ' + TEMPLATE_DISPARO_MAX_VARIACOES + ')');
+}
+
+function textareaVariacaoTemplateDisparo(i) {
+    return document.querySelector('#modalTemplateDisparoVariacoes textarea[data-variacao="' + i + '"]');
+}
+
+function atualizarTextoTemplateDisparo(i, valor) {
+    const ed = _templateDisparoEditor;
+    if (ed && ed.mensagens[i]) ed.mensagens[i].text = valor;
+}
+
+function inserirVariavelTemplateDisparo(i, chave) {
+    const ta = textareaVariacaoTemplateDisparo(i);
+    if (!ta || ta.readOnly) return;
+    const trecho = '<' + chave + '>';
+    const ini = ta.selectionStart ?? ta.value.length;
+    const fim = ta.selectionEnd ?? ini;
+    ta.value = ta.value.slice(0, ini) + trecho + ta.value.slice(fim);
+    ta.focus();
+    ta.setSelectionRange(ini + trecho.length, ini + trecho.length);
+    atualizarTextoTemplateDisparo(i, ta.value);
+}
+
+function formatarTextoTemplateDisparo(i, marca) {
+    const ta = textareaVariacaoTemplateDisparo(i);
+    if (!ta || ta.readOnly) return;
+    const ini = ta.selectionStart, fim = ta.selectionEnd;
+    if (ini === fim) { showError('Selecione o texto que deseja formatar.'); return; }
+    ta.value = ta.value.slice(0, ini) + marca + ta.value.slice(ini, fim) + marca + ta.value.slice(fim);
+    ta.focus();
+    ta.setSelectionRange(fim + 2, fim + 2);
+    atualizarTextoTemplateDisparo(i, ta.value);
+}
+
+function adicionarVariacaoTemplateDisparo() {
+    const ed = _templateDisparoEditor;
+    if (!ed || ed.somenteLeitura) return;
+    if (ed.mensagens.length >= TEMPLATE_DISPARO_MAX_VARIACOES) {
+        showError('Limite de ' + TEMPLATE_DISPARO_MAX_VARIACOES + ' variações por template.');
+        return;
+    }
+    ed.mensagens.push({ text: '', media: null });
+    renderVariacoesTemplateDisparo();
+    textareaVariacaoTemplateDisparo(ed.mensagens.length - 1)?.focus();
+}
+
+function removerVariacaoTemplateDisparo(i) {
+    const ed = _templateDisparoEditor;
+    if (!ed || ed.somenteLeitura || ed.mensagens.length <= 1) return;
+    ed.mensagens.splice(i, 1);
+    renderVariacoesTemplateDisparo();
+}
+
+function removerMidiaTemplateDisparo(i) {
+    const ed = _templateDisparoEditor;
+    if (!ed || ed.somenteLeitura || !ed.mensagens[i]) return;
+    ed.mensagens[i].media = null;
+    renderVariacoesTemplateDisparo();
+}
+
+async function enviarMidiaTemplateDisparo(i, tipo, input) {
+    const ed = _templateDisparoEditor;
+    const file = input && input.files && input.files[0];
+    if (!ed || ed.somenteLeitura || !file || !ed.mensagens[i]) return;
+    if (tipo === 'image') {
+        const ext = '.' + String(file.name.split('.').pop() || '').toLowerCase();
+        if (!['image/png', 'image/jpeg', 'image/jpg'].includes(file.type) && !['.png', '.jpg', '.jpeg'].includes(ext)) {
+            showError('Imagem não permitida: use PNG, JPG ou JPEG.');
+            input.value = '';
+            return;
+        }
+    }
+    if (file.size > TEMPLATE_DISPARO_MAX_MIDIA) {
+        showError('Arquivo muito grande: o máximo é 16MB.');
+        input.value = '';
+        return;
+    }
+    const msg = ed.mensagens[i];
+    msg.enviando = file.name;
+    renderVariacoesTemplateDisparo();
+    try {
+        const formData = new FormData();
+        formData.append('file', file, file.name);
+        formData.append('originalFileName', file.name);
+        const response = await fetch('__HUB_BACK_URL__/uploadmedia', { method: 'POST', body: formData });
+        const texto = await response.text();
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        let dados = null;
+        try { dados = JSON.parse(texto); } catch (e) { dados = null; }
+        if (!dados || !dados.link) throw new Error('Resposta inválida do servidor');
+        msg.media = { type: tipo, filename: file.name, link: String(dados.link) };
+        showSuccess('Arquivo "' + file.name + '" carregado.');
+    } catch (e) {
+        console.error('Upload template de disparo:', e);
+        showError('Não foi possível enviar o arquivo: ' + (e && e.message ? e.message : e));
+    } finally {
+        delete msg.enviando;
+        if (_templateDisparoEditor === ed) renderVariacoesTemplateDisparo();
+    }
+}
+
+async function salvarTemplateDisparo() {
+    const ed = _templateDisparoEditor;
+    if (!ed || ed.somenteLeitura) return;
+    const nome = (document.getElementById('modalTemplateDisparoNome')?.value || '').trim();
+    if (!nome) { showError('Informe o nome do template.'); return; }
+    if (ed.mensagens.some(function (m) { return m.enviando; })) { showError('Aguarde o envio dos arquivos terminar.'); return; }
+    const mensagens = [];
+    for (let i = 0; i < ed.mensagens.length; i++) {
+        const m = ed.mensagens[i];
+        const text = String(m.text || '').trim();
+        if (!text && !m.media) { showError('A variação ' + (i + 1) + ' está vazia: escreva um texto ou anexe uma mídia (ou remova a variação).'); return; }
+        const item = {};
+        if (text) item.text = text;
+        if (m.media) item.media = { type: m.media.type, filename: m.media.filename, link: m.media.link };
+        mensagens.push(item);
+    }
+    if (!mensagens.some(function (m) { return m.text; })) { showError('Escreva o texto de pelo menos uma variação.'); return; }
+    let contaId;
+    try { contaId = await obterUserIdComStatus(); } catch (e) { if (e && e.message === 'STATUS_BLOQUEADO') return; showError('Sessão inválida.'); return; }
+    if (!contaId || !window.supabase) { showError('Sessão inválida.'); return; }
+    if (!await usuarioEhAdminConta(contaId)) { showError('Apenas administradores podem salvar templates de disparo.'); return; }
+    const btn = document.getElementById('btnSalvarTemplateDisparo');
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    const editando = ed.id != null;
+    try {
+        if (editando) {
+            const { data, error } = await window.supabase.from('SAAS_Templates_Disparo')
+                .update({ nome, mensagens }).eq('id', ed.id).eq('contaId', contaId).select('id');
+            if (error) throw error;
+            if (!data || !data.length) throw new Error('sem permissão');
+            showSuccess('Template atualizado.');
+        } else {
+            const { error } = await window.supabase.from('SAAS_Templates_Disparo').insert({ contaId, nome, mensagens });
+            if (error) throw error;
+            showSuccess('Template criado com sucesso.');
+        }
+        fecharModalTemplateDisparo();
+        await carregarTemplatesDisparoConfig(contaId);
+    } catch (e) {
+        console.error(e);
+        showError(editando ? 'Não foi possível atualizar o template.' : 'Não foi possível criar o template.');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function excluirTemplateDisparo(id) {
+    if (!id || !window.supabase) return;
+    const row = (_templatesDisparoCache || []).find(function (r) { return String(r.id) === String(id); });
+    if (!await showConfirmDialog('Excluir o template "' + (row ? row.nome : '') + '"? Os disparos já criados com ele não mudam.')) return;
+    let contaId;
+    try { contaId = await obterUserIdComStatus(); } catch (e) { if (e && e.message === 'STATUS_BLOQUEADO') return; showError('Sessão inválida.'); return; }
+    if (!contaId) return;
+    if (!await usuarioEhAdminConta(contaId)) { showError('Apenas administradores podem excluir templates de disparo.'); return; }
+    try {
+        const { data, error } = await window.supabase.from('SAAS_Templates_Disparo')
+            .delete().eq('id', Number(id)).eq('contaId', contaId).select('id');
+        if (error) throw error;
+        if (!data || !data.length) { showError('Não foi possível excluir o template. Verifique suas permissões.'); return; }
+        showSuccess('Template excluído.');
+        await carregarTemplatesDisparoConfig(contaId);
+    } catch (e) {
+        console.error(e);
+        showError('Não foi possível excluir o template.');
     }
 }
 

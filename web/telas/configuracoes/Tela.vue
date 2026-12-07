@@ -73,6 +73,10 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                                 <i class="fa-solid fa-file-lines"></i>
                                 <span>Templates API Oficial</span>
                             </button>
+                            <button class="config-tab" data-tab="templates-disparo" onclick="switchConfigTab('templates-disparo')">
+                                <i class="fa-solid fa-paper-plane"></i>
+                                <span>Templates de Disparo</span>
+                            </button>
                             <button class="config-tab" data-tab="integracoes" onclick="switchConfigTab('integracoes')">
                                 <i class="fa-solid fa-puzzle-piece"></i>
                                 <span>Integrações</span>
@@ -719,6 +723,37 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                             </div>
                         </div>
 
+                        <!-- ========== TAB: Templates de Disparo (API não oficial) ========== -->
+                        <div class="config-panel" id="panel-templates-disparo" style="display: none;">
+                            <div class="bg-white rounded-3xl border border-slate-100 shadow-soft p-8">
+                                <div class="flex items-start justify-between mb-6 gap-4 flex-wrap">
+                                    <div>
+                                        <h3 class="text-xl font-extrabold text-slate-900 mb-1">Templates de Disparo</h3>
+                                        <p class="text-sm text-slate-500">Mensagens prontas para os disparos da API não oficial, com variações, mídia e anexo. A equipe usa o template no disparo sem poder alterá-lo.</p>
+                                    </div>
+                                    <button type="button" id="btnNovoTemplateDisparo" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2.5 rounded-2xl text-sm font-bold shadow-soft transition-all flex items-center gap-2" style="display: none;" onclick="abrirModalTemplateDisparo()">
+                                        <i class="fa-solid fa-plus"></i>
+                                        Novo template
+                                    </button>
+                                </div>
+                                <div id="templatesDisparoAvisoMembro" class="tpl-disp-aviso" style="display: none;">
+                                    <i class="fa-solid fa-lock"></i>
+                                    <span>Somente administradores podem criar, editar e excluir templates. Você pode usá-los ao criar um disparo.</span>
+                                </div>
+                                <div class="mb-4 max-w-md">
+                                    <label class="sr-only" for="templatesDisparoBusca">Buscar template por nome</label>
+                                    <div class="relative">
+                                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none" aria-hidden="true"></i>
+                                        <input type="search" id="templatesDisparoBusca" class="form-input-tw w-full pl-10 pr-3 py-2.5 rounded-xl text-sm font-medium border border-slate-200 bg-slate-50 text-slate-700 focus:outline-none focus:border-brand-500 transition-all" placeholder="Buscar por nome do template..." autocomplete="off" oninput="renderTemplatesDisparoLista()">
+                                    </div>
+                                </div>
+                                <div class="border border-slate-100 rounded-2xl overflow-hidden">
+                                    <div class="text-center text-slate-400 text-sm py-8" id="templatesDisparoListEmpty">Carregando...</div>
+                                    <div class="divide-y divide-slate-100" id="templatesDisparoList" style="display: none;"></div>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- ========== TAB: Opções Avançadas ========== -->
                         <div class="config-panel" id="panel-avancadas" style="display: none;">
                             <div id="resetarDadosWrapper">
@@ -818,6 +853,35 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
             <div class="flex justify-end gap-3 mt-6">
                 <button type="button" class="bg-white hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-2xl text-sm font-bold border border-slate-200 transition-all" onclick="fecharModalEtiquetaConfig()">Cancelar</button>
                 <button type="button" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2.5 rounded-2xl text-sm font-bold transition-all" id="btnSalvarEtiquetaConfig" onclick="salvarEtiquetaConfig()">Salvar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Template de Disparo (criar / editar / visualizar) -->
+    <div class="modal-overlay" id="modalTemplateDisparoOverlay" onclick="if(event.target === this) fecharModalTemplateDisparo()" style="z-index: 10050;">
+        <div class="tpl-disp-modal bg-white rounded-3xl border border-slate-100 shadow-floating p-7" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900" id="modalTemplateDisparoTitulo">Novo template de disparo</h3>
+                <button type="button" class="text-slate-400 hover:text-slate-600 text-xl leading-none" onclick="fecharModalTemplateDisparo()" aria-label="Fechar">×</button>
+            </div>
+            <div class="tpl-disp-modal-body">
+                <div class="mb-4">
+                    <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-widest mb-2" for="modalTemplateDisparoNome">Nome do template</label>
+                    <input type="text" id="modalTemplateDisparoNome" class="form-input-tw w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-medium text-slate-700 focus:outline-none focus:border-brand-500 transition-all" placeholder="Ex.: Reativação de clientes" maxlength="120">
+                </div>
+                <div class="flex items-center justify-between mb-2 gap-3 flex-wrap">
+                    <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-widest">Variações da mensagem</label>
+                    <span class="text-xs text-slate-400" id="modalTemplateDisparoContagem"></span>
+                </div>
+                <p class="text-xs text-slate-400 mb-3">No disparo, cada contato recebe uma das variações (em rodízio). Use *texto* para negrito e _texto_ para itálico.</p>
+                <div id="modalTemplateDisparoVariacoes"></div>
+                <button type="button" class="tpl-disp-add" id="btnAddVariacaoTemplateDisparo" onclick="adicionarVariacaoTemplateDisparo()">
+                    <i class="fa-solid fa-plus"></i> Adicionar variação
+                </button>
+            </div>
+            <div class="flex justify-end gap-3 mt-6">
+                <button type="button" class="bg-white hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-2xl text-sm font-bold border border-slate-200 transition-all" id="btnCancelarTemplateDisparo" onclick="fecharModalTemplateDisparo()">Cancelar</button>
+                <button type="button" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2.5 rounded-2xl text-sm font-bold transition-all" id="btnSalvarTemplateDisparo" onclick="salvarTemplateDisparo()">Salvar</button>
             </div>
         </div>
     </div>
