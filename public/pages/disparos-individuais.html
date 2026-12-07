@@ -922,6 +922,10 @@
         .template-disparo-variacao-midia span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         body.dark-mode .template-disparo-variacao-midia { color: #e2e8f0; }
 
+        .regras-travadas-template { opacity: 0.7; }
+        .regras-travadas-template .days-grid { pointer-events: none; }
+        .template-disparo-vazio { font-size: 0.8rem; font-weight: 600; color: #b45309; background: rgba(251,191,36,0.12); border-radius: 10px; padding: 9px 12px; margin-top: 10px; }
+
         /* Messages */
         .message-item {
             background: white; border: 1px solid #e2e8f0; border-radius: 16px;
@@ -2437,6 +2441,7 @@
                                             <option value="">Nenhum (escrever as mensagens)</option>
                                         </select>
                                         <div class="template-disparo-hint">Templates prontos criados pelos administradores em Configurações &gt; Templates de Disparo.</div>
+                                        <div class="template-disparo-vazio" id="templateDisparoVazio" hidden>Esta conta só permite disparos com template, mas nenhum template foi criado ainda. Peça a um administrador para criar em Configurações &gt; Templates de Disparo.</div>
                                         <div class="template-disparo-resumo" id="templateDisparoResumo" hidden></div>
                                     </div>
 
@@ -2509,6 +2514,10 @@
                                 <div class="step-card">
                                     <h2 class="step-card-title">Regras e Agendamento</h2>
                                     <p class="step-card-desc">Defina os horários, intervalos e proteções anti-bloqueio.</p>
+                                    <div class="template-disparo-aviso" id="templateRegrasAviso" hidden>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                                        <span>Intervalo, pausa, horário e dias definidos pelo template: não podem ser alterados aqui. Você ainda pode agendar a data.</span>
+                                    </div>
 
                                     <div class="main-schedule-container">
                                         <!-- Agendar disparo -->
@@ -2692,7 +2701,11 @@
                 }
             }
 
-            if (currentWizardStep === 2 && nextStep === 3 && templateDisparoSelecionado) {
+            if (currentWizardStep === 2 && nextStep === 3 && bloquearDisparosPersonalizados && !templateDisparoSelecionado) {
+                showError('Esta conta só permite disparos com template: escolha um template de disparo.');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return false;
+            } else if (currentWizardStep === 2 && nextStep === 3 && templateDisparoSelecionado) {
                 if (!getMensagensTemplateDisparo().some(m => m.text)) {
                     showError('O template escolhido não tem mensagem com texto.');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3992,6 +4005,8 @@
         // Com um template escolhido, as mensagens vêm dele (com as variações e mídias) e não podem ser editadas aqui.
         let templatesDisparo = [];
         let templateDisparoSelecionado = null;
+        let bloquearDisparosPersonalizados = false;
+        const REGRAS_TEMPLATE_CAMPOS = ['intervalMin', 'intervalMax', 'pauseAfterMessages', 'pauseMinutes', 'startTime', 'endTime'];
         const TEMPLATE_DISPARO_ROTULO_MIDIA = { image: 'Imagem', video: 'Vídeo', audio: 'Áudio', document: 'Documento' };
 
         function escTemplateDisparo(v) {
@@ -4021,7 +4036,7 @@
             try {
                 const { data, error } = await window.supabase
                     .from('SAAS_Templates_Disparo')
-                    .select('id, nome, mensagens')
+                    .select('id, nome, mensagens, regras')
                     .eq('contaId', contaId)
                     .order('nome', { ascending: true });
                 if (error) throw error;
@@ -4031,12 +4046,28 @@
                 console.warn('⚠️ Nao foi possível carregar os templates de disparo:', error);
                 templatesDisparo = [];
             }
+            try {
+                const { data: conta, error: erroConta } = await window.supabase
+                    .from('SAAS_Contas')
+                    .select('bloquearDisparosPersonalizados')
+                    .eq('id', contaId)
+                    .maybeSingle();
+                if (erroConta) throw erroConta;
+                bloquearDisparosPersonalizados = !!(conta && conta.bloquearDisparosPersonalizados);
+            } catch (error) {
+                bloquearDisparosPersonalizados = false;
+            }
             const atual = select.value;
-            select.innerHTML = '<option value="">Nenhum (escrever as mensagens)</option>' + templatesDisparo.map(t => {
+            const opcaoVazia = bloquearDisparosPersonalizados
+                ? '<option value="">Selecione um template...</option>'
+                : '<option value="">Nenhum (escrever as mensagens)</option>';
+            select.innerHTML = opcaoVazia + templatesDisparo.map(t => {
                 const qtd = Array.isArray(t.mensagens) ? t.mensagens.length : 0;
                 return `<option value="${escTemplateDisparo(t.id)}">${escTemplateDisparo(t.nome || 'Sem nome')} (${qtd} ${qtd === 1 ? 'variação' : 'variações'})</option>`;
             }).join('');
-            section.hidden = templatesDisparo.length === 0;
+            section.hidden = templatesDisparo.length === 0 && !bloquearDisparosPersonalizados;
+            const vazio = document.getElementById('templateDisparoVazio');
+            if (vazio) vazio.hidden = !(bloquearDisparosPersonalizados && templatesDisparo.length === 0);
             const daUrl = new URLSearchParams(window.location.search).get('templateDisparo');
             const escolhido = atual || daUrl || '';
             if (escolhido && templatesDisparo.some(t => String(t.id) === String(escolhido))) {
@@ -4044,16 +4075,49 @@
             } else {
                 select.value = '';
             }
-            onTemplateDisparoChange();
+            onTemplateDisparoChange({ automatico: true });
         }
 
-        function onTemplateDisparoChange() {
+        /** Regras do template (intervalo, pausa, horário, dias) ou null quando quem dispara escolhe. */
+        function getRegrasTemplateDisparo() {
+            const r = templateDisparoSelecionado && templateDisparoSelecionado.regras;
+            return r && typeof r === 'object' && !Array.isArray(r) ? r : null;
+        }
+
+        function aplicarRegrasTemplateDisparo() {
+            const regras = getRegrasTemplateDisparo();
+            const container = document.querySelector('#stepContent3 .main-schedule-container');
+            const aviso = document.getElementById('templateRegrasAviso');
+            if (aviso) aviso.hidden = !regras;
+            if (container) {
+                container.querySelectorAll('.schedule-section').forEach(sec => {
+                    if (sec.querySelector('#scheduleToggle')) return;
+                    sec.classList.toggle('regras-travadas-template', !!regras);
+                });
+            }
+            REGRAS_TEMPLATE_CAMPOS.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (regras && regras[id] != null && regras[id] !== '') el.value = String(regras[id]);
+                el.disabled = !!regras;
+            });
+            if (regras && Array.isArray(regras.selectedDays)) {
+                selectedDays = regras.selectedDays.map(d => parseInt(d, 10)).filter(d => d >= 0 && d <= 6);
+                document.querySelectorAll('#daysGrid .day-btn').forEach(btn => {
+                    btn.classList.toggle('selected', selectedDays.includes(parseInt(btn.getAttribute('data-day'), 10)));
+                });
+                if (typeof updateSelectedDaysDisplay === 'function') updateSelectedDaysDisplay();
+            }
+        }
+
+        function onTemplateDisparoChange(opcoes) {
+            const automatico = !!(opcoes && opcoes.automatico);
             const select = document.getElementById('templateDisparoSelect');
             const resumo = document.getElementById('templateDisparoResumo');
             const messagesSection = document.getElementById('messagesSection');
             const id = select ? select.value : '';
             templateDisparoSelecionado = id ? (templatesDisparo.find(t => String(t.id) === String(id)) || null) : null;
-            if (messagesSection) messagesSection.hidden = !!templateDisparoSelecionado;
+            if (messagesSection) messagesSection.hidden = !!templateDisparoSelecionado || bloquearDisparosPersonalizados;
             if (resumo) {
                 const msgs = getMensagensTemplateDisparo();
                 if (!msgs) {
@@ -4070,8 +4134,13 @@
                         '</div>').join('');
                 }
             }
+            aplicarRegrasTemplateDisparo();
             if (typeof updateStats === 'function') updateStats();
             if (typeof updatePreview === 'function') updatePreview();
+            // Template com as regras prontas: vai direto para a última etapa (revisão e agendamento).
+            if (!automatico && getRegrasTemplateDisparo() && typeof currentWizardStep !== 'undefined' && currentWizardStep === 2) {
+                wizardNext();
+            }
         }
 
         /** Preview do celular para uma mídia de template (só o link; não há o arquivo local). */
@@ -5716,7 +5785,9 @@
                     }
                 }
             
-                if (!hasTextMessage) {
+                if (bloquearDisparosPersonalizados && !mensagensTemplate) {
+                    warnings.push('Esta conta só permite disparos com template: escolha um template de disparo');
+                } else if (!hasTextMessage) {
                     warnings.push('Adicione pelo menos uma mensagem com texto');
                 }
 
@@ -5914,6 +5985,7 @@
             settings.endTime = endTime;
             settings.selectedDays = selectedDays;
             settings.mostrarMensagem = document.getElementById('mostrarMensagemToggle')?.checked ?? true;
+            if (templateDisparoSelecionado) settings.templateDisparoId = templateDisparoSelecionado.id;
             
             let contaId;
             try {

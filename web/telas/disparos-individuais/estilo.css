@@ -902,6 +902,10 @@
         .template-disparo-variacao-midia span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         body.dark-mode .template-disparo-variacao-midia { color: #e2e8f0; }
 
+        .regras-travadas-template { opacity: 0.7; }
+        .regras-travadas-template .days-grid { pointer-events: none; }
+        .template-disparo-vazio { font-size: 0.8rem; font-weight: 600; color: #b45309; background: rgba(251,191,36,0.12); border-radius: 10px; padding: 9px 12px; margin-top: 10px; }
+
         /* Messages */
         .message-item {
             background: white; border: 1px solid #e2e8f0; border-radius: 16px;

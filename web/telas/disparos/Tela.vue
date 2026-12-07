@@ -223,12 +223,14 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                     <h2 class="step-card-title">O que vamos enviar?</h2>
                     <p class="step-card-desc">Crie variações de mensagens. O sistema enviará apenas 1 por contato.</p>
                     <label class="section-title">Mensagens a serem enviadas *</label>
+                    <div id="editMsgsTravadasAviso" class="med-aviso-travado" hidden><i class="fa-solid fa-lock"></i> <span></span></div>
                     <div id="editDisparoMensagensList"></div>
                     <button type="button" class="add-message-btn" onclick="addMensagemEditDisparo()"><i class="fa-solid fa-plus"></i> Adicionar mensagem</button>
                 </div>
                 <div class="med-section med-full">
                     <h2 class="step-card-title">Regras e Agendamento</h2>
                     <p class="step-card-desc">Defina os horários, intervalos e proteções anti-bloqueio.</p>
+                    <div id="editRegrasTravadasAviso" class="med-aviso-travado" hidden><i class="fa-solid fa-lock"></i> <span>Intervalo, pausa, horário e dias definidos pelo template: não podem ser alterados. O agendamento continua editável.</span></div>
 
                     <div class="schedule-section">
                         <div class="schedule-title"><span class="schedule-title-bar"></span>Agendar disparo</div>

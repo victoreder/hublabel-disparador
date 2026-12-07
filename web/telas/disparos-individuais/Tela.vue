@@ -212,6 +212,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                             <option value="">Nenhum (escrever as mensagens)</option>
                                         </select>
                                         <div class="template-disparo-hint">Templates prontos criados pelos administradores em Configurações &gt; Templates de Disparo.</div>
+                                        <div class="template-disparo-vazio" id="templateDisparoVazio" hidden>Esta conta só permite disparos com template, mas nenhum template foi criado ainda. Peça a um administrador para criar em Configurações &gt; Templates de Disparo.</div>
                                         <div class="template-disparo-resumo" id="templateDisparoResumo" hidden></div>
                                     </div>
 
@@ -284,6 +285,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <div class="step-card">
                                     <h2 class="step-card-title">Regras e Agendamento</h2>
                                     <p class="step-card-desc">Defina os horários, intervalos e proteções anti-bloqueio.</p>
+                                    <div class="template-disparo-aviso" id="templateRegrasAviso" hidden>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                                        <span>Intervalo, pausa, horário e dias definidos pelo template: não podem ser alterados aqui. Você ainda pode agendar a data.</span>
+                                    </div>
 
                                     <div class="main-schedule-container">
                                         <!-- Agendar disparo -->

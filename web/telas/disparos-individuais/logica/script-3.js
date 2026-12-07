@@ -27,7 +27,11 @@ function validateStepTransition(nextStep) {
         }
     }
 
-    if (currentWizardStep === 2 && nextStep === 3 && templateDisparoSelecionado) {
+    if (currentWizardStep === 2 && nextStep === 3 && bloquearDisparosPersonalizados && !templateDisparoSelecionado) {
+        showError('Esta conta só permite disparos com template: escolha um template de disparo.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return false;
+    } else if (currentWizardStep === 2 && nextStep === 3 && templateDisparoSelecionado) {
         if (!getMensagensTemplateDisparo().some(m => m.text)) {
             showError('O template escolhido não tem mensagem com texto.');
             window.scrollTo({ top: 0, behavior: 'smooth' });

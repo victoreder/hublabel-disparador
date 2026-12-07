@@ -740,6 +740,16 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                                     <i class="fa-solid fa-lock"></i>
                                     <span>Somente administradores podem criar, editar e excluir templates. Você pode usá-los ao criar um disparo.</span>
                                 </div>
+                                <div class="tpl-disp-opcao">
+                                    <div>
+                                        <div class="tpl-disp-opcao-titulo">Bloquear disparos personalizados</div>
+                                        <div class="tpl-disp-opcao-desc">Ligado: no disparo individual só é possível usar um template; a opção de escrever mensagens some.</div>
+                                    </div>
+                                    <label class="tpl-disp-switch" title="Somente administradores podem alterar">
+                                        <input type="checkbox" id="templatesDisparoBloquearToggle" onchange="salvarBloqueioDisparosPersonalizados(this)">
+                                        <span></span>
+                                    </label>
+                                </div>
                                 <div class="mb-4 max-w-md">
                                     <label class="sr-only" for="templatesDisparoBusca">Buscar template por nome</label>
                                     <div class="relative">
@@ -878,6 +888,57 @@ import AppSidebar from '@/componentes/AppSidebar.vue';
                 <button type="button" class="tpl-disp-add" id="btnAddVariacaoTemplateDisparo" onclick="adicionarVariacaoTemplateDisparo()">
                     <i class="fa-solid fa-plus"></i> Adicionar variação
                 </button>
+                <details class="tpl-disp-regras" id="modalTemplateDisparoRegras">
+                    <summary>
+                        <i class="fa-solid fa-chevron-right tpl-disp-regras-chev"></i>
+                        Configurações do disparo <span class="tpl-disp-regras-opcional">(opcional)</span>
+                        <span class="tpl-disp-badge" id="modalTemplateDisparoRegrasBadge">Desativado</span>
+                    </summary>
+                    <div class="tpl-disp-regras-corpo">
+                        <div class="flex items-center justify-between gap-4">
+                            <p class="text-xs text-slate-500">Desativado: quem dispara escolhe intervalo, pausa, horário e dias. Ativado: o disparo usa estas regras (sem poder alterar) e vai direto para a última etapa.</p>
+                            <label class="tpl-disp-switch">
+                                <input type="checkbox" id="modalTemplateDisparoRegrasAtivo" onchange="atualizarRegrasTemplateDisparoUI()">
+                                <span></span>
+                            </label>
+                        </div>
+                        <div class="tpl-disp-regras-grid" id="modalTemplateDisparoRegrasCampos">
+                            <div class="tpl-disp-regras-campo">
+                                <label>Intervalo entre mensagens</label>
+                                <div class="tpl-disp-regras-linha">
+                                    <input type="number" id="tplRegIntervalMin" min="5" max="300" :value.attr="'30'"> e
+                                    <input type="number" id="tplRegIntervalMax" min="5" max="300" :value.attr="'60'"> segundos
+                                </div>
+                            </div>
+                            <div class="tpl-disp-regras-campo">
+                                <label>Pausa automática</label>
+                                <div class="tpl-disp-regras-linha">
+                                    Após <input type="number" id="tplRegPauseAfter" min="1" max="1000" :value.attr="'20'"> msgs,
+                                    <input type="number" id="tplRegPauseMinutes" min="1" max="1440" :value.attr="'10'"> min
+                                </div>
+                            </div>
+                            <div class="tpl-disp-regras-campo">
+                                <label>Horário de envio</label>
+                                <div class="tpl-disp-regras-linha">
+                                    <input type="time" id="tplRegStartTime" :value.attr="'08:00'"> às
+                                    <input type="time" id="tplRegEndTime" :value.attr="'18:00'">
+                                </div>
+                            </div>
+                            <div class="tpl-disp-regras-campo">
+                                <label>Dias da semana</label>
+                                <div class="tpl-disp-dias" id="tplRegDias">
+                                    <span class="tpl-disp-dia" data-day="1" onclick="alternarDiaTemplateDisparo(this)">SEG</span>
+                                    <span class="tpl-disp-dia" data-day="2" onclick="alternarDiaTemplateDisparo(this)">TER</span>
+                                    <span class="tpl-disp-dia" data-day="3" onclick="alternarDiaTemplateDisparo(this)">QUA</span>
+                                    <span class="tpl-disp-dia" data-day="4" onclick="alternarDiaTemplateDisparo(this)">QUI</span>
+                                    <span class="tpl-disp-dia" data-day="5" onclick="alternarDiaTemplateDisparo(this)">SEX</span>
+                                    <span class="tpl-disp-dia" data-day="6" onclick="alternarDiaTemplateDisparo(this)">SAB</span>
+                                    <span class="tpl-disp-dia" data-day="0" onclick="alternarDiaTemplateDisparo(this)">DOM</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
             </div>
             <div class="flex justify-end gap-3 mt-6">
                 <button type="button" class="bg-white hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-2xl text-sm font-bold border border-slate-200 transition-all" id="btnCancelarTemplateDisparo" onclick="fecharModalTemplateDisparo()">Cancelar</button>
