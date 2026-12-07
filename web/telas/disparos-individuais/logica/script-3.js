@@ -27,7 +27,13 @@ function validateStepTransition(nextStep) {
         }
     }
 
-    if (currentWizardStep === 2 && nextStep === 3) {
+    if (currentWizardStep === 2 && nextStep === 3 && templateDisparoSelecionado) {
+        if (!getMensagensTemplateDisparo().some(m => m.text)) {
+            showError('O template escolhido não tem mensagem com texto.');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return false;
+        }
+    } else if (currentWizardStep === 2 && nextStep === 3) {
         const messageItems = document.querySelectorAll('#messagesContainer .message-item');
         let hasTextMessage = false;
 

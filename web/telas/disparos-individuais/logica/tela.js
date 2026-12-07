@@ -40,6 +40,12 @@ exporNoWindow({
     get removeSelectedCrmStage() { return removeSelectedCrmStage; }, set removeSelectedCrmStage(v) { removeSelectedCrmStage = v; },
     get renderSelectedCrmStages() { return renderSelectedCrmStages; }, set renderSelectedCrmStages(v) { renderSelectedCrmStages = v; },
     get renderSegmentError() { return renderSegmentError; }, set renderSegmentError(v) { renderSegmentError = v; },
+    get templateDisparoSelecionado() { return templateDisparoSelecionado; }, set templateDisparoSelecionado(v) { templateDisparoSelecionado = v; },
+    get escTemplateDisparo() { return escTemplateDisparo; }, set escTemplateDisparo(v) { escTemplateDisparo = v; },
+    get getMensagensTemplateDisparo() { return getMensagensTemplateDisparo; }, set getMensagensTemplateDisparo(v) { getMensagensTemplateDisparo = v; },
+    get loadTemplatesDisparo() { return loadTemplatesDisparo; }, set loadTemplatesDisparo(v) { loadTemplatesDisparo = v; },
+    get onTemplateDisparoChange() { return onTemplateDisparoChange; }, set onTemplateDisparoChange(v) { onTemplateDisparoChange = v; },
+    get createMediaPreviewFromLink() { return createMediaPreviewFromLink; }, set createMediaPreviewFromLink(v) { createMediaPreviewFromLink = v; },
     get normalizeCustomFieldKey() { return normalizeCustomFieldKey; }, set normalizeCustomFieldKey(v) { normalizeCustomFieldKey = v; },
     get loadCustomFields() { return loadCustomFields; }, set loadCustomFields(v) { loadCustomFields = v; },
     get toggleEtiqueta() { return toggleEtiqueta; }, set toggleEtiqueta(v) { toggleEtiqueta = v; },
@@ -1047,6 +1053,7 @@ async function loadSegments() {
         etiquetas = Array.isArray(etiquetasResult.data) ? etiquetasResult.data : [];
         crms = Array.isArray(crmsResult.data) ? crmsResult.data : [];
         await loadCustomFields(contaId);
+        void loadTemplatesDisparo(contaId);
 
         renderEtiquetas();
         renderCrmOptions();
@@ -1247,6 +1254,109 @@ function renderSegmentError() {
             <div class="selected-lists-count" id="selectedListsCount">0 segmentações selecionadas</div>
         </div>
     `;
+}
+
+// ===== Templates de disparo (Configurações > Templates de Disparo) =====
+// Com um template escolhido, as mensagens vêm dele (com as variações e mídias) e não podem ser editadas aqui.
+let templatesDisparo = [];
+let templateDisparoSelecionado = null;
+const TEMPLATE_DISPARO_ROTULO_MIDIA = { image: 'Imagem', video: 'Vídeo', audio: 'Áudio', document: 'Documento' };
+
+function escTemplateDisparo(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/** Mensagens do template escolhido, no formato do create_disparo ({ text, media: { type, filename, link } }); null sem template. */
+function getMensagensTemplateDisparo() {
+    if (!templateDisparoSelecionado) return null;
+    const lista = Array.isArray(templateDisparoSelecionado.mensagens) ? templateDisparoSelecionado.mensagens : [];
+    return lista.map(m => {
+        const item = {};
+        const text = m && typeof m.text === 'string' ? m.text.trim() : '';
+        if (text) item.text = text;
+        const md = m && m.media;
+        if (md && md.link && TEMPLATE_DISPARO_ROTULO_MIDIA[md.type]) {
+            item.media = { type: md.type, filename: String(md.filename || 'arquivo'), link: String(md.link) };
+        }
+        return item;
+    }).filter(m => m.text || m.media);
+}
+
+async function loadTemplatesDisparo(contaId) {
+    const section = document.getElementById('templateDisparoSection');
+    const select = document.getElementById('templateDisparoSelect');
+    if (!section || !select || !window.supabase || !contaId) return;
+    try {
+        const { data, error } = await window.supabase
+            .from('SAAS_Templates_Disparo')
+            .select('id, nome, mensagens')
+            .eq('contaId', contaId)
+            .order('nome', { ascending: true });
+        if (error) throw error;
+        templatesDisparo = Array.isArray(data) ? data : [];
+    } catch (error) {
+        // Instalação sem a tabela (SQL do setup antigo) ou sem acesso: segue sem templates.
+        console.warn('⚠️ Nao foi possível carregar os templates de disparo:', error);
+        templatesDisparo = [];
+    }
+    const atual = select.value;
+    select.innerHTML = '<option value="">Nenhum (escrever as mensagens)</option>' + templatesDisparo.map(t => {
+        const qtd = Array.isArray(t.mensagens) ? t.mensagens.length : 0;
+        return `<option value="${escTemplateDisparo(t.id)}">${escTemplateDisparo(t.nome || 'Sem nome')} (${qtd} ${qtd === 1 ? 'variação' : 'variações'})</option>`;
+    }).join('');
+    section.hidden = templatesDisparo.length === 0;
+    const daUrl = new URLSearchParams(window.location.search).get('templateDisparo');
+    const escolhido = atual || daUrl || '';
+    if (escolhido && templatesDisparo.some(t => String(t.id) === String(escolhido))) {
+        select.value = String(escolhido);
+    } else {
+        select.value = '';
+    }
+    onTemplateDisparoChange();
+}
+
+function onTemplateDisparoChange() {
+    const select = document.getElementById('templateDisparoSelect');
+    const resumo = document.getElementById('templateDisparoResumo');
+    const messagesSection = document.getElementById('messagesSection');
+    const id = select ? select.value : '';
+    templateDisparoSelecionado = id ? (templatesDisparo.find(t => String(t.id) === String(id)) || null) : null;
+    if (messagesSection) messagesSection.hidden = !!templateDisparoSelecionado;
+    if (resumo) {
+        const msgs = getMensagensTemplateDisparo();
+        if (!msgs) {
+            resumo.hidden = true;
+            resumo.innerHTML = '';
+        } else {
+            resumo.hidden = false;
+            resumo.innerHTML = '<div class="template-disparo-aviso"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>' +
+                '<span>Mensagens do template: não podem ser editadas aqui. Cada contato recebe uma das variações.</span></div>' +
+                msgs.map((m, i) => '<div class="template-disparo-variacao">' +
+                    `<div class="template-disparo-variacao-titulo">Variação ${i + 1}</div>` +
+                    (m.text ? `<div class="template-disparo-variacao-texto">${escTemplateDisparo(m.text)}</div>` : '') +
+                    (m.media ? `<div class="template-disparo-variacao-midia">📎 ${TEMPLATE_DISPARO_ROTULO_MIDIA[m.media.type]}: <span>${escTemplateDisparo(m.media.filename)}</span></div>` : '') +
+                '</div>').join('');
+        }
+    }
+    if (typeof updateStats === 'function') updateStats();
+    if (typeof updatePreview === 'function') updatePreview();
+}
+
+/** Preview do celular para uma mídia de template (só o link; não há o arquivo local). */
+function createMediaPreviewFromLink(media) {
+    const link = /^https?:\/\//i.test(media.link || '') ? escTemplateDisparo(media.link) : '';
+    const nome = escTemplateDisparo(media.filename || 'arquivo');
+    if (media.type === 'image' && link) {
+        return `<div class="media-preview-whatsapp"><img src="${link}" alt="${nome}" class="image-preview-whatsapp"></div>`;
+    }
+    if (media.type === 'video' && link) {
+        return `<div class="media-preview-whatsapp"><video class="video-preview-whatsapp" controls preload="metadata"><source src="${link}"></video></div>`;
+    }
+    if (media.type === 'audio') {
+        return `<div class="audio-preview-whatsapp"><div class="audio-info"><div class="audio-name">${nome}</div></div>` +
+            (link ? `<audio controls class="audio-controls" preload="none"><source src="${link}"></audio>` : '') + '</div>';
+    }
+    return `<div class="document-preview-whatsapp"><div class="document-info"><div class="document-name">${nome}</div></div></div>`;
 }
 
 function normalizeCustomFieldKey(name) {
@@ -2197,7 +2307,8 @@ function getPreviewVariableKeys() {
 
 function updatePreview() {
     try {
-        const messageItems = messagesContainer.querySelectorAll('.message-item');
+        const mensagensTemplate = getMensagensTemplateDisparo();
+        const messageItems = mensagensTemplate || messagesContainer.querySelectorAll('.message-item');
         const chatArea = document.getElementById('chatArea');
         
         if (!chatArea) {
@@ -2244,12 +2355,13 @@ function updatePreview() {
         // Show preview of each message variation
         messageItems.forEach((item, index) => {
             try {
-                const textarea = item.querySelector('textarea');
-                const text = textarea ? textarea.value.trim() : '';
-                const mediaInputs = item.querySelectorAll('input[type="file"]');
+                const doTemplate = !!mensagensTemplate;
+                const textarea = doTemplate ? null : item.querySelector('textarea');
+                const text = doTemplate ? (item.text || '') : (textarea ? textarea.value.trim() : '');
+                const mediaInputs = doTemplate ? [] : item.querySelectorAll('input[type="file"]');
                 
                 // Encontra mídia selecionada
-                let selectedMedia = null;
+                let selectedMedia = doTemplate && item.media ? { fromLink: item.media } : null;
                 for (let input of mediaInputs) {
                     if (input.files.length > 0) {
                         const parentBtn = input.closest('.media-btn');
@@ -2282,20 +2394,23 @@ function updatePreview() {
                     
                     // Add media preview
                     if (selectedMedia) {
-                        content += createMediaPreview(selectedMedia);
+                        content += selectedMedia.fromLink ? createMediaPreviewFromLink(selectedMedia.fromLink) : createMediaPreview(selectedMedia);
                     }
                     
                     // Add text content
                     if (text) {
                         // Destaca as variáveis e aplica formatação no preview
-                        let previewText = text;
+                        // Texto de template foi escrito por outra pessoa: escapa o HTML (as variáveis viram &lt;x&gt;).
+                        let previewText = doTemplate ? escTemplateDisparo(text) : text;
                         const sortedVars = getPreviewVariableKeys().sort((a, b) => b.length - a.length);
                         // Aplica formatação (negrito e itálico)
                         previewText = previewText.replace(/\*(.*?)\*/g, '<strong>$1</strong>');
                         previewText = previewText.replace(/_(.*?)_/g, '<em>$1</em>');
                         // Destaca as variáveis (inclui campos personalizados, igual a <nome>)
                         sortedVars.forEach(variable => {
-                            const regex = new RegExp(`(<${escapeRegExp(variable)}>)`, 'g');
+                            const regex = doTemplate
+                                ? new RegExp(`(&lt;${escapeRegExp(variable)}&gt;)`, 'g')
+                                : new RegExp(`(<${escapeRegExp(variable)}>)`, 'g');
                             if (tempoVarsValues[variable]) {
                                 previewText = previewText.replace(regex, `<span style=\"background: rgba(__HUB_COR_RGB__, 0.15); color: #__HUB_COR__; font-weight: 600; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(__HUB_COR_RGB__, 0.3); font-size: 0.85em;\">${tempoVarsValues[variable]}</span>`);
                             } else {
@@ -2855,9 +2970,10 @@ function validateForm() {
         
         // 2. Sem segmentação selecionada = todos os contatos
         
-        // 3. Verificar se há pelo menos uma mensagem com texto
-        const messageItems = messagesContainer.querySelectorAll('.message-item');
-        let hasTextMessage = false;
+        // 3. Verificar se há pelo menos uma mensagem com texto (do template, quando escolhido)
+        const mensagensTemplate = getMensagensTemplateDisparo();
+        const messageItems = mensagensTemplate ? [] : messagesContainer.querySelectorAll('.message-item');
+        let hasTextMessage = !!(mensagensTemplate && mensagensTemplate.some(m => m.text));
     
         for (let item of messageItems) {
             const textarea = item.querySelector('textarea');
@@ -2873,7 +2989,7 @@ function validateForm() {
         }
 
         // 3.1 Verificar se há upload de mídia em andamento
-        const hasUploadingMedia = !!messagesContainer.querySelector('.media-uploading');
+        const hasUploadingMedia = !mensagensTemplate && !!messagesContainer.querySelector('.media-uploading');
         if (hasUploadingMedia) {
             warnings.push('Aguarde finalizar o upload da mídia antes de continuar');
         }
@@ -2956,9 +3072,10 @@ async function handleSubmit(e) {
         apikey: conn.Apikey
     }));
 
-    // Coleta mensagens reais
-    const messageItems = messagesContainer.querySelectorAll('.message-item');
-    const messagesData = [];
+    // Coleta mensagens reais (com template escolhido, vêm do template sem edição)
+    const mensagensTemplate = getMensagensTemplateDisparo();
+    const messageItems = mensagensTemplate ? [] : messagesContainer.querySelectorAll('.message-item');
+    const messagesData = mensagensTemplate ? mensagensTemplate.slice() : [];
 
     for (let i = 0; i < messageItems.length; i++) {
         const item = messageItems[i];

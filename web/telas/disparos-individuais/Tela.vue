@@ -206,7 +206,16 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                     <h2 class="step-card-title">O que vamos enviar?</h2>
                                     <p class="step-card-desc">Crie variações de mensagens. O sistema enviará apenas 1 mensagem por contato (escolhida aleatoriamente).</p>
 
-                                    <div class="messages-section">
+                                    <div class="template-disparo-section" id="templateDisparoSection" hidden>
+                                        <label class="section-title" for="templateDisparoSelect">Template de disparo</label>
+                                        <select id="templateDisparoSelect" class="segment-select" onchange="onTemplateDisparoChange()">
+                                            <option value="">Nenhum (escrever as mensagens)</option>
+                                        </select>
+                                        <div class="template-disparo-hint">Templates prontos criados pelos administradores em Configurações &gt; Templates de Disparo.</div>
+                                        <div class="template-disparo-resumo" id="templateDisparoResumo" hidden></div>
+                                    </div>
+
+                                    <div class="messages-section" id="messagesSection">
                                         <label class="section-title">Mensagens a serem enviadas *</label>
                                         <div id="messagesContainer">
                                             <!-- Mensagens serão adicionadas aqui dinamicamente -->

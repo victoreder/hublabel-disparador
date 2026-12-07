@@ -885,6 +885,23 @@
             50% { opacity: 0.5; }
         }
 
+        /* Template de disparo (Configurações > Templates de Disparo) */
+        .template-disparo-section { margin-bottom: 20px; }
+        .template-disparo-section .section-title { display: block; margin-bottom: 8px; }
+        .template-disparo-hint { font-size: 0.75rem; color: #64748b; margin-top: 6px; }
+        body.dark-mode .template-disparo-hint { color: #94a3b8; }
+        .template-disparo-resumo { margin-top: 14px; }
+        .template-disparo-aviso { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 600; color: #475569; background: #f1f5f9; border-radius: 10px; padding: 9px 12px; margin-bottom: 12px; }
+        body.dark-mode .template-disparo-aviso { background: rgba(51,65,85,0.45); color: #cbd5e1; }
+        .template-disparo-variacao { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }
+        body.dark-mode .template-disparo-variacao { background: rgba(30,41,59,0.5); border-color: rgba(71,85,105,0.4); }
+        .template-disparo-variacao-titulo { font-size: 0.75rem; font-weight: 800; color: #__HUB_COR__; margin-bottom: 6px; }
+        .template-disparo-variacao-texto { font-size: 0.85rem; color: #334155; white-space: pre-wrap; word-break: break-word; }
+        body.dark-mode .template-disparo-variacao-texto { color: #e2e8f0; }
+        .template-disparo-variacao-midia { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.75rem; font-weight: 700; color: #475569; background: rgba(__HUB_COR_RGB__, 0.1); border-radius: 999px; padding: 4px 10px; max-width: 100%; }
+        .template-disparo-variacao-midia span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        body.dark-mode .template-disparo-variacao-midia { color: #e2e8f0; }
+
         /* Messages */
         .message-item {
             background: white; border: 1px solid #e2e8f0; border-radius: 16px;
