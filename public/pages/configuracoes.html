@@ -929,6 +929,43 @@
         .tpl-disp-add:hover { border-color: #__HUB_COR__; color: #__HUB_COR__; }
         .tpl-disp-add:disabled { opacity: 0.5; cursor: not-allowed; }
         body.dark-mode .tpl-disp-add { border-color: rgba(71, 85, 105, 0.6); color: #cbd5e1; }
+        .tpl-disp-regras { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; }
+        body.dark-mode .tpl-disp-regras { border-color: rgba(71, 85, 105, 0.5); background: rgba(15, 23, 42, 0.35); }
+        .tpl-disp-regras > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 800; color: #334155; }
+        .tpl-disp-regras > summary::-webkit-details-marker { display: none; }
+        .tpl-disp-regras > summary .tpl-disp-regras-chev { transition: transform 0.2s; font-size: 0.75rem; color: #94a3b8; }
+        .tpl-disp-regras[open] > summary .tpl-disp-regras-chev { transform: rotate(90deg); }
+        .tpl-disp-regras > summary .tpl-disp-regras-opcional { font-weight: 600; color: #94a3b8; }
+        .tpl-disp-regras > summary .tpl-disp-badge { margin-left: auto; }
+        body.dark-mode .tpl-disp-regras > summary { color: #e2e8f0; }
+        .tpl-disp-regras-corpo { padding: 0 16px 16px; }
+        .tpl-disp-regras-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+        @media (max-width: 640px) { .tpl-disp-regras-grid { grid-template-columns: 1fr; } }
+        .tpl-disp-regras-campo label { display: block; font-size: 0.72rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+        .tpl-disp-regras-linha { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #64748b; }
+        .tpl-disp-regras-linha input { width: 90px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; font-size: 0.85rem; color: #334155; font-family: inherit; }
+        .tpl-disp-regras-linha input[type="time"] { width: 130px; }
+        .tpl-disp-regras-linha input:focus { outline: none; border-color: #__HUB_COR__; }
+        .tpl-disp-regras-linha input:disabled { opacity: 0.55; }
+        body.dark-mode .tpl-disp-regras-linha input { background: rgba(15, 23, 42, 0.6); border-color: rgba(71, 85, 105, 0.6); color: #e2e8f0; color-scheme: dark; }
+        .tpl-disp-dias { display: flex; flex-wrap: wrap; gap: 6px; }
+        .tpl-disp-dia { border: 1px solid #e2e8f0; background: #fff; color: #475569; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 10px; cursor: pointer; user-select: none; }
+        .tpl-disp-dia.ativo { background: rgba(__HUB_COR_RGB__, 0.12); border-color: #__HUB_COR__; color: #__HUB_COR__; }
+        .tpl-disp-dia.desativado { opacity: 0.55; cursor: not-allowed; }
+        body.dark-mode .tpl-disp-dia { background: rgba(30, 41, 59, 0.8); border-color: rgba(71, 85, 105, 0.6); color: #e2e8f0; }
+        .tpl-disp-switch { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
+        .tpl-disp-switch input { opacity: 0; width: 0; height: 0; }
+        .tpl-disp-switch span { position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; transition: background 0.2s; cursor: pointer; }
+        .tpl-disp-switch span::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform 0.2s; }
+        .tpl-disp-switch input:checked + span { background: #__HUB_COR__; }
+        .tpl-disp-switch input:checked + span::before { transform: translateX(18px); }
+        .tpl-disp-switch input:disabled + span { opacity: 0.55; cursor: not-allowed; }
+        .tpl-disp-opcao { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 16px; margin-bottom: 16px; }
+        body.dark-mode .tpl-disp-opcao { border-color: rgba(71, 85, 105, 0.5); }
+        .tpl-disp-opcao-titulo { font-size: 0.875rem; font-weight: 800; color: #0f172a; }
+        body.dark-mode .tpl-disp-opcao-titulo { color: #f8fafc; }
+        .tpl-disp-opcao-desc { font-size: 0.78rem; color: #64748b; margin-top: 2px; }
+        body.dark-mode .tpl-disp-opcao-desc { color: #94a3b8; }
 
         /* Color input: borda arredondada visível (o próprio <input type="color"> é quadrado no Chrome/Safari) */
         .config-color-picker-shell {
@@ -2632,6 +2669,16 @@
                                     <i class="fa-solid fa-lock"></i>
                                     <span>Somente administradores podem criar, editar e excluir templates. Você pode usá-los ao criar um disparo.</span>
                                 </div>
+                                <div class="tpl-disp-opcao">
+                                    <div>
+                                        <div class="tpl-disp-opcao-titulo">Bloquear disparos personalizados</div>
+                                        <div class="tpl-disp-opcao-desc">Ligado: no disparo individual só é possível usar um template; a opção de escrever mensagens some.</div>
+                                    </div>
+                                    <label class="tpl-disp-switch" title="Somente administradores podem alterar">
+                                        <input type="checkbox" id="templatesDisparoBloquearToggle" onchange="salvarBloqueioDisparosPersonalizados(this)">
+                                        <span></span>
+                                    </label>
+                                </div>
                                 <div class="mb-4 max-w-md">
                                     <label class="sr-only" for="templatesDisparoBusca">Buscar template por nome</label>
                                     <div class="relative">
@@ -2770,6 +2817,57 @@
                 <button type="button" class="tpl-disp-add" id="btnAddVariacaoTemplateDisparo" onclick="adicionarVariacaoTemplateDisparo()">
                     <i class="fa-solid fa-plus"></i> Adicionar variação
                 </button>
+                <details class="tpl-disp-regras" id="modalTemplateDisparoRegras">
+                    <summary>
+                        <i class="fa-solid fa-chevron-right tpl-disp-regras-chev"></i>
+                        Configurações do disparo <span class="tpl-disp-regras-opcional">(opcional)</span>
+                        <span class="tpl-disp-badge" id="modalTemplateDisparoRegrasBadge">Desativado</span>
+                    </summary>
+                    <div class="tpl-disp-regras-corpo">
+                        <div class="flex items-center justify-between gap-4">
+                            <p class="text-xs text-slate-500">Desativado: quem dispara escolhe intervalo, pausa, horário e dias. Ativado: o disparo usa estas regras (sem poder alterar) e vai direto para a última etapa.</p>
+                            <label class="tpl-disp-switch">
+                                <input type="checkbox" id="modalTemplateDisparoRegrasAtivo" onchange="atualizarRegrasTemplateDisparoUI()">
+                                <span></span>
+                            </label>
+                        </div>
+                        <div class="tpl-disp-regras-grid" id="modalTemplateDisparoRegrasCampos">
+                            <div class="tpl-disp-regras-campo">
+                                <label>Intervalo entre mensagens</label>
+                                <div class="tpl-disp-regras-linha">
+                                    <input type="number" id="tplRegIntervalMin" min="5" max="300" value="30"> e
+                                    <input type="number" id="tplRegIntervalMax" min="5" max="300" value="60"> segundos
+                                </div>
+                            </div>
+                            <div class="tpl-disp-regras-campo">
+                                <label>Pausa automática</label>
+                                <div class="tpl-disp-regras-linha">
+                                    Após <input type="number" id="tplRegPauseAfter" min="1" max="1000" value="20"> msgs,
+                                    <input type="number" id="tplRegPauseMinutes" min="1" max="1440" value="10"> min
+                                </div>
+                            </div>
+                            <div class="tpl-disp-regras-campo">
+                                <label>Horário de envio</label>
+                                <div class="tpl-disp-regras-linha">
+                                    <input type="time" id="tplRegStartTime" value="08:00"> às
+                                    <input type="time" id="tplRegEndTime" value="18:00">
+                                </div>
+                            </div>
+                            <div class="tpl-disp-regras-campo">
+                                <label>Dias da semana</label>
+                                <div class="tpl-disp-dias" id="tplRegDias">
+                                    <span class="tpl-disp-dia" data-day="1" onclick="alternarDiaTemplateDisparo(this)">SEG</span>
+                                    <span class="tpl-disp-dia" data-day="2" onclick="alternarDiaTemplateDisparo(this)">TER</span>
+                                    <span class="tpl-disp-dia" data-day="3" onclick="alternarDiaTemplateDisparo(this)">QUA</span>
+                                    <span class="tpl-disp-dia" data-day="4" onclick="alternarDiaTemplateDisparo(this)">QUI</span>
+                                    <span class="tpl-disp-dia" data-day="5" onclick="alternarDiaTemplateDisparo(this)">SEX</span>
+                                    <span class="tpl-disp-dia" data-day="6" onclick="alternarDiaTemplateDisparo(this)">SAB</span>
+                                    <span class="tpl-disp-dia" data-day="0" onclick="alternarDiaTemplateDisparo(this)">DOM</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
             </div>
             <div class="flex justify-end gap-3 mt-6">
                 <button type="button" class="bg-white hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-2xl text-sm font-bold border border-slate-200 transition-all" id="btnCancelarTemplateDisparo" onclick="fecharModalTemplateDisparo()">Cancelar</button>
@@ -4345,12 +4443,13 @@
             try {
                 const { data, error } = await window.supabase
                     .from('SAAS_Templates_Disparo')
-                    .select('id, nome, mensagens, updated_at')
+                    .select('id, nome, mensagens, regras, updated_at')
                     .eq('contaId', contaId)
                     .order('nome', { ascending: true });
                 if (error) throw error;
                 _templatesDisparoCache = data || [];
                 renderTemplatesDisparoLista();
+                void carregarBloqueioDisparosPersonalizados(contaId);
             } catch (e) {
                 console.error(e);
                 _templatesDisparoCache = [];
@@ -4389,6 +4488,7 @@
                 const resumo = resumoTemplateDisparo(r);
                 const id = Number(r.id);
                 const badges = ['<span class="tpl-disp-badge brand">' + resumo.qtd + (resumo.qtd === 1 ? ' variação' : ' variações') + '</span>']
+                    .concat(regrasTemplateDisparoValidas(r.regras) ? ['<span class="tpl-disp-badge"><i class="fa-regular fa-clock"></i>Regras definidas</span>'] : [])
                     .concat(resumo.tipos.map(function (t) {
                         const info = TEMPLATE_DISPARO_TIPOS_MIDIA[t];
                         return '<span class="tpl-disp-badge"><i class="' + info.icone + '"></i>' + info.rotulo + '</span>';
@@ -4407,6 +4507,103 @@
                     '<div class="tpl-disp-acoes">' + acoes + '</div>' +
                 '</div>';
             }).join('');
+        }
+
+        // Regras opcionais do disparo no template: { intervalMin, intervalMax, pauseAfterMessages, pauseMinutes, startTime, endTime, selectedDays }.
+        function regrasTemplateDisparoValidas(r) {
+            return !!(r && typeof r === 'object' && !Array.isArray(r));
+        }
+
+        function preencherRegrasTemplateDisparo(regras, somenteLeitura) {
+            const ativo = regrasTemplateDisparoValidas(regras);
+            const r = ativo ? regras : {};
+            const valor = function (id, v, padrao) { const el = document.getElementById(id); if (el) el.value = v != null && v !== '' ? String(v) : padrao; };
+            valor('tplRegIntervalMin', r.intervalMin, '30');
+            valor('tplRegIntervalMax', r.intervalMax, '60');
+            valor('tplRegPauseAfter', r.pauseAfterMessages, '20');
+            valor('tplRegPauseMinutes', r.pauseMinutes, '10');
+            valor('tplRegStartTime', r.startTime, '08:00');
+            valor('tplRegEndTime', r.endTime, '18:00');
+            const dias = ativo && Array.isArray(r.selectedDays) ? r.selectedDays.map(Number) : [1, 2, 3, 4, 5];
+            document.querySelectorAll('#tplRegDias .tpl-disp-dia').forEach(function (el) {
+                el.classList.toggle('ativo', dias.includes(Number(el.getAttribute('data-day'))));
+            });
+            const toggle = document.getElementById('modalTemplateDisparoRegrasAtivo');
+            if (toggle) { toggle.checked = ativo; toggle.disabled = !!somenteLeitura; }
+            const det = document.getElementById('modalTemplateDisparoRegras');
+            if (det) { det.open = false; det.style.display = somenteLeitura && !ativo ? 'none' : ''; }
+            atualizarRegrasTemplateDisparoUI();
+        }
+
+        function atualizarRegrasTemplateDisparoUI() {
+            const ativo = !!document.getElementById('modalTemplateDisparoRegrasAtivo')?.checked;
+            const bloqueado = !ativo || !!(_templateDisparoEditor && _templateDisparoEditor.somenteLeitura);
+            document.querySelectorAll('#modalTemplateDisparoRegrasCampos input').forEach(function (el) { el.disabled = bloqueado; });
+            document.querySelectorAll('#tplRegDias .tpl-disp-dia').forEach(function (el) { el.classList.toggle('desativado', bloqueado); });
+            const badge = document.getElementById('modalTemplateDisparoRegrasBadge');
+            if (badge) { badge.textContent = ativo ? 'Ativado' : 'Desativado'; badge.classList.toggle('brand', ativo); }
+        }
+
+        function alternarDiaTemplateDisparo(el) {
+            if (!el || el.classList.contains('desativado')) return;
+            el.classList.toggle('ativo');
+        }
+
+        /** null = template sem regras; { erro } = campos inválidos; { regras } = regras para salvar. */
+        function lerRegrasTemplateDisparo() {
+            if (!document.getElementById('modalTemplateDisparoRegrasAtivo')?.checked) return null;
+            const num = function (id) { return parseInt(document.getElementById(id)?.value, 10); };
+            const hora = function (id) { return String(document.getElementById(id)?.value || '').slice(0, 5); };
+            const intervalMin = num('tplRegIntervalMin'), intervalMax = num('tplRegIntervalMax');
+            const pauseAfterMessages = num('tplRegPauseAfter'), pauseMinutes = num('tplRegPauseMinutes');
+            const startTime = hora('tplRegStartTime'), endTime = hora('tplRegEndTime');
+            const selectedDays = Array.from(document.querySelectorAll('#tplRegDias .tpl-disp-dia.ativo')).map(function (el) { return Number(el.getAttribute('data-day')); });
+            if (!Number.isFinite(intervalMin) || intervalMin < 5) return { erro: 'Configurações do disparo: o intervalo mínimo é de 5 segundos.' };
+            if (!Number.isFinite(intervalMax) || intervalMax < intervalMin) return { erro: 'Configurações do disparo: o intervalo máximo deve ser maior ou igual ao mínimo.' };
+            if (!Number.isFinite(pauseAfterMessages) || pauseAfterMessages < 1 || !Number.isFinite(pauseMinutes) || pauseMinutes < 1) return { erro: 'Configurações do disparo: preencha a pausa automática (mínimo 1).' };
+            if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) return { erro: 'Configurações do disparo: preencha o horário de envio.' };
+            if (startTime >= endTime) return { erro: 'Configurações do disparo: o horário final deve ser depois do inicial.' };
+            if (!selectedDays.length) return { erro: 'Configurações do disparo: selecione pelo menos um dia da semana.' };
+            return { regras: { intervalMin, intervalMax, pauseAfterMessages, pauseMinutes, startTime, endTime, selectedDays } };
+        }
+
+        async function carregarBloqueioDisparosPersonalizados(contaId) {
+            const toggle = document.getElementById('templatesDisparoBloquearToggle');
+            if (!toggle || !window.supabase || !contaId) return;
+            toggle.disabled = !_usuarioEhAdminConta;
+            try {
+                const { data, error } = await window.supabase
+                    .from('SAAS_Contas')
+                    .select('bloquearDisparosPersonalizados')
+                    .eq('id', contaId)
+                    .maybeSingle();
+                if (error) throw error;
+                toggle.checked = !!(data && data.bloquearDisparosPersonalizados);
+            } catch (e) {
+                console.warn('Bloqueio de disparos personalizados:', e);
+                toggle.checked = false;
+                toggle.disabled = true;
+            }
+        }
+
+        async function salvarBloqueioDisparosPersonalizados(input) {
+            const desejado = !!input.checked;
+            let contaId;
+            try { contaId = await obterUserIdComStatus(); } catch (e) { input.checked = !desejado; if (e && e.message === 'STATUS_BLOQUEADO') return; showError('Sessão inválida.'); return; }
+            if (!contaId || !window.supabase || !_usuarioEhAdminConta) { input.checked = !desejado; showError('Apenas administradores podem alterar esta opção.'); return; }
+            input.disabled = true;
+            try {
+                const { data, error } = await window.supabase.rpc('f_salvar_bloqueio_disparos_personalizados', { p_conta_id: contaId, p_bloquear: desejado });
+                if (error) throw error;
+                if (data !== true) throw new Error('sem permissão');
+                showSuccess(desejado ? 'Disparos personalizados bloqueados: só é possível disparar com template.' : 'Disparos personalizados liberados.');
+            } catch (e) {
+                console.error(e);
+                input.checked = !desejado;
+                showError('Não foi possível salvar a opção.');
+            } finally {
+                input.disabled = !_usuarioEhAdminConta;
+            }
         }
 
         function usarTemplateDisparo(id) {
@@ -4457,6 +4654,7 @@
             const btnCancelar = document.getElementById('btnCancelarTemplateDisparo');
             if (btnCancelar) btnCancelar.textContent = somenteLeitura ? 'Fechar' : 'Cancelar';
             renderVariacoesTemplateDisparo();
+            preencherRegrasTemplateDisparo(row ? row.regras : null, somenteLeitura);
             document.getElementById('modalTemplateDisparoOverlay')?.classList.add('show');
             if (!somenteLeitura) {
                 carregarCamposPersTemplateDisparo().then(function () {
@@ -4646,6 +4844,9 @@
                 mensagens.push(item);
             }
             if (!mensagens.some(function (m) { return m.text; })) { showError('Escreva o texto de pelo menos uma variação.'); return; }
+            const regrasLidas = lerRegrasTemplateDisparo();
+            if (regrasLidas && regrasLidas.erro) { showError(regrasLidas.erro); return; }
+            const regras = regrasLidas ? regrasLidas.regras : null;
             let contaId;
             try { contaId = await obterUserIdComStatus(); } catch (e) { if (e && e.message === 'STATUS_BLOQUEADO') return; showError('Sessão inválida.'); return; }
             if (!contaId || !window.supabase) { showError('Sessão inválida.'); return; }
@@ -4657,12 +4858,12 @@
             try {
                 if (editando) {
                     const { data, error } = await window.supabase.from('SAAS_Templates_Disparo')
-                        .update({ nome, mensagens }).eq('id', ed.id).eq('contaId', contaId).select('id');
+                        .update({ nome, mensagens, regras }).eq('id', ed.id).eq('contaId', contaId).select('id');
                     if (error) throw error;
                     if (!data || !data.length) throw new Error('sem permissão');
                     showSuccess('Template atualizado.');
                 } else {
-                    const { error } = await window.supabase.from('SAAS_Templates_Disparo').insert({ contaId, nome, mensagens });
+                    const { error } = await window.supabase.from('SAAS_Templates_Disparo').insert({ contaId, nome, mensagens, regras });
                     if (error) throw error;
                     showSuccess('Template criado com sucesso.');
                 }

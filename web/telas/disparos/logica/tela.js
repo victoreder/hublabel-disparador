@@ -70,6 +70,7 @@ exporNoWindow({
     get handleEditMentionToggleClick() { return handleEditMentionToggleClick; }, set handleEditMentionToggleClick(v) { handleEditMentionToggleClick = v; },
     get toggleEditScheduleInput() { return toggleEditScheduleInput; }, set toggleEditScheduleInput(v) { toggleEditScheduleInput = v; },
     get editarDisparo() { return editarDisparo; }, set editarDisparo(v) { editarDisparo = v; },
+    get aplicarTravasTemplateEdicao() { return aplicarTravasTemplateEdicao; }, set aplicarTravasTemplateEdicao(v) { aplicarTravasTemplateEdicao = v; },
     get collectCheckedValues() { return collectCheckedValues; }, set collectCheckedValues(v) { collectCheckedValues = v; },
     get saveEditDisparo() { return saveEditDisparo; }, set saveEditDisparo(v) { saveEditDisparo = v; },
     get retomarDisparo() { return retomarDisparo; }, set retomarDisparo(v) { retomarDisparo = v; },
@@ -1076,9 +1077,58 @@ async function editarDisparo(id, event) {
         } catch (_) {}
     }
     updateEditMentionToggleUI();
+    await aplicarTravasTemplateEdicao(d, contaId, isGrupo);
     openEditDisparoModalUI();
 }
 window.editarDisparo = editarDisparo;
+
+/**
+ * Disparo criado com template de disparo (ou conta com "bloquear disparos personalizados"): as mensagens
+ * não mudam na edição; se o template define as regras, intervalo/pausa/horário/dias também não.
+ * O edit_disparo do banco aplica a mesma regra; aqui só mostra travado.
+ */
+async function aplicarTravasTemplateEdicao(d, contaId, isGrupo) {
+    const lista = document.getElementById('editDisparoMensagensList');
+    const avisoMsgs = document.getElementById('editMsgsTravadasAviso');
+    const avisoRegras = document.getElementById('editRegrasTravadasAviso');
+    const camposRegras = ['editIntervalMin', 'editIntervalMax', 'editPauseAfter', 'editPauseMinutes', 'editStartTime', 'editEndTime'];
+    const dias = document.getElementById('editSelectedDays');
+    const travar = (msgs, regras, textoMsgs) => {
+        if (lista) {
+            lista.classList.toggle('med-travado', msgs);
+            lista.querySelectorAll('textarea').forEach(t => { t.readOnly = msgs; });
+        }
+        if (avisoMsgs) {
+            avisoMsgs.hidden = !msgs;
+            const span = avisoMsgs.querySelector('span');
+            if (span) span.textContent = textoMsgs || '';
+        }
+        if (avisoRegras) avisoRegras.hidden = !regras;
+        camposRegras.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = regras; });
+        if (dias) dias.classList.toggle('med-regras-travadas', regras);
+    };
+    travar(false, false);
+    if (isGrupo || !window.supabase) return;
+    let tplId = null, regras = null, bloqueado = false;
+    try {
+        const { data } = await window.supabase.from('SAAS_Disparos').select('idTemplateDisparo').eq('id', d.id).maybeSingle();
+        tplId = data && data.idTemplateDisparo != null ? data.idTemplateDisparo : null;
+    } catch (_) {}
+    try {
+        const { data } = await window.supabase.from('SAAS_Contas').select('bloquearDisparosPersonalizados').eq('id', contaId).maybeSingle();
+        bloqueado = !!(data && data.bloquearDisparosPersonalizados);
+    } catch (_) {}
+    if (tplId != null) {
+        try {
+            const { data } = await window.supabase.from('SAAS_Templates_Disparo').select('regras').eq('id', tplId).maybeSingle();
+            regras = data && data.regras && typeof data.regras === 'object' && !Array.isArray(data.regras) ? data.regras : null;
+        } catch (_) {}
+    }
+    const texto = tplId != null
+        ? 'Mensagens do template de disparo: não podem ser editadas.'
+        : 'Esta conta bloqueia disparos personalizados: as mensagens não podem ser editadas.';
+    travar(tplId != null || bloqueado, !!regras, texto);
+}
 
 function collectCheckedValues(containerId) {
     const root = document.getElementById(containerId);

@@ -41,9 +41,12 @@ exporNoWindow({
     get renderSelectedCrmStages() { return renderSelectedCrmStages; }, set renderSelectedCrmStages(v) { renderSelectedCrmStages = v; },
     get renderSegmentError() { return renderSegmentError; }, set renderSegmentError(v) { renderSegmentError = v; },
     get templateDisparoSelecionado() { return templateDisparoSelecionado; }, set templateDisparoSelecionado(v) { templateDisparoSelecionado = v; },
+    get bloquearDisparosPersonalizados() { return bloquearDisparosPersonalizados; }, set bloquearDisparosPersonalizados(v) { bloquearDisparosPersonalizados = v; },
     get escTemplateDisparo() { return escTemplateDisparo; }, set escTemplateDisparo(v) { escTemplateDisparo = v; },
     get getMensagensTemplateDisparo() { return getMensagensTemplateDisparo; }, set getMensagensTemplateDisparo(v) { getMensagensTemplateDisparo = v; },
     get loadTemplatesDisparo() { return loadTemplatesDisparo; }, set loadTemplatesDisparo(v) { loadTemplatesDisparo = v; },
+    get getRegrasTemplateDisparo() { return getRegrasTemplateDisparo; }, set getRegrasTemplateDisparo(v) { getRegrasTemplateDisparo = v; },
+    get aplicarRegrasTemplateDisparo() { return aplicarRegrasTemplateDisparo; }, set aplicarRegrasTemplateDisparo(v) { aplicarRegrasTemplateDisparo = v; },
     get onTemplateDisparoChange() { return onTemplateDisparoChange; }, set onTemplateDisparoChange(v) { onTemplateDisparoChange = v; },
     get createMediaPreviewFromLink() { return createMediaPreviewFromLink; }, set createMediaPreviewFromLink(v) { createMediaPreviewFromLink = v; },
     get normalizeCustomFieldKey() { return normalizeCustomFieldKey; }, set normalizeCustomFieldKey(v) { normalizeCustomFieldKey = v; },
@@ -1260,6 +1263,8 @@ function renderSegmentError() {
 // Com um template escolhido, as mensagens vêm dele (com as variações e mídias) e não podem ser editadas aqui.
 let templatesDisparo = [];
 let templateDisparoSelecionado = null;
+let bloquearDisparosPersonalizados = false;
+const REGRAS_TEMPLATE_CAMPOS = ['intervalMin', 'intervalMax', 'pauseAfterMessages', 'pauseMinutes', 'startTime', 'endTime'];
 const TEMPLATE_DISPARO_ROTULO_MIDIA = { image: 'Imagem', video: 'Vídeo', audio: 'Áudio', document: 'Documento' };
 
 function escTemplateDisparo(v) {
@@ -1289,7 +1294,7 @@ async function loadTemplatesDisparo(contaId) {
     try {
         const { data, error } = await window.supabase
             .from('SAAS_Templates_Disparo')
-            .select('id, nome, mensagens')
+            .select('id, nome, mensagens, regras')
             .eq('contaId', contaId)
             .order('nome', { ascending: true });
         if (error) throw error;
@@ -1299,12 +1304,28 @@ async function loadTemplatesDisparo(contaId) {
         console.warn('⚠️ Nao foi possível carregar os templates de disparo:', error);
         templatesDisparo = [];
     }
+    try {
+        const { data: conta, error: erroConta } = await window.supabase
+            .from('SAAS_Contas')
+            .select('bloquearDisparosPersonalizados')
+            .eq('id', contaId)
+            .maybeSingle();
+        if (erroConta) throw erroConta;
+        bloquearDisparosPersonalizados = !!(conta && conta.bloquearDisparosPersonalizados);
+    } catch (error) {
+        bloquearDisparosPersonalizados = false;
+    }
     const atual = select.value;
-    select.innerHTML = '<option value="">Nenhum (escrever as mensagens)</option>' + templatesDisparo.map(t => {
+    const opcaoVazia = bloquearDisparosPersonalizados
+        ? '<option value="">Selecione um template...</option>'
+        : '<option value="">Nenhum (escrever as mensagens)</option>';
+    select.innerHTML = opcaoVazia + templatesDisparo.map(t => {
         const qtd = Array.isArray(t.mensagens) ? t.mensagens.length : 0;
         return `<option value="${escTemplateDisparo(t.id)}">${escTemplateDisparo(t.nome || 'Sem nome')} (${qtd} ${qtd === 1 ? 'variação' : 'variações'})</option>`;
     }).join('');
-    section.hidden = templatesDisparo.length === 0;
+    section.hidden = templatesDisparo.length === 0 && !bloquearDisparosPersonalizados;
+    const vazio = document.getElementById('templateDisparoVazio');
+    if (vazio) vazio.hidden = !(bloquearDisparosPersonalizados && templatesDisparo.length === 0);
     const daUrl = new URLSearchParams(window.location.search).get('templateDisparo');
     const escolhido = atual || daUrl || '';
     if (escolhido && templatesDisparo.some(t => String(t.id) === String(escolhido))) {
@@ -1312,16 +1333,49 @@ async function loadTemplatesDisparo(contaId) {
     } else {
         select.value = '';
     }
-    onTemplateDisparoChange();
+    onTemplateDisparoChange({ automatico: true });
 }
 
-function onTemplateDisparoChange() {
+/** Regras do template (intervalo, pausa, horário, dias) ou null quando quem dispara escolhe. */
+function getRegrasTemplateDisparo() {
+    const r = templateDisparoSelecionado && templateDisparoSelecionado.regras;
+    return r && typeof r === 'object' && !Array.isArray(r) ? r : null;
+}
+
+function aplicarRegrasTemplateDisparo() {
+    const regras = getRegrasTemplateDisparo();
+    const container = document.querySelector('#stepContent3 .main-schedule-container');
+    const aviso = document.getElementById('templateRegrasAviso');
+    if (aviso) aviso.hidden = !regras;
+    if (container) {
+        container.querySelectorAll('.schedule-section').forEach(sec => {
+            if (sec.querySelector('#scheduleToggle')) return;
+            sec.classList.toggle('regras-travadas-template', !!regras);
+        });
+    }
+    REGRAS_TEMPLATE_CAMPOS.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (regras && regras[id] != null && regras[id] !== '') el.value = String(regras[id]);
+        el.disabled = !!regras;
+    });
+    if (regras && Array.isArray(regras.selectedDays)) {
+        selectedDays = regras.selectedDays.map(d => parseInt(d, 10)).filter(d => d >= 0 && d <= 6);
+        document.querySelectorAll('#daysGrid .day-btn').forEach(btn => {
+            btn.classList.toggle('selected', selectedDays.includes(parseInt(btn.getAttribute('data-day'), 10)));
+        });
+        if (typeof updateSelectedDaysDisplay === 'function') updateSelectedDaysDisplay();
+    }
+}
+
+function onTemplateDisparoChange(opcoes) {
+    const automatico = !!(opcoes && opcoes.automatico);
     const select = document.getElementById('templateDisparoSelect');
     const resumo = document.getElementById('templateDisparoResumo');
     const messagesSection = document.getElementById('messagesSection');
     const id = select ? select.value : '';
     templateDisparoSelecionado = id ? (templatesDisparo.find(t => String(t.id) === String(id)) || null) : null;
-    if (messagesSection) messagesSection.hidden = !!templateDisparoSelecionado;
+    if (messagesSection) messagesSection.hidden = !!templateDisparoSelecionado || bloquearDisparosPersonalizados;
     if (resumo) {
         const msgs = getMensagensTemplateDisparo();
         if (!msgs) {
@@ -1338,8 +1392,13 @@ function onTemplateDisparoChange() {
                 '</div>').join('');
         }
     }
+    aplicarRegrasTemplateDisparo();
     if (typeof updateStats === 'function') updateStats();
     if (typeof updatePreview === 'function') updatePreview();
+    // Template com as regras prontas: vai direto para a última etapa (revisão e agendamento).
+    if (!automatico && getRegrasTemplateDisparo() && typeof currentWizardStep !== 'undefined' && currentWizardStep === 2) {
+        wizardNext();
+    }
 }
 
 /** Preview do celular para uma mídia de template (só o link; não há o arquivo local). */
@@ -2984,7 +3043,9 @@ function validateForm() {
             }
         }
     
-        if (!hasTextMessage) {
+        if (bloquearDisparosPersonalizados && !mensagensTemplate) {
+            warnings.push('Esta conta só permite disparos com template: escolha um template de disparo');
+        } else if (!hasTextMessage) {
             warnings.push('Adicione pelo menos uma mensagem com texto');
         }
 
@@ -3182,6 +3243,7 @@ async function handleSubmit(e) {
     settings.endTime = endTime;
     settings.selectedDays = selectedDays;
     settings.mostrarMensagem = document.getElementById('mostrarMensagemToggle')?.checked ?? true;
+    if (templateDisparoSelecionado) settings.templateDisparoId = templateDisparoSelecionado.id;
     
     let contaId;
     try {

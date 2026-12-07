@@ -1991,6 +1991,11 @@ body.dark-mode .modal-disparo-btn-danger {
     box-shadow: 0 0 0 3px rgba(37,211,102,0.12);
     background: #fff;
 }
+.med-aviso-travado { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 600; color: #475569; background: #f1f5f9; border-radius: 10px; padding: 9px 12px; margin: 8px 0 12px; }
+.med-aviso-travado[hidden] { display: none; }
+body.dark-mode .med-aviso-travado { background: rgba(51,65,85,0.45); color: #cbd5e1; }
+.med-travado .med-btn-link, .med-travado .med-media-label, .med-travado .med-media-btns, .med-travado + .add-message-btn { display: none !important; }
+.med-regras-travadas { pointer-events: none; opacity: 0.6; }
 .med-msg-item {
     background: #fff;
     border: 1px solid #e2e8f0;

@@ -2010,6 +2010,11 @@
             box-shadow: 0 0 0 3px rgba(37,211,102,0.12);
             background: #fff;
         }
+        .med-aviso-travado { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 600; color: #475569; background: #f1f5f9; border-radius: 10px; padding: 9px 12px; margin: 8px 0 12px; }
+        .med-aviso-travado[hidden] { display: none; }
+        body.dark-mode .med-aviso-travado { background: rgba(51,65,85,0.45); color: #cbd5e1; }
+        .med-travado .med-btn-link, .med-travado .med-media-label, .med-travado .med-media-btns, .med-travado + .add-message-btn { display: none !important; }
+        .med-regras-travadas { pointer-events: none; opacity: 0.6; }
         .med-msg-item {
             background: #fff;
             border: 1px solid #e2e8f0;
@@ -3381,12 +3386,14 @@
                     <h2 class="step-card-title">O que vamos enviar?</h2>
                     <p class="step-card-desc">Crie variações de mensagens. O sistema enviará apenas 1 por contato.</p>
                     <label class="section-title">Mensagens a serem enviadas *</label>
+                    <div id="editMsgsTravadasAviso" class="med-aviso-travado" hidden><i class="fa-solid fa-lock"></i> <span></span></div>
                     <div id="editDisparoMensagensList"></div>
                     <button type="button" class="add-message-btn" onclick="addMensagemEditDisparo()"><i class="fa-solid fa-plus"></i> Adicionar mensagem</button>
                 </div>
                 <div class="med-section med-full">
                     <h2 class="step-card-title">Regras e Agendamento</h2>
                     <p class="step-card-desc">Defina os horários, intervalos e proteções anti-bloqueio.</p>
+                    <div id="editRegrasTravadasAviso" class="med-aviso-travado" hidden><i class="fa-solid fa-lock"></i> <span>Intervalo, pausa, horário e dias definidos pelo template: não podem ser alterados. O agendamento continua editável.</span></div>
 
                     <div class="schedule-section">
                         <div class="schedule-title"><span class="schedule-title-bar"></span>Agendar disparo</div>
@@ -4455,9 +4462,58 @@
                 } catch (_) {}
             }
             updateEditMentionToggleUI();
+            await aplicarTravasTemplateEdicao(d, contaId, isGrupo);
             openEditDisparoModalUI();
         }
         window.editarDisparo = editarDisparo;
+
+        /**
+         * Disparo criado com template de disparo (ou conta com "bloquear disparos personalizados"): as mensagens
+         * não mudam na edição; se o template define as regras, intervalo/pausa/horário/dias também não.
+         * O edit_disparo do banco aplica a mesma regra; aqui só mostra travado.
+         */
+        async function aplicarTravasTemplateEdicao(d, contaId, isGrupo) {
+            const lista = document.getElementById('editDisparoMensagensList');
+            const avisoMsgs = document.getElementById('editMsgsTravadasAviso');
+            const avisoRegras = document.getElementById('editRegrasTravadasAviso');
+            const camposRegras = ['editIntervalMin', 'editIntervalMax', 'editPauseAfter', 'editPauseMinutes', 'editStartTime', 'editEndTime'];
+            const dias = document.getElementById('editSelectedDays');
+            const travar = (msgs, regras, textoMsgs) => {
+                if (lista) {
+                    lista.classList.toggle('med-travado', msgs);
+                    lista.querySelectorAll('textarea').forEach(t => { t.readOnly = msgs; });
+                }
+                if (avisoMsgs) {
+                    avisoMsgs.hidden = !msgs;
+                    const span = avisoMsgs.querySelector('span');
+                    if (span) span.textContent = textoMsgs || '';
+                }
+                if (avisoRegras) avisoRegras.hidden = !regras;
+                camposRegras.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = regras; });
+                if (dias) dias.classList.toggle('med-regras-travadas', regras);
+            };
+            travar(false, false);
+            if (isGrupo || !window.supabase) return;
+            let tplId = null, regras = null, bloqueado = false;
+            try {
+                const { data } = await window.supabase.from('SAAS_Disparos').select('idTemplateDisparo').eq('id', d.id).maybeSingle();
+                tplId = data && data.idTemplateDisparo != null ? data.idTemplateDisparo : null;
+            } catch (_) {}
+            try {
+                const { data } = await window.supabase.from('SAAS_Contas').select('bloquearDisparosPersonalizados').eq('id', contaId).maybeSingle();
+                bloqueado = !!(data && data.bloquearDisparosPersonalizados);
+            } catch (_) {}
+            if (tplId != null) {
+                try {
+                    const { data } = await window.supabase.from('SAAS_Templates_Disparo').select('regras').eq('id', tplId).maybeSingle();
+                    regras = data && data.regras && typeof data.regras === 'object' && !Array.isArray(data.regras) ? data.regras : null;
+                } catch (_) {}
+            }
+            const texto = tplId != null
+                ? 'Mensagens do template de disparo: não podem ser editadas.'
+                : 'Esta conta bloqueia disparos personalizados: as mensagens não podem ser editadas.';
+            travar(tplId != null || bloqueado, !!regras, texto);
+        }
 
         function collectCheckedValues(containerId) {
             const root = document.getElementById(containerId);

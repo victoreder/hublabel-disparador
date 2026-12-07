@@ -873,6 +873,43 @@ body.dark-mode .tpl-disp-midia-atual { color: #e2e8f0; }
 .tpl-disp-add:hover { border-color: #__HUB_COR__; color: #__HUB_COR__; }
 .tpl-disp-add:disabled { opacity: 0.5; cursor: not-allowed; }
 body.dark-mode .tpl-disp-add { border-color: rgba(71, 85, 105, 0.6); color: #cbd5e1; }
+.tpl-disp-regras { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; }
+body.dark-mode .tpl-disp-regras { border-color: rgba(71, 85, 105, 0.5); background: rgba(15, 23, 42, 0.35); }
+.tpl-disp-regras > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 800; color: #334155; }
+.tpl-disp-regras > summary::-webkit-details-marker { display: none; }
+.tpl-disp-regras > summary .tpl-disp-regras-chev { transition: transform 0.2s; font-size: 0.75rem; color: #94a3b8; }
+.tpl-disp-regras[open] > summary .tpl-disp-regras-chev { transform: rotate(90deg); }
+.tpl-disp-regras > summary .tpl-disp-regras-opcional { font-weight: 600; color: #94a3b8; }
+.tpl-disp-regras > summary .tpl-disp-badge { margin-left: auto; }
+body.dark-mode .tpl-disp-regras > summary { color: #e2e8f0; }
+.tpl-disp-regras-corpo { padding: 0 16px 16px; }
+.tpl-disp-regras-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+@media (max-width: 640px) { .tpl-disp-regras-grid { grid-template-columns: 1fr; } }
+.tpl-disp-regras-campo label { display: block; font-size: 0.72rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+.tpl-disp-regras-linha { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #64748b; }
+.tpl-disp-regras-linha input { width: 90px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; font-size: 0.85rem; color: #334155; font-family: inherit; }
+.tpl-disp-regras-linha input[type="time"] { width: 130px; }
+.tpl-disp-regras-linha input:focus { outline: none; border-color: #__HUB_COR__; }
+.tpl-disp-regras-linha input:disabled { opacity: 0.55; }
+body.dark-mode .tpl-disp-regras-linha input { background: rgba(15, 23, 42, 0.6); border-color: rgba(71, 85, 105, 0.6); color: #e2e8f0; color-scheme: dark; }
+.tpl-disp-dias { display: flex; flex-wrap: wrap; gap: 6px; }
+.tpl-disp-dia { border: 1px solid #e2e8f0; background: #fff; color: #475569; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 10px; cursor: pointer; user-select: none; }
+.tpl-disp-dia.ativo { background: rgba(__HUB_COR_RGB__, 0.12); border-color: #__HUB_COR__; color: #__HUB_COR__; }
+.tpl-disp-dia.desativado { opacity: 0.55; cursor: not-allowed; }
+body.dark-mode .tpl-disp-dia { background: rgba(30, 41, 59, 0.8); border-color: rgba(71, 85, 105, 0.6); color: #e2e8f0; }
+.tpl-disp-switch { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
+.tpl-disp-switch input { opacity: 0; width: 0; height: 0; }
+.tpl-disp-switch span { position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; transition: background 0.2s; cursor: pointer; }
+.tpl-disp-switch span::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform 0.2s; }
+.tpl-disp-switch input:checked + span { background: #__HUB_COR__; }
+.tpl-disp-switch input:checked + span::before { transform: translateX(18px); }
+.tpl-disp-switch input:disabled + span { opacity: 0.55; cursor: not-allowed; }
+.tpl-disp-opcao { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 16px; margin-bottom: 16px; }
+body.dark-mode .tpl-disp-opcao { border-color: rgba(71, 85, 105, 0.5); }
+.tpl-disp-opcao-titulo { font-size: 0.875rem; font-weight: 800; color: #0f172a; }
+body.dark-mode .tpl-disp-opcao-titulo { color: #f8fafc; }
+.tpl-disp-opcao-desc { font-size: 0.78rem; color: #64748b; margin-top: 2px; }
+body.dark-mode .tpl-disp-opcao-desc { color: #94a3b8; }
 
 /* Color input: borda arredondada visível (o próprio <input type="color"> é quadrado no Chrome/Safari) */
 .config-color-picker-shell {
