@@ -11910,33 +11910,48 @@
                 if (conversaError || !conversaData || !conversaData.idConexao) throw new Error('conversa');
                 const { data: conexaoData, error: conexaoError } = await supabase
                     .from('SAAS_Conexões')
-                    .select('instanceName, Apikey')
+                    .select('instanceName, Apikey, "provedorApi", "urlApi"')
                     .eq('id', conversaData.idConexao)
                     .single();
                 if (conexaoError || !conexaoData) throw new Error('conexao');
+                const hubApi = window.HubLabelApi;
+                const isUaz = !!(hubApi && typeof hubApi.isUazapi === 'function' && hubApi.isUazapi(conexaoData));
                 const instanceName = conexaoData.instanceName || '';
                 const apikey = conexaoData.Apikey || '';
-                if (!instanceName || !apikey) throw new Error('credenciais');
-                const telefoneRaw = conversaData.telefone || currentConversationPhone || '';
-                const remoteJid = normalizeTelefoneToWhatsappJid(telefoneRaw);
-                if (!remoteJid) throw new Error('telefone');
-                const url = '__HUB_EVOLUTION_URL__/chat/deleteMessageForEveryone/' + encodeURIComponent(instanceName);
-                const body = {
-                    id: messageEvolutionId,
-                    remoteJid: remoteJid,
-                    fromMe: true,
-                    paticipant: 'paticipant'
-                };
-                const res = await fetch(url, {
-                    method: 'DELETE',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'apikey': apikey
-                    },
-                    body: JSON.stringify(body)
-                });
+                if (!apikey || (!isUaz && !instanceName)) throw new Error('credenciais');
+                let res;
+                if (isUaz) {
+                    // UazAPI: POST {urlApi}/message/delete — body { id }, autenticação pelo header "token".
+                    const cx = await hubApi.ensureUrlApi(conexaoData);
+                    const base = hubApi.baseUrl(cx);
+                    if (!base) throw new Error('urlApi');
+                    res = await fetch(base + '/message/delete', {
+                        method: 'POST',
+                        headers: hubApi.authHeaders(cx),
+                        body: JSON.stringify({ id: messageEvolutionId })
+                    });
+                } else {
+                    const telefoneRaw = conversaData.telefone || currentConversationPhone || '';
+                    const remoteJid = normalizeTelefoneToWhatsappJid(telefoneRaw);
+                    if (!remoteJid) throw new Error('telefone');
+                    const url = '__HUB_EVOLUTION_URL__/chat/deleteMessageForEveryone/' + encodeURIComponent(instanceName);
+                    const body = {
+                        id: messageEvolutionId,
+                        remoteJid: remoteJid,
+                        fromMe: true,
+                        paticipant: 'paticipant'
+                    };
+                    res = await fetch(url, {
+                        method: 'DELETE',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'apikey': apikey
+                        },
+                        body: JSON.stringify(body)
+                    });
+                }
                 if (!res.ok) {
-                    console.warn('Evolution deleteMessageForEveryone:', res.status);
+                    console.warn(isUaz ? 'UazAPI message/delete:' : 'Evolution deleteMessageForEveryone:', res.status);
                     if (typeof showToast === 'function') showToast('Nao foi possível excluir essa mensagem.', 'error');
                     resetDeleteMessageModalButtons();
                     return;
@@ -11948,7 +11963,7 @@
                     .update({ apagada: true })
                     .eq('id', idNum);
                 if (upErr) {
-                    console.error('Supabase apagada após Evolution:', upErr);
+                    console.error('Supabase apagada após excluir no WhatsApp:', upErr);
                     if (typeof showToast === 'function') showToast('Nao foi possível excluir essa mensagem.', 'error');
                     resetDeleteMessageModalButtons();
                     return;
