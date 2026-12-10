@@ -4490,6 +4490,28 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
          * @param {Object} [opts] - Opcoes: { messageId, isSent } para incluir botões dentro da mídia (imagem/vídeo)
          * @returns {string|{html: string, hasMediaActions: boolean}} HTML do conteudo ou objeto com html e hasMediaActions
          */
+        /** Tipos com conteúdo estruturado: rótulo quando a linha não tem texto (mensagens antigas). */
+        const TIPOS_ESTRUTURADOS_ROTULO = {
+            'contactmessage': '👤 Card de contato',
+            'contactsarraymessage': '👤 Cards de contato',
+            'locationmessage': '📍 Localização',
+            'livelocationmessage': '📍 Localização em tempo real',
+            'buttonsmessage': '🔘 Mensagem com botões',
+            'buttonsresponsemessage': '🔘 Resposta de botão',
+            'listmessage': '📋 Lista de opções',
+            'listresponsemessage': '📋 Resposta de lista',
+            'templatemessage': '📋 Mensagem de template',
+            'templatebuttonreplymessage': '🔘 Resposta de botão',
+            'interactivemessage': '🔘 Mensagem interativa',
+            'interactiveresponsemessage': '🔘 Resposta interativa',
+            'productmessage': '🛍️ Produto',
+            'albummessage': '🖼️ Álbum',
+            'pollcreationmessage': '📊 Enquete',
+            'pollcreationmessagev3': '📊 Enquete',
+            'eventmessage': '📅 Evento',
+            'ordermessage': '🧾 Pedido'
+        };
+
         function generateMessageContent(msg, opts) {
             const messageText = msg.mensagem || '';
             const tipoMensagem = (msg.tipoMensagem || '').toLowerCase();
@@ -4630,10 +4652,18 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 }
                 return mediaHtml;
             }
+            if (tipoMensagem === 'contactmessage' || tipoMensagem === 'contactsarraymessage') {
+                const cardHtml = formatContactCardHtml(messageText);
+                if (cardHtml) return cardHtml;
+            }
             if (
                 tipoMensagem === 'buttonsmessage' ||
                 tipoMensagem === 'buttons' ||
-                tipoMensagem === 'interactivemessage'
+                tipoMensagem === 'interactivemessage' ||
+                tipoMensagem === 'listmessage' ||
+                tipoMensagem === 'templatemessage' ||
+                tipoMensagem === 'pollcreationmessage' ||
+                tipoMensagem === 'pollcreationmessagev3'
             ) {
                 return formatButtonsMessageHtml(messageText);
             }
@@ -4641,6 +4671,10 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             if (messageText && /^\s*[•\-\*]\s+/m.test(messageText) && /\n\s*[•\-\*]\s+/.test(messageText)) {
                 const parsedButtons = parseButtonsPreviewFromText(messageText);
                 if (parsedButtons.buttons.length) return formatButtonsMessageHtml(messageText);
+            }
+            if (!messageText && TIPOS_ESTRUTURADOS_ROTULO[tipoMensagem]) {
+                // Recebida antes da leitura desses tipos: o conteúdo não foi gravado.
+                return `<span class="message-text message-text-sem-conteudo"><em>${escapeHtml(TIPOS_ESTRUTURADOS_ROTULO[tipoMensagem])} (conteúdo não disponível)</em></span>`;
             }
             return messageText ? `<span class="message-text">${formatMessageTextHtml(messageText)}</span>` : '';
         }
@@ -5482,6 +5516,66 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
         }
 
         /** Extrai corpo, labels dos botões (linhas •) e rodapé (_texto_) do preview salvo. */
+        /**
+         * Card de contato (vCard). O backend grava em `mensagem` um bloco por contato:
+         * "👤 <nome>", linhas "📞 <telefone>" (com "(wa <número>)" quando o número do WhatsApp
+         * difere do exibido), "✉️ <e-mail>" e uma linha opcional de descrição.
+         */
+        function parseContactCardsFromText(text) {
+            const cards = [];
+            let atual = null;
+            String(text || '').split(/\r?\n/).forEach(function (linhaBruta) {
+                const linha = linhaBruta.trim();
+                if (!linha) return;
+                if (linha.indexOf('👤') === 0) {
+                    atual = { nome: linha.replace(/^👤\s*/, ''), telefones: [], emails: [], extra: [] };
+                    cards.push(atual);
+                    return;
+                }
+                if (!atual) return;
+                if (linha.indexOf('📞') === 0) {
+                    const corpo = linha.replace(/^📞\s*/, '');
+                    const wa = corpo.match(/\(wa\s+(\d+)\)\s*$/);
+                    const exibicao = corpo.replace(/\s*\(wa\s+\d+\)\s*$/, '');
+                    atual.telefones.push({ exibicao: exibicao, numero: wa ? wa[1] : exibicao.replace(/\D/g, '') });
+                } else if (linha.indexOf('✉️') === 0) {
+                    atual.emails.push(linha.replace(/^✉️\s*/, ''));
+                } else {
+                    atual.extra.push(linha);
+                }
+            });
+            return cards;
+        }
+
+        function formatContactCardHtml(text) {
+            const cards = parseContactCardsFromText(text);
+            if (!cards.length) return '';
+            return cards.map(function (c) {
+                const inicial = escapeHtml((c.nome || '?').trim().charAt(0).toUpperCase() || '?');
+                const telefonesHtml = c.telefones.map(function (t) {
+                    return `<div class="message-contact-card-phone">${escapeHtml(t.exibicao)}</div>`;
+                }).join('');
+                const emailsHtml = c.emails.map(function (e) {
+                    return `<div class="message-contact-card-extra">${escapeHtml(e)}</div>`;
+                }).join('');
+                const extraHtml = c.extra.length ? `<div class="message-contact-card-extra">${escapeHtml(c.extra.join(' '))}</div>` : '';
+                const principal = c.telefones.find(function (t) { return t.numero && t.numero.length >= 10; });
+                const acaoHtml = principal
+                    ? `<button type="button" class="message-contact-card-action" data-nome="${escapeDataAttr(c.nome)}" data-telefone="${escapeDataAttr(principal.numero)}" onclick="event.stopPropagation(); window.abrirConversaDoCardContato(this)">Abrir conversa</button>`
+                    : '';
+                return `<div class="message-contact-card">
+  <div class="message-contact-card-head">
+    <div class="message-contact-card-avatar" aria-hidden="true">${inicial}</div>
+    <div class="message-contact-card-info">
+      <div class="message-contact-card-name">${escapeHtml(c.nome || 'Contato')}</div>
+      ${telefonesHtml}${emailsHtml}${extraHtml}
+    </div>
+  </div>
+  ${acaoHtml}
+</div>`;
+            }).join('');
+        }
+
         function parseButtonsPreviewFromText(text) {
             const lines = String(text || '').split(/\r?\n/);
             const bodyLines = [];
@@ -10841,7 +10935,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 'document': '📄 Documento',
                 'sticker': '🎭 Sticker'
             };
-            return labels[tipo] || 'Nova conversa';
+            return labels[tipo] || TIPOS_ESTRUTURADOS_ROTULO[tipo] || 'Nova conversa';
         }
 
         function isTruthyFromMe(fromMe) {
@@ -15718,6 +15812,39 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             }
         }
 
+        /** "Abrir conversa" do card de contato: abre a nova conversa já preenchida com nome e número. */
+        async function abrirConversaDoCardContato(botao) {
+            const nome = (botao && botao.getAttribute('data-nome')) || '';
+            const telefone = String((botao && botao.getAttribute('data-telefone')) || '').replace(/\D/g, '');
+            if (!telefone) return;
+            await openNewConversationModal();
+            const modal = document.getElementById('newConversationModal');
+            if (!modal || !modal.classList.contains('active')) return;
+            setNewConversationMode('new');
+            const nn = document.getElementById('newConvNewNome');
+            const nt = document.getElementById('newConvNewTelefone');
+            const ddiSel = document.getElementById('newConvNewDDI');
+            // O formulário pede DDI (select) e DDD + número separados: usa o DDI mais longo que casar.
+            let local = telefone;
+            if (ddiSel) {
+                const ddis = Array.from(ddiSel.options)
+                    .map(function (o) { return String(o.value || '').replace(/\D/g, ''); })
+                    .filter(Boolean)
+                    .sort(function (a, b) { return b.length - a.length; });
+                const ddi = ddis.find(function (d) { return telefone.indexOf(d) === 0 && telefone.length - d.length >= 8; });
+                if (ddi) {
+                    ddiSel.value = Array.from(ddiSel.options).find(function (o) { return String(o.value || '').replace(/\D/g, '') === ddi; }).value;
+                    local = telefone.slice(ddi.length);
+                }
+            }
+            if (nn) nn.value = nome;
+            if (nt) {
+                nt.value = local;
+                nt.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
+        window.abrirConversaDoCardContato = abrirConversaDoCardContato;
         window.openNewConversationModal = openNewConversationModal;
         window.closeNewConversationModal = closeNewConversationModal;
         window.setNewConversationMode = setNewConversationMode;

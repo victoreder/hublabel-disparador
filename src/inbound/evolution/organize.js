@@ -1,3 +1,25 @@
+import { extrairTextoMensagem, horarioEnvio, unwrapMessage } from './conteudo.js';
+
+const TIPOS_EMBRULHO = new Set([
+  'ephemeralMessage',
+  'viewOnceMessage',
+  'viewOnceMessageV2',
+  'viewOnceMessageV2Extension',
+  'documentWithCaptionMessage',
+  'deviceSentMessage',
+  'editedMessage',
+]);
+
+/** Tipo real quando a Evolution informa só o embrulho (ex.: documentWithCaptionMessage). */
+function resolverTipoMensagem(messageType, message) {
+  const tipo = messageType || '';
+  if (tipo && !TIPOS_EMBRULHO.has(tipo)) return tipo;
+  const interno = Object.keys(unwrapMessage(message)).find(
+    (k) => k !== 'messageContextInfo' && !TIPOS_EMBRULHO.has(k),
+  );
+  return interno || tipo || 'conversation';
+}
+
 /** Monta payload para f_ingestao_mensagem a partir do webhook Evolution. */
 export function buildIngestaoPayload({ conexao, organized }) {
   return {
@@ -13,6 +35,9 @@ export function buildIngestaoPayload({ conexao, organized }) {
       messageType: organized.messageType,
       arquivoUrl: organized.arquivoUrl,
       mensagemRespondida: organized.mensagemRespondida,
+      // Horário real de envio (created_at); null + horarioIncerto quando não dá para confiar.
+      createdAt: organized.createdAt ?? null,
+      horarioIncerto: Boolean(organized.horarioIncerto),
     },
     evolu: {
       server_url: organized.serverUrl,
@@ -48,15 +73,20 @@ export function organizeEvolutionWebhook(body) {
   const remoteJid = numero + sufixo;
   const lid = jids.find((j) => j.endsWith('@lid')) || '';
 
+  const messageId = key.id ?? null;
+  const fromMe = Boolean(key.fromMe);
+  const horario = horarioEnvio({ messageTimestamp: data.messageTimestamp, fromMe, messageId });
+
   return {
     remoteJid,
     lid,
     pushName: key.fromMe === false ? data.pushName ?? null : null,
-    fromMe: Boolean(key.fromMe),
-    messageId: key.id ?? null,
-    conversation:
-      data.message?.conversation || data.message?.imageMessage?.caption || data.message?.extendedTextMessage?.text || '',
-    messageType: data.messageType || 'conversation',
+    fromMe,
+    messageId,
+    conversation: extrairTextoMensagem(data.message),
+    messageType: resolverTipoMensagem(data.messageType, data.message),
+    createdAt: horario.createdAt,
+    horarioIncerto: horario.horarioIncerto,
     arquivoNomeOriginal: extractOriginalFileName(data.message),
     source: data.source ?? null,
     serverUrl: body.server_url ?? null,
