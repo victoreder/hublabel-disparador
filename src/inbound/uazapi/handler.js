@@ -23,6 +23,7 @@ import {
   isPublicMediaUrl,
   organizeUazapiWebhook,
 } from './organize.js';
+import { respostaErroIngestao } from '../evolution/ingestaoResposta.js';
 
 export async function handleUazapiWebhook(req, inboundConfig, conexaoPreloaded) {
   const body = req.body ?? {};
@@ -84,7 +85,7 @@ export async function handleUazapiWebhook(req, inboundConfig, conexaoPreloaded) 
       conexaoId: idConexao,
       provedor: 'uazapi',
     });
-    return { status: 200, body: resultado };
+    return respostaErroIngestao(resultado);
   }
 
   if (resultado?.contatoId && !organized.fromMe) {

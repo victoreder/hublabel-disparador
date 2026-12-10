@@ -5,7 +5,7 @@ import { iniciarMonitorSobrecarga, recusarSeSobrecarregado } from './sobrecarga.
 
 /**
  * Camada de segurança aplicada a TODAS as requisições do inbound, na ordem:
- *  1. IP banido pelo jail → 403 na hora
+ *  1. IP banido pelo jail → 403 na hora (webhooks de mensagens ficam de fora)
  *  2. varredura de robôs (/.env, /wp-login.php...) → 404 + ban rápido
  *  3. cabeçalhos de segurança
  *  4. sobrecarga → 503 para o que não é essencial
@@ -32,6 +32,19 @@ export function criarFiltroEssencial(inboundConfig) {
   return (req) => exatos.has(req.path) || prefixos.some((p) => req.path === p || req.path.startsWith(`${p}/`));
 }
 
+/**
+ * Webhooks de mensagens (Evolution/UazAPI com ?idConexao=, Meta): passam mesmo com o IP banido.
+ * As ações do painel que usam o mesmo caminho (enviar mensagem, criar conexão...) continuam
+ * sujeitas ao ban.
+ */
+export function criarFiltroWebhookMensagens(inboundConfig) {
+  const evolution = [inboundConfig.evolutionWebhookPath, inboundConfig.evolutionWebhookLegacyPath].filter(Boolean);
+  return (req) => {
+    if (inboundConfig.eventsMetaPath && req.path === inboundConfig.eventsMetaPath) return true;
+    return req.method === 'POST' && evolution.includes(req.path) && req.query?.idConexao != null;
+  };
+}
+
 export function cabecalhosSeguranca({ https }) {
   return (req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
@@ -50,6 +63,7 @@ export function cabecalhosSeguranca({ https }) {
 
 export function aplicarSeguranca(app, { inboundConfig }) {
   const essencial = criarFiltroEssencial(inboundConfig);
+  const webhookMensagens = criarFiltroWebhookMensagens(inboundConfig);
   const limiteGlobal = limitarTaxa({
     nome: 'global',
     max: envInt('API_LIMITE_MINUTO', 300),
@@ -58,7 +72,7 @@ export function aplicarSeguranca(app, { inboundConfig }) {
 
   iniciarMonitorSobrecarga();
 
-  app.use(bloquearBanidos());
+  app.use(bloquearBanidos({ isento: webhookMensagens }));
   app.use(detectarVarredura());
   app.use(cabecalhosSeguranca({ https: inboundConfig.backUrl.startsWith('https://') }));
   app.use(recusarSeSobrecarregado({ essencial }));

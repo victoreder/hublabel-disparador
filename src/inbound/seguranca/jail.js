@@ -64,9 +64,15 @@ export async function segundosDeBan(ip) {
   return restante;
 }
 
-/** Primeiro middleware: IP banido nem chega nas rotas. */
-export function bloquearBanidos() {
+/**
+ * Primeiro middleware: IP banido nem chega nas rotas.
+ * `isento(req)`: rotas que nunca são barradas pelo ban (webhooks da Evolution/Meta). A Evolution
+ * trata 403 como erro definitivo e descarta a mensagem; um ban no IP dela apagava as mensagens
+ * recebidas durante a hora de bloqueio.
+ */
+export function bloquearBanidos({ isento } = {}) {
   return async (req, res, next) => {
+    if (isento?.(req)) return next();
     try {
       const restante = await segundosDeBan(ipDoCliente(req));
       if (restante > 0) {

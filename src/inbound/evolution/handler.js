@@ -22,6 +22,7 @@ import {
   isMediaMessageType,
   organizeEvolutionWebhook,
 } from './organize.js';
+import { respostaErroIngestao } from './ingestaoResposta.js';
 
 export async function handleEvolutionWebhook(req, inboundConfig) {
   const body = req.body ?? {};
@@ -75,8 +76,8 @@ export async function handleEvolutionWebhook(req, inboundConfig) {
   const resultado = await ingestaoMensagem(payload);
 
   if (resultado?.ok === false) {
-    logger.warn('f_ingestao_mensagem retornou erro', { error: resultado.error, conexaoId: idConexao });
-    return { status: 200, body: resultado };
+    logger.warn('f_ingestao_mensagem retornou erro', { error: resultado.error, conexaoId: idConexao, sqlstate: resultado.sqlstate ?? null });
+    return respostaErroIngestao(resultado);
   }
 
   if (resultado?.contatoId && !organized.fromMe) {

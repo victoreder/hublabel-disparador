@@ -36,6 +36,7 @@ exporNoWindow({
     get marcarConexaoApiOficialConectada() { return marcarConexaoApiOficialConectada; }, set marcarConexaoApiOficialConectada(v) { marcarConexaoApiOficialConectada = v; },
     get ocultarBotaoRenovarQRModal() { return ocultarBotaoRenovarQRModal; }, set ocultarBotaoRenovarQRModal(v) { ocultarBotaoRenovarQRModal = v; },
     get mostrarBotaoRenovarQRModal() { return mostrarBotaoRenovarQRModal; }, set mostrarBotaoRenovarQRModal(v) { mostrarBotaoRenovarQRModal = v; },
+    get liberarSessaoPresaEvolution() { return liberarSessaoPresaEvolution; }, set liberarSessaoPresaEvolution(v) { liberarSessaoPresaEvolution = v; },
     get buscarQRCodeEvolution() { return buscarQRCodeEvolution; }, set buscarQRCodeEvolution(v) { buscarQRCodeEvolution = v; },
     get renovarQRCodeNoModal() { return renovarQRCodeNoModal; }, set renovarQRCodeNoModal(v) { renovarQRCodeNoModal = v; },
     get showError() { return showError; }, set showError(v) { showError = v; },
@@ -606,6 +607,30 @@ function mostrarBotaoRenovarQRModal() {
     if (btn) btn.style.display = 'flex';
 }
 
+// Instância em "connecting" (ex.: o celular removeu o dispositivo, 401) mantém a sessão antiga
+// presa na Evolution: o QR novo é gerado, mas o WhatsApp recusa a vinculação. Encerra essa
+// sessão antes de pedir o QR. Falha aqui não impede gerar o QR.
+async function liberarSessaoPresaEvolution(instanceName, apikey) {
+    const nome = encodeURIComponent(instanceName);
+    try {
+        const resEstado = await fetch(`__HUB_EVOLUTION_URL__/instance/connectionState/${nome}`, {
+            method: 'GET', headers: { apikey: apikey }
+        });
+        const estado = await resEstado.json().catch(() => ({}));
+        const state = String((estado && estado.instance && estado.instance.state) || estado.state || '').toLowerCase();
+        if (state !== 'connecting') return false;
+        await fetch(`__HUB_EVOLUTION_URL__/instance/logout/${nome}`, {
+            method: 'DELETE', headers: { apikey: apikey }
+        });
+        // Dá tempo da Evolution descartar a sessão antes do /instance/connect.
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return true;
+    } catch (error) {
+        console.warn('Não foi possível liberar a sessão anterior antes do QR:', error);
+        return false;
+    }
+}
+
 async function buscarQRCodeEvolution(instanceName, index) {
     const conexaoPorIndice = (index != null && conexoesList[index]) ? conexoesList[index] : null;
     const conexao = (conexaoPorIndice && conexaoPorIndice.instanceName === instanceName)
@@ -641,6 +666,7 @@ async function buscarQRCodeEvolution(instanceName, index) {
         }
         return qrBase64;
     }
+    await liberarSessaoPresaEvolution(instanceName, apikey);
     const response = await fetch(`__HUB_EVOLUTION_URL__/instance/connect/${encodeURIComponent(instanceName)}`, {
         method: 'GET', headers: { apikey: apikey }
     });
