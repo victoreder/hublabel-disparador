@@ -1,9 +1,11 @@
 import { chaveIaDaConta } from '../ia/chaveConta.js';
 import { supportsCustomTemperature } from '../agent/config.js';
 import { computeTokenCredits } from '../agent/tokens.js';
+import { resolverModeloAgente } from '../agent/modelos.js';
 import { HttpError } from '../meta/httpError.js';
 
-const MODELO_PADRAO = 'gpt-5';
+/** O gpt-5 saiu da API em 11/12/2026; o gpt-6.1-terra é o substituto na mesma faixa de créditos. */
+const MODELO_PADRAO = 'gpt-6.1-terra';
 const VAR_SISTEMA = ['nome', 'email', 'telefone', 'data', 'diadasemana', 'hora', 'mes', 'saudacao'];
 
 export const PROMPT_EMAIL_HTML = [
@@ -110,7 +112,7 @@ function parseGeracao(content) {
 export async function gerarEmailHtmlComIa({ contaId, instrucoes, camposPersonalizados, modelo }) {
   // Chave do plano da conta (admin ou a do próprio cliente).
   const openaiApiKey = await chaveIaDaConta(contaId);
-  const model = String(modelo || MODELO_PADRAO).trim() || MODELO_PADRAO;
+  const model = String(modelo || '').trim() ? resolverModeloAgente(modelo) : MODELO_PADRAO;
 
   const body = {
     model,
@@ -120,7 +122,7 @@ export async function gerarEmailHtmlComIa({ contaId, instrucoes, camposPersonali
       { role: 'user', content: buildUserPrompt({ instrucoes, camposPersonalizados }) },
     ],
   };
-  if (/^gpt-5|^o[1-4]/i.test(model)) {
+  if (/^gpt-[56]|^o[1-4]/i.test(model)) {
     body.max_completion_tokens = 8000;
   } else {
     body.max_tokens = 4000;

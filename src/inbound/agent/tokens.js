@@ -2,28 +2,55 @@ import { logger } from '../../logger.js';
 import { addTokensUsuarioPorAgente } from '../../supabase.js';
 
 /**
- * Multiplicador por modelo, proporcional ao preço da OpenAI com o gpt-5-mini
- * ($0.25 entrada / $2.00 saída por 1M tokens) valendo 1x. Quando entrada e
- * saída dão proporções diferentes, vale a maior — o crédito nunca fica abaixo
- * do custo. Ex.: gpt-6-sol ($2 / $10) → max(8x, 5x) = 8x.
- * Os gpt-4.x saíram da tela, mas seguem aqui: rodam nas tarefas internas (ex.: classificador).
- * Ordem importa: os nomes específicos vêm antes dos genéricos ('gpt-5-mini' antes de 'gpt-5').
+ * Multiplicador por modelo, proporcional ao preço da OpenAI (por 1M tokens) com a
+ * referência 1x = $0.25 entrada / $2.00 saída (o antigo gpt-5-mini). Quando entrada
+ * e saída dão proporções diferentes, vale a maior — o crédito nunca fica abaixo do
+ * custo. Ex.: gpt-6.1-terra ($1 / $5) → max(4x, 2.5x) = 4x.
+ * Modelos fora da tela seguem aqui: agentes antigos, tarefas internas (ex.:
+ * classificador com gpt-4o-mini) e a geração de e-mail/página.
+ * Ordem importa: os nomes específicos vêm antes dos genéricos ('gpt-5.4-mini' antes de 'gpt-5.4').
  */
+const MULTIPLICADORES = [
+  // GPT-6 (atuais)
+  ['gpt-6.3-astra', 32], // $8 / $40
+  ['gpt-6.2-astra', 32], // $8 / $40
+  ['gpt-6-astra', 40], // $10 / $50
+  ['gpt-6.2-sol', 8], // $2 / $10
+  ['gpt-6.1-sol', 8], // $2 / $10
+  ['gpt-6-sol', 8], // $2 / $10
+  ['gpt-6.1-terra', 4], // $1 / $5
+  ['gpt-6-luna', 0.4], // $0.10 / $0.50
+  // GPT-5.x
+  ['gpt-5.6-sol', 20], // $5 / $30
+  ['gpt-5.6-terra', 8], // $2 / $12
+  ['gpt-5.6-luna', 0.8], // $0.20 / $1.20
+  ['gpt-5.5-pro', 120], // $30 / $180
+  ['gpt-5.5', 20], // $5 / $30
+  ['gpt-5.4-pro', 120], // $30 / $180
+  ['gpt-5.4-mini', 3], // $0.75 / $4.50
+  ['gpt-5.4-nano', 0.8], // $0.20 / $1.25
+  ['gpt-5.4', 10], // $2.50 / $15
+  ['gpt-5.3-codex', 7], // $1.75 / $14
+  ['gpt-5.2-pro', 84], // $21 / $168
+  ['gpt-5.2', 7], // $1.75 / $14
+  ['gpt-5.1', 5], // $1.25 / $10
+  // Saíram da API em 11/12/2026 (ficam para registros antigos)
+  ['gpt-5-pro', 60],
+  ['gpt-5-mini', 1],
+  ['gpt-5-nano', 0.2],
+  ['gpt-5', 5],
+  // GPT-4.x (saem da API em 14/01/2027; ainda usados em tarefas internas)
+  ['gpt-4.1-mini', 0.89],
+  ['gpt-4.1-nano', 0.22],
+  ['gpt-4.1', 4.44],
+  ['gpt-4o-mini', 0.33],
+  ['gpt-4o', 5.56],
+];
+
 export function modelTokenMultiplier(modelRaw) {
   const model = String(modelRaw || '').toLowerCase();
-
-  if (model.includes('gpt-6-sol')) return 8;
-  if (model.includes('gpt-6-luna')) return 0.4;
-  if (model.includes('gpt-5-pro')) return 60;
-  if (model.includes('gpt-5-mini')) return 1;
-  if (model.includes('gpt-5-nano')) return 0.2;
-  if (model.includes('gpt-5')) return 5;
-  if (model.includes('gpt-4.1-mini')) return 0.89;
-  if (model.includes('gpt-4.1-nano')) return 0.22;
-  if (model.includes('gpt-4.1')) return 4.44;
-  if (model.includes('gpt-4o-mini')) return 0.33;
-  if (model.includes('gpt-4o')) return 5.56;
-  return 1;
+  const achado = MULTIPLICADORES.find(([nome]) => model.includes(nome));
+  return achado ? achado[1] : 1;
 }
 
 /** Converte total de tokens OpenAI em créditos (1 casa decimal, mín. 0.1 se houve uso). */

@@ -9,7 +9,7 @@ const preprocessSource = await readFile(new URL('../src/inbound/agent/preprocess
 test('áudio e imagem usam modelos fixos, nunca o modelo do agente', () => {
   assert.doesNotMatch(preprocessSource, /agente\??\.modelo|resolverModeloAgente/);
   assert.deepEqual(modelosTranscricao({ whisperModel: 'whisper-1' }), ['whisper-1', 'gpt-4o-mini-transcribe']);
-  assert.deepEqual(modelosVisao({ visionModel: 'gpt-4o-mini' }), ['gpt-4o-mini', 'gpt-5-mini']);
+  assert.deepEqual(modelosVisao({ visionModel: 'gpt-4o-mini' }), ['gpt-4o-mini', 'gpt-6-luna']);
 });
 
 test('modelo do .env vem primeiro e os padrões ficam de reserva', () => {
@@ -18,7 +18,7 @@ test('modelo do .env vem primeiro e os padrões ficam de reserva', () => {
     'whisper-1',
     'gpt-4o-mini-transcribe',
   ]);
-  assert.deepEqual(modelosVisao({}), ['gpt-4o-mini', 'gpt-5-mini']);
+  assert.deepEqual(modelosVisao({}), ['gpt-4o-mini', 'gpt-6-luna']);
 });
 
 test('nome do arquivo de áudio segue o formato real', () => {

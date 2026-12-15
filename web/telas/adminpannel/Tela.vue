@@ -1201,11 +1201,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                 <label class="modal-nc-label" for="mdlModeloIA">Modelo de IA</label>
                                 <div class="modal-nc-input-wrap">
                                     <select id="mdlModeloIA" class="modal-nc-select">
-                                        <option value="gpt-5-nano">GPT-5 nano</option>
-                                        <option value="gpt-6-luna">GPT-6 Luna</option>
-                                        <option value="gpt-5-mini" :selected.attr="''">GPT-5 mini</option>
-                                        <option value="gpt-5">GPT-5</option>
-                                        <option value="gpt-6-sol">GPT-6 Sol</option>
+                                        <option value="gpt-6-luna" :selected.attr="''">GPT-6 Luna</option>
+                                        <option value="gpt-6.1-terra">GPT-6.1 Terra</option>
+                                        <option value="gpt-6.2-sol">GPT-6.2 Sol</option>
+                                        <option value="gpt-6.3-astra">GPT-6.3 Astra</option>
                                     </select>
                                     <i class="fa-solid fa-chevron-down modal-nc-chevron" aria-hidden="true"></i>
                                 </div>
@@ -1940,7 +1939,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                             <div id="custo-creditos-criar" class="custo-creditos-tag"></div>
                             <div class="creditos-info-block" style="margin-top: 10px;">
                                 <span class="creditos-info-icon" aria-hidden="true">ℹ️</span>
-                                <p class="creditos-info-texto">No modelo intermediário gpt5 mini 1 mensagem custa em média 2 créditos.</p>
+                                <p class="creditos-info-texto">Uma mensagem custa em média 2 créditos × o consumo do modelo: no GPT-6 Luna (0.40x) ≈ 0,8 crédito; no GPT-6.1 Terra (4x) ≈ 8 créditos.</p>
                             </div>
                             <div class="calcular-mensagens-wrap" style="margin-top: 12px;">
                                 <button type="button" id="toggle-calcular-mensagens-criar" class="btn-toggle-calcular-mensagens" aria-expanded="false">
@@ -1951,12 +1950,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                     <div class="form-group" style="margin-bottom: 12px;">
                                         <label class="form-label" style="font-size: 13px;">Modelo de IA</label>
                                         <select id="modelo-ia-criar">
-                                            <option value="0.20">gpt-5-nano</option>
-                                            <option value="0.40">gpt-6-luna</option>
-                                            <option value="1.00" :selected.attr="''">gpt-5-mini</option>
-                                            <option value="5.00">gpt-5</option>
-                                            <option value="8.00">gpt-6-sol</option>
-                                            <option value="60.00">gpt-5-pro</option>
+                                            <option value="0.40" :selected.attr="''">GPT-6 Luna (0.40x)</option>
+                                            <option value="4.00">GPT-6.1 Terra (4.00x)</option>
+                                            <option value="8.00">GPT-6.2 Sol (8.00x)</option>
+                                            <option value="32.00">GPT-6.3 Astra (32.00x)</option>
                                         </select>
                                     </div>
                                     <div id="resultado-mensagens-criar" class="resultado-mensagens resultado-mensagens-destaque"></div>
@@ -2177,7 +2174,7 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                             <div id="custo-creditos-editar" class="custo-creditos-tag"></div>
                             <div class="creditos-info-block" style="margin-top: 10px;">
                                 <span class="creditos-info-icon" aria-hidden="true">ℹ️</span>
-                                <p class="creditos-info-texto">No modelo intermediário gpt5 mini 1 mensagem custa em média 2 créditos.</p>
+                                <p class="creditos-info-texto">Uma mensagem custa em média 2 créditos × o consumo do modelo: no GPT-6 Luna (0.40x) ≈ 0,8 crédito; no GPT-6.1 Terra (4x) ≈ 8 créditos.</p>
                             </div>
                             <div class="calcular-mensagens-wrap" style="margin-top: 12px;">
                                 <button type="button" id="toggle-calcular-mensagens-editar" class="btn-toggle-calcular-mensagens" aria-expanded="false">
@@ -2188,12 +2185,10 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
                                     <div class="form-group" style="margin-bottom: 12px;">
                                         <label class="form-label" style="font-size: 13px;">Modelo de IA</label>
                                         <select id="modelo-ia-editar">
-                                            <option value="0.20">gpt-5-nano</option>
-                                            <option value="0.40">gpt-6-luna</option>
-                                            <option value="1.00" :selected.attr="''">gpt-5-mini</option>
-                                            <option value="5.00">gpt-5</option>
-                                            <option value="8.00">gpt-6-sol</option>
-                                            <option value="60.00">gpt-5-pro</option>
+                                            <option value="0.40" :selected.attr="''">GPT-6 Luna (0.40x)</option>
+                                            <option value="4.00">GPT-6.1 Terra (4.00x)</option>
+                                            <option value="8.00">GPT-6.2 Sol (8.00x)</option>
+                                            <option value="32.00">GPT-6.3 Astra (32.00x)</option>
                                         </select>
                                     </div>
                                     <div id="resultado-mensagens-editar" class="resultado-mensagens resultado-mensagens-destaque"></div>
