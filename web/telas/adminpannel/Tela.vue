@@ -2428,6 +2428,30 @@ import MenuMobile from '@/componentes/MenuMobile.vue';
         </div>
     </div>
 
+    <!-- Modal Confirmar Resetar Disparos -->
+    <div id="confirmar-resetar-disparos-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div style="display: flex; align-items: center;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" style="margin-right: 8px;">
+                        <path d="M1 4v6h6"></path>
+                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                    </svg>
+                    <h3 class="modal-title">Confirmar Resetar Disparos</h3>
+                </div>
+            </div>
+            <div class="modal-body">
+                <p id="confirmar-resetar-disparos-mensagem">
+                    Tem certeza que deseja zerar a quantidade de disparos do mês do cliente?
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="cancelar-resetar-disparos" class="btn btn-secondary">Cancelar</button>
+                <button type="button" id="confirmar-resetar-disparos" class="btn btn-warning">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Confirmar Exclusão de Plano -->
     <div id="confirmar-exclusao-plano-modal" class="modal">
         <div class="modal-content" style="border: 2px solid #dc2626; background: rgba(220, 38, 38, 0.95); backdrop-filter: blur(10px);">
