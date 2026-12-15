@@ -5,7 +5,7 @@
  * Se o primeiro falhar, tenta o próximo da lista.
  */
 export const MODELOS_TRANSCRICAO_PADRAO = ['whisper-1', 'gpt-4o-mini-transcribe'];
-export const MODELOS_VISAO_PADRAO = ['gpt-4o-mini', 'gpt-5-mini'];
+export const MODELOS_VISAO_PADRAO = ['gpt-4o-mini', 'gpt-6-luna'];
 
 function semRepetir(lista) {
   return [...new Set(lista.map((m) => String(m || '').trim()).filter(Boolean))];

@@ -1015,7 +1015,7 @@ async function abrirModalCriarAgente(agenteData = null) {
         // Preencher modelo de IA
         if (agenteData.modelo) {
             // Modelos retirados da lista abrem já no substituto (mesmo mapa de src/inbound/agent/modelos.js)
-            const modelosRetirados = { 'gpt-4.1-nano': 'gpt-5-nano', 'gpt-4o-mini': 'gpt-6-luna', 'gpt-4.1-mini': 'gpt-5-mini', 'gpt-4.1': 'gpt-5', 'gpt-4o': 'gpt-5' };
+            const modelosRetirados = { 'gpt-4.1-nano': 'gpt-6-luna', 'gpt-4o-mini': 'gpt-6-luna', 'gpt-4.1-mini': 'gpt-6-luna', 'gpt-5-nano': 'gpt-6-luna', 'gpt-5-mini': 'gpt-6-luna', 'gpt-4.1': 'gpt-6.1-terra', 'gpt-4o': 'gpt-6.1-terra', 'gpt-5': 'gpt-6.1-terra', 'gpt-6-sol': 'gpt-6.2-sol', 'gpt-5-pro': 'gpt-6.3-astra' };
             modeloIASelect.value = modelosRetirados[agenteData.modelo] || agenteData.modelo;
             // Disparar evento change para atualizar explicação
             modeloIASelect.dispatchEvent(new Event('change'));
@@ -6701,40 +6701,33 @@ function valorParaNumero(valorFormatado) {
 
 // ===== MAPEAMENTO DE MODELOS =====
 const modelosIA = {
-    'gpt-5-nano': {
-        nome: 'GPT-5 nano',
-        descricao: 'Modelo mais leve e econômico do GPT-5',
-        consumo: '0.20x',
-        multiplicador: 0.20,
-        minCreditos: 1
-    },
-    'gpt-5-mini': {
-        nome: 'GPT-5 mini',
-        descricao: 'Versao mais rápida e mais barata do GPT-5, para tarefas com escopo delimitado',
-        consumo: '1.00x',
-        multiplicador: 1.00,
-        minCreditos: 1
-    },
-    'gpt-5': {
-        nome: 'GPT-5',
-        descricao: 'O melhor modelo para tarefas agênticas e de programação — em qualquer setor',
-        consumo: '5.00x',
-        multiplicador: 5.00,
-        minCreditos: 5
-    },
     'gpt-6-luna': {
         nome: 'GPT-6 Luna',
-        descricao: 'Modelo econômico da nova geração GPT-6, para atendimento do dia a dia',
+        descricao: 'Modelo mais econômico da geração GPT-6, para atendimento do dia a dia',
         consumo: '0.40x',
         multiplicador: 0.40,
         minCreditos: 1
     },
-    'gpt-6-sol': {
-        nome: 'GPT-6 Sol',
-        descricao: 'Modelo mais inteligente da nova geração GPT-6, para atendimentos complexos',
+    'gpt-6.1-terra': {
+        nome: 'GPT-6.1 Terra',
+        descricao: 'Equilíbrio entre custo e inteligência, para atendimentos com mais etapas',
+        consumo: '4.00x',
+        multiplicador: 4.00,
+        minCreditos: 4
+    },
+    'gpt-6.2-sol': {
+        nome: 'GPT-6.2 Sol',
+        descricao: 'Modelo avançado da geração GPT-6, para atendimentos complexos',
         consumo: '8.00x',
         multiplicador: 8.00,
         minCreditos: 8
+    },
+    'gpt-6.3-astra': {
+        nome: 'GPT-6.3 Astra',
+        descricao: 'O modelo mais inteligente da OpenAI, para os casos mais difíceis',
+        consumo: '32.00x',
+        multiplicador: 32.00,
+        minCreditos: 32
     }
 };
 
@@ -6762,8 +6755,8 @@ document.getElementById('modeloIASelect').addEventListener('change', function(e)
         modeloExplanation.innerHTML = '';
     }
     if (modeloFerramentasAviso) {
-        const naoAtivaFerramentas = (modeloId === 'gpt-5-nano');
-        modeloFerramentasAviso.classList.toggle('hidden', !naoAtivaFerramentas);
+        // Todos os modelos atuais ativam ferramentas (o aviso era do gpt-5-nano, que saiu).
+        modeloFerramentasAviso.classList.add('hidden');
     }
 });
 

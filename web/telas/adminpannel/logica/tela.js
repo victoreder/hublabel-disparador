@@ -3643,7 +3643,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
             const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
             if (typeof mdlResetModeloAgenteUi === 'function') mdlResetModeloAgenteUi();
-            set('mdlModeloIA', 'gpt-5-mini');
+            set('mdlModeloIA', 'gpt-6-luna');
             set('mdlCriatividade', '0.7');
             const criVal = document.getElementById('mdlCriatividadeVal');
             if (criVal) criVal.textContent = '0.7';
@@ -3714,7 +3714,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             }
             return {
                 instrucoes: instrucoes || null,
-                modelo: document.getElementById('mdlModeloIA')?.value || 'gpt-5-mini',
+                modelo: document.getElementById('mdlModeloIA')?.value || 'gpt-6-luna',
                 criatividade: parseFloat(document.getElementById('mdlCriatividade')?.value || '0.7'),
                 ouvirAudio: !!document.getElementById('mdlOuvirAudio')?.checked,
                 analisarImagens: !!document.getElementById('mdlAnalisarImagens')?.checked,
@@ -3739,7 +3739,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 mdlDefinirConteudoInstrucoesEditor(cfg.instrucoes || '');
             }
             // Modelos retirados da lista abrem já no substituto (mesmo mapa de src/inbound/agent/modelos.js)
-            const modelosRetirados = { 'gpt-4.1-nano': 'gpt-5-nano', 'gpt-4o-mini': 'gpt-6-luna', 'gpt-4.1-mini': 'gpt-5-mini', 'gpt-4.1': 'gpt-5', 'gpt-4o': 'gpt-5' };
+            const modelosRetirados = { 'gpt-4.1-nano': 'gpt-6-luna', 'gpt-4o-mini': 'gpt-6-luna', 'gpt-4.1-mini': 'gpt-6-luna', 'gpt-5-nano': 'gpt-6-luna', 'gpt-5-mini': 'gpt-6-luna', 'gpt-4.1': 'gpt-6.1-terra', 'gpt-4o': 'gpt-6.1-terra', 'gpt-5': 'gpt-6.1-terra', 'gpt-6-sol': 'gpt-6.2-sol', 'gpt-5-pro': 'gpt-6.3-astra' };
             if (cfg.modelo) set('mdlModeloIA', modelosRetirados[cfg.modelo] || cfg.modelo);
             const cri = cfg.criatividade != null ? cfg.criatividade : 0.7;
             set('mdlCriatividade', String(cri));
