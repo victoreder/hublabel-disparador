@@ -5217,6 +5217,12 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 resetarCreditosBtn.innerHTML = '<i class="fa-solid fa-arrows-rotate w-4 text-center" style="width:1rem;display:inline-block"></i> Resetar Créditos';
                 resetarCreditosBtn.addEventListener('click', () => confirmarResetarCreditos(cliente.id));
 
+                const resetarDisparosBtn = document.createElement('button');
+                resetarDisparosBtn.type = 'button';
+                resetarDisparosBtn.className = 'actions-item';
+                resetarDisparosBtn.innerHTML = '<i class="fa-solid fa-paper-plane w-4 text-center" style="width:1rem;display:inline-block"></i> Resetar Disparos';
+                resetarDisparosBtn.addEventListener('click', () => confirmarResetarDisparos(cliente.id));
+
                 const redefinirSenhaBtn = document.createElement('button');
                 redefinirSenhaBtn.type = 'button';
                 redefinirSenhaBtn.className = 'actions-item';
@@ -5250,6 +5256,7 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
                 actionsDropdown.appendChild(editBtn);
                 actionsDropdown.appendChild(mudarPlanoBtn);
                 actionsDropdown.appendChild(resetarCreditosBtn);
+                actionsDropdown.appendChild(resetarDisparosBtn);
                 actionsDropdown.appendChild(redefinirSenhaBtn);
                 actionsDropdown.appendChild(verUsuariosBtn);
 
@@ -6048,6 +6055,38 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
             }
         }
 
+        // Função para abrir modal de confirmação de resetar disparos
+        // A contagem do mês passa a considerar só os envios a partir de agora (SAAS_Contas."disparosResetadosEm").
+        function confirmarResetarDisparos(contaId) {
+            const cliente = clientes.find(c => c.id === contaId);
+            if (cliente) {
+                document.getElementById('confirmar-resetar-disparos-mensagem').textContent =
+                    `Tem certeza que deseja zerar a quantidade de disparos do mês do cliente "${cliente.nome || cliente.email}"? O histórico de envios é mantido.`;
+
+                document.getElementById('confirmar-resetar-disparos').onclick = async () => {
+                    const botao = document.getElementById('confirmar-resetar-disparos');
+                    const textoOriginal = botao.textContent;
+                    botao.disabled = true;
+                    botao.textContent = 'Resetando...';
+                    try {
+                        const { error } = await supabase.from('SAAS_Contas').update({ disparosResetadosEm: new Date().toISOString() }).eq('id', contaId);
+                        if (error) throw error;
+                        document.getElementById('confirmar-resetar-disparos-modal').style.display = 'none';
+                        showSuccess('Disparos resetados com sucesso!');
+                        await fetchContas();
+                    } catch (error) {
+                        console.error('Erro ao resetar disparos:', error);
+                        showError('Erro ao resetar disparos. Tente novamente.');
+                    } finally {
+                        botao.disabled = false;
+                        botao.textContent = textoOriginal;
+                    }
+                };
+
+                document.getElementById('confirmar-resetar-disparos-modal').style.display = 'flex';
+            }
+        }
+
         // Abrir modal Ver usuários da conta
         async function abrirModalVerUsuarios(contaId) {
             const listEl = document.getElementById('ver-usuarios-list');
@@ -6455,6 +6494,10 @@ import { getCookie, setCookie } from '@/nucleo/cookies.js';
 
             document.getElementById('cancelar-resetar-creditos').addEventListener('click', () => {
                 document.getElementById('confirmar-resetar-creditos-modal').style.display = 'none';
+            });
+
+            document.getElementById('cancelar-resetar-disparos').addEventListener('click', () => {
+                document.getElementById('confirmar-resetar-disparos-modal').style.display = 'none';
             });
             
             document.getElementById('cancelar-exclusao-plano').addEventListener('click', () => {
