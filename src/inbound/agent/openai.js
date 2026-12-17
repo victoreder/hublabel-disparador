@@ -1,12 +1,7 @@
 import { logger } from '../../logger.js';
 import { normalizeTipo } from './actions.js';
 import { supportsCustomTemperature } from './config.js';
-import {
-  exigeRaciocinioNoneComTools,
-  isErroRaciocinioComTools,
-  marcarSemRaciocinioComTools,
-  resolverModeloAgente,
-} from './modelos.js';
+import { resolverModeloAgente } from './modelos.js';
 import { extractActionsFromText } from './parseActions.js';
 import { executeTool, buildToolDefinitions } from './tools.js';
 import { shouldForceKnowledgeTool } from './knowledgeIntent.js';
@@ -36,6 +31,64 @@ function buildHttpFollowUpMessage(results) {
   ].join('\n');
 }
 
+/**
+ * Tool no formato da Responses API: o `function` do chat/completions vira campos
+ * do próprio item. strict: false mantém os schemas atuais (no modo estrito todo
+ * parâmetro teria de ser obrigatório).
+ */
+export function toolParaResponses(tool) {
+  if (tool?.type !== 'function' || !tool.function) return tool;
+  const { name, description, parameters } = tool.function;
+  return {
+    type: 'function',
+    name,
+    ...(description ? { description } : {}),
+    parameters: parameters || { type: 'object', properties: {} },
+    strict: false,
+  };
+}
+
+/** Texto final de uma resposta da Responses API (itens `message` → `output_text`). */
+export function textoDaResposta(json) {
+  return (json?.output || [])
+    .filter((item) => item?.type === 'message')
+    .flatMap((item) => item.content || [])
+    .filter((parte) => parte?.type === 'output_text' && typeof parte.text === 'string')
+    .map((parte) => parte.text)
+    .join('');
+}
+
+/** Chamadas de função pedidas pelo modelo nesta rodada. */
+export function chamadasDeFuncao(json) {
+  return (json?.output || []).filter((item) => item?.type === 'function_call');
+}
+
+/**
+ * Itens da resposta a devolver no `input` da rodada seguinte. Com store: false,
+ * o raciocínio volta cifrado (reasoning.encrypted_content) e o modelo continua
+ * de onde parou depois da ferramenta; `id` de mensagem/raciocínio não é guardado
+ * pela OpenAI, então não vai junto.
+ */
+export function itensParaProximaRodada(json) {
+  return (json?.output || [])
+    .filter((item) => ['reasoning', 'function_call', 'message'].includes(item?.type))
+    .map((item) => {
+      if (item.type === 'function_call') {
+        return {
+          type: 'function_call',
+          call_id: item.call_id,
+          name: item.name,
+          arguments: item.arguments ?? '{}',
+        };
+      }
+      if (item.type === 'reasoning') {
+        const { id, status, ...resto } = item;
+        return resto;
+      }
+      return { role: 'assistant', content: textoDaResposta({ output: [item] }) };
+    });
+}
+
 export async function runAgentChat({
   agentConfig,
   job,
@@ -51,7 +104,9 @@ export async function runAgentChat({
     throw err;
   }
 
-  const tools = buildToolDefinitions(job, agente);
+  // Responses API (/v1/responses): nos modelos GPT-6 o chat/completions só aceita
+  // tools sem raciocínio — aqui o modelo usa ferramentas raciocinando.
+  const tools = buildToolDefinitions(job, agente).map(toolParaResponses);
   const messages = [
     { role: 'system', content: systemPrompt },
     ...history,
@@ -91,8 +146,11 @@ export async function runAgentChat({
 
     const body = {
       model,
-      messages,
+      input: messages,
+      store: false,
     };
+    // Modelos de raciocínio (os mesmos que não aceitam temperatura).
+    if (!supportsCustomTemperature(model)) body.include = ['reasoning.encrypted_content'];
 
     if (supportsCustomTemperature(model)) {
       body.temperature = Number(agente.criatividade ?? 0.7);
@@ -100,22 +158,18 @@ export async function runAgentChat({
 
     if (tools.length) {
       body.tools = tools;
-      if (exigeRaciocinioNoneComTools(model)) body.reasoning_effort = 'none';
     }
     if (knowledgeRewriteRequested && tools.length) {
       body.tool_choice = 'none';
     } else if (
       rounds === 1 &&
       forceKnowledgeOnFirstRound &&
-      tools.some((tool) => tool.function?.name === 'consultar_conhecimento')
+      tools.some((tool) => tool.name === 'consultar_conhecimento')
     ) {
-      body.tool_choice = {
-        type: 'function',
-        function: { name: 'consultar_conhecimento' },
-      };
+      body.tool_choice = { type: 'function', name: 'consultar_conhecimento' };
     }
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${agentConfig.openaiApiKey}`,
@@ -126,23 +180,7 @@ export async function runAgentChat({
     });
 
     const json = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      // Modelo novo que recusa tools com raciocínio: repete a rodada com
-      // reasoning_effort 'none' em vez de deixar o cliente sem resposta.
-      if (
-        body.tools &&
-        !body.reasoning_effort &&
-        isErroRaciocinioComTools(json?.error?.message)
-      ) {
-        marcarSemRaciocinioComTools(model);
-        logger.warn('Agente IA: modelo recusou tools com raciocínio — repetindo com reasoning_effort none', {
-          model,
-          agenteId: agente?.id ?? null,
-          conversaId: job?.conversaId ?? null,
-        });
-        rounds -= 1;
-        continue;
-      }
+    if (!response.ok || json?.status === 'failed') {
       const error = new Error(json?.error?.message || 'Falha no chat OpenAI');
       error.code = json?.error?.code;
       error.status = response.status;
@@ -151,23 +189,20 @@ export async function runAgentChat({
 
     totalTokens += Number(json.usage?.total_tokens ?? 0);
 
-    const choice = json.choices?.[0];
-    const message = choice?.message;
-    if (!message) throw new Error('OpenAI retornou resposta vazia');
-
-    if (message.tool_calls?.length) {
-      messages.push(message);
+    const calls = chamadasDeFuncao(json);
+    if (calls.length) {
+      messages.push(...itensParaProximaRodada(json));
 
       const toolResults = await Promise.all(
-        message.tool_calls.map(async (call) => {
+        calls.map(async (call) => {
           let args = {};
           try {
-            args = JSON.parse(call.function?.arguments || '{}');
+            args = JSON.parse(call.arguments || '{}');
           } catch {
             args = {};
           }
 
-          const toolName = call.function?.name;
+          const toolName = call.name;
           let toolResult;
           try {
             toolResult = await executeTool(toolName, args, {
@@ -186,21 +221,26 @@ export async function runAgentChat({
             toolResult = JSON.stringify({ success: false, error: error.message });
           }
 
-          return { id: call.id, toolName, toolResult };
+          return { id: call.call_id, toolName, toolResult };
         }),
       );
 
       for (const item of toolResults) {
         if (item.toolName) toolsExecuted.push(item.toolName);
         messages.push({
-          role: 'tool',
-          tool_call_id: item.id,
-          content: item.toolResult,
+          type: 'function_call_output',
+          call_id: item.id,
+          output: typeof item.toolResult === 'string' ? item.toolResult : JSON.stringify(item.toolResult ?? ''),
         });
       }
       continue;
     }
 
+    const rawContent = textoDaResposta(json);
+    if (!rawContent.trim() && json?.status === 'incomplete') {
+      throw new Error(`OpenAI interrompeu a resposta (${json?.incomplete_details?.reason || 'incompleta'})`);
+    }
+    const message = { content: rawContent };
     const content = message.content?.trim() || '';
 
     // Se o modelo emitiu [[acao:ferramenta-http]] em vez da tool, executa e devolve

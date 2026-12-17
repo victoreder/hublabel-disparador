@@ -76,7 +76,7 @@ test('não obriga RAG em mensagens comuns ou quando o usuário recusa a consulta
 
 test('força somente a primeira rodada e libera a resposta depois do resultado', () => {
   assert.match(openaiSource, /rounds === 1/);
-  assert.match(openaiSource, /function: \{ name: 'consultar_conhecimento' \}/);
+  assert.match(openaiSource, /tool_choice = \{ type: 'function', name: 'consultar_conhecimento' \}/);
 });
 
 test('retorno do RAG exige resposta conversacional e oculta detalhes técnicos', () => {
